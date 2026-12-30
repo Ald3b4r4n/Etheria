@@ -1,7 +1,7 @@
 #version 450
 // Um só sombreador para tudo que é desenhado em quadros: cor, imagem, sprite de paleta, texto,
 // névoa, anéis e brilhos. Saída com alfa pré-multiplicado.
-layout(push_constant) uniform Push { vec4 view; vec4 misc; } pc; // misc: tempo, largura e altura do mapa em pixels, água
+layout(push_constant) uniform Push { vec4 view; vec4 misc; vec4 layer; } pc; // misc: tempo, largura e altura do mapa em pixels, água; layer.x: camada de detalhe
 layout(set = 0, binding = 0) uniform sampler2D tex;
 layout(set = 1, binding = 0) uniform sampler2D palette;
 layout(set = 2, binding = 0) uniform sampler2D ground;
@@ -14,6 +14,17 @@ layout(location = 0) out vec4 result;
 vec4 pick(ivec2 p, int row)
 {
 	int i = int(texelFetch(tex, p, 0).r * 255.0 + 0.5);
+	vec4 c = texelFetch(palette, ivec2(i, row), 0);
+	c.rgb *= c.a;
+	return c;
+}
+
+/// Na camada de detalhe a sombra fica de fora: ela já está no mapa, embaixo.
+vec4 pickSolid(ivec2 p, int row)
+{
+	p = clamp(p, ivec2(0), textureSize(tex, 0) - 1);
+	int i = int(texelFetch(tex, p, 0).r * 255.0 + 0.5);
+	if (pc.layer.x > 0.5 && i >= 0xFA) return vec4(0.0);
 	vec4 c = texelFetch(palette, ivec2(i, row), 0);
 	c.rgb *= c.a;
 	return c;
@@ -84,6 +95,22 @@ void main()
 		c = pick(ivec2(uv), row);
 		float a = step(0.6, c.a) * color.a;
 		c = vec4(color.rgb * a, a);
+	} else if (kind == 13) { // sprite de paleta com mais pixels que o mapa
+		vec2 k = max(abs(dFdx(uv)), abs(dFdy(uv)));
+		float big = max(k.x, k.y);
+		if (big > 1.15) { // reduzido: média do que cai no pixel
+			int n = clamp(int(ceil(big)), 2, 4);
+			for (int y = 0; y < n; y++)
+				for (int x = 0; x < n; x++) c += pickSolid(ivec2(floor(uv + ((vec2(x, y) + 0.5) / float(n) - 0.5) * k)), row);
+			c /= float(n * n);
+		} else {
+			vec2 p = uv - 0.5, t = fract(p);
+			ivec2 b = ivec2(floor(p));
+			c = mix(mix(pickSolid(b, row), pickSolid(b + ivec2(1, 0), row), t.x), mix(pickSolid(b + ivec2(0, 1), row), pickSolid(b + ivec2(1, 1), row), t.x), t.y);
+		}
+		c *= vec4(color.rgb * color.a, color.a);
 	}
+	// Na camada de detalhe, o que não é dela só abre passagem: ali aparece o mapa ampliado.
+	if (pc.layer.x > 0.5 && kind != 13) c = vec4(0.0, 0.0, 0.0, max(c.a, max(c.r, max(c.g, c.b))));
 	result = c;
 }

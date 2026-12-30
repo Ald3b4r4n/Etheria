@@ -11,7 +11,7 @@ struct RaceInfo {
 	char letter;
 	std::string name;
 	std::string file; // nome nos arquivos de arte ("PowerupsKnight")
-	Code hero;        // só nas raças de mods; nas originais vem do Army.cfg
+	Code hero;        // só nas raças de mods e nas duas em que o Army.cfg não diz de quem é o herói
 };
 /// As 16 raças do jogo, na ordem da tabela de lados dos cenários, mais as dos mods.
 std::vector<RaceInfo> &races();
@@ -33,7 +33,7 @@ struct UnitDef {
 	std::string name, desc, abilitiesText, targetText;
 	int race = -1; // pela letra de raça do Army.cfg; -1 = nenhuma (fera, titã, voador)
 	char size = 'M', align = 'N';
-	bool infantry = false, cavalry = false, advanced = false, missile = false, general = false, hero = false, titan = false, mechanical = false;
+	bool infantry = false, cavalry = false, advanced = false, missile = false, general = false, hero = false, titan = false, mechanical = false, ghost = false; // ghost: desenhado meio transparente
 	int layer = 0; // 0 terra, 1 ar, 2 flutua (atravessa água)
 	int time = 20, combat = 1, speed = 8, resist = 0, life = 10, view = 8, armor = 0;
 	int damage = 1, damageType = 0, range = 0, targets = 3; // targets: bit0 terra, bit1 ar

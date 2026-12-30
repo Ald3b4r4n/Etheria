@@ -1,12 +1,14 @@
 #include "data/rules.h"
 
+#include "data/pack.h"
+
 std::vector<RaceInfo> &races()
 {
 	static std::vector<RaceInfo> all {
 		{ 'H', "Knights", "Knight", {} }, { 'D', "Dwarves", "Dwarf", {} }, { 'U', "Undead", "Undead", {} }, { 'B', "Barbarians", "Barbarian", {} },
 		{ 'M', "Minotaurs", "Minotaur", {} }, { 'O', "Orcs", "Orc", {} }, { 'E', "High Elves", "HighElf", {} }, { 'W', "Wood Elves", "WoodElf", {} },
 		{ 'K', "Dark Elves", "DarkElf", {} }, { 'F', "Fey", "Fey", {} }, { 'A', "Dark Dwarves", "DarkDwarf", {} }, { 'V', "Daemons", "Daemon", {} },
-		{ 'P', "The Empire", "Empire", {} }, { 'L', "Ssrathi", "Ssrathi", {} }, { 'R', "The Swarm", "Swarm", {} }, { 'G', "Plaguelords", "Plaguelords", {} },
+		{ 'P', "The Empire", "Empire", "APHX" }, { 'L', "Ssrathi", "Ssrathi", {} }, { 'R', "The Swarm", "Swarm", {} }, { 'G', "Plaguelords", "Plaguelords", "AHH1" },
 	};
 	return all;
 }
@@ -162,6 +164,7 @@ void Rules::loadUnits(const Vfs &vfs)
 				size_t dash = line.rfind(" - ");
 				u.name = trim(dash == std::string::npos ? f[1] : line.substr(dash + 3));
 			}
+			u.ghost = u.name == "WRAITH" || u.name == "SHADOW";
 			u.desc = help(u.code, "Desc");
 			u.abilitiesText = help(u.code, "Lin2");
 			u.targetText = help(u.code, "Lin3");
@@ -633,13 +636,38 @@ void Rules::loadMods(const Vfs &vfs)
 		UnitDef u = units[size_t(from)];
 		u.code = Code(file.substr(0, 4));
 		if (i.kv.count("art")) u.art = Code(i.str("art"));
-		if (vfs.has(u.code.str() + ".RLE") || vfs.has(u.code.str() + ".PNG")) u.art = u.code;
-		u.name = i.str("name", u.name), u.desc = i.str("description", u.desc);
+		if (vfs.has(u.code.str() + ".RLE") || vfs.has(u.code.str() + ".PNG") || packAnims(u.code, u.anims)) u.art = u.code;
+		u.name = i.str("name", u.name), u.desc = i.str("description", u.desc), u.abilitiesText = i.str("info", u.abilitiesText);
 		if (i.kv.count("race")) u.race = raceOf(char(toupper(u8((i.str("race") + " ")[0]))));
 		u.life = i.num("life", u.life), u.combat = i.num("combat", u.combat), u.speed = i.num("speed", u.speed), u.view = i.num("view", u.view);
 		u.armor = i.num("armor", u.armor), u.resist = i.num("resist", u.resist), u.damage = i.num("damage", u.damage), u.damageType = i.num("damagetype", u.damageType);
 		u.range = i.num("range", u.range), u.time = std::max(1, i.num("time", u.time)), u.buildSkill = i.num("buildskill", u.buildSkill);
 		u.xpValue = i.num("xp", u.xpValue);
+		if (i.kv.count("versus")) { // "evil 2": dano dobrado contra os maus
+			static const char *const names[] = { "none", "buildings", "cavalry", "large", "small", "hero", "evil", "good" };
+			auto w = split(lower(i.str("versus")), " ");
+			for (int k = 0; k < 8; k++)
+				if (!w.empty() && w[0] == names[k]) u.vs = Versus(k), u.vsMul = w.size() > 1 ? std::clamp(atoi(w[1].c_str()), 1, 4) : 2;
+			if (w.size() && w[0].size() == 1) u.vs = kVsRace, u.vsRace = raceOf(char(toupper(u8(w[0][0])))), u.vsMul = w.size() > 1 ? std::clamp(atoi(w[1].c_str()), 1, 4) : 2;
+		}
+		if (i.kv.count("abilities")) {
+			static const std::pair<const char *, u32> words[] = { { "ignorearmor", kIgnoreArmor }, { "terror", kTerror }, { "fear", kFear }, { "awe", kAwe }, { "chaos", kChaos }, { "poison", kPoison }, { "disease", kDisease },
+				{ "splash", kSplash }, { "converter", kConverter }, { "vampirism", kVampirism }, { "fastattack", kFastAttack }, { "slowattack", kSlowAttack }, { "critical", kDoubleCrit }, { "resistmissile", kResistMissile },
+				{ "miner", kMiner }, { "builder", kBuilder } };
+			u.abilities = 0;
+			for (auto &w : split(lower(i.str("abilities")), ", "))
+				for (auto &[name, bit] : words)
+					if (w == name) u.abilities |= bit;
+			u.general = i.num("general", u.general) != 0;
+		}
+		// As pesquisas que valem para a tropa de base valem também para a nova.
+		for (TechDef &t : techs)
+			for (auto &e : t.effects)
+				if (!e.units.empty() && size_t(from) < e.units.size()) {
+					const size_t at = size_t(unit(u.code) >= 0 ? unit(u.code) : int(units.size()));
+					if (e.units.size() <= at) e.units.resize(at + 1);
+					e.units[at] = e.units[size_t(from)];
+				}
 		if (i.kv.count("projectile")) u.projectile = Code(i.str("projectile"));
 		u.cost = cost(i, u.cost);
 		if (int old = unit(u.code); old >= 0) units[size_t(old)] = u;
@@ -652,6 +680,7 @@ void Rules::loadMods(const Vfs &vfs)
 		BuildDef b = builds[size_t(from)];
 		b.code = Code(file.substr(0, 4));
 		if (i.kv.count("art")) b.art = Code(i.str("art"));
+		if (packAnims(b.code, b.anims)) b.art = b.code;
 		b.name = i.str("name", b.name), b.desc = i.str("description", b.desc);
 		b.life = i.num("life", b.life), b.armor = i.num("armor", b.armor), b.view = i.num("view", b.view), b.time = std::max(1, i.num("time", b.time));
 		b.damage = i.num("damage", b.damage), b.range = i.num("range", b.range), b.combat = i.num("combat", b.combat);
@@ -669,6 +698,7 @@ void Rules::loadMods(const Vfs &vfs)
 		if (race < 16) continue;
 		for (auto &c : split(i.str("build"), ", ")) options_[size_t(race)].push_back({ Code(c), 0, false, false });
 		for (auto &c : split(i.str("towers"), ", ")) options_[size_t(race)].push_back({ Code(c), 0, true, false });
+		for (auto &c : split(i.str("walls"), ", ")) options_[size_t(race)].push_back({ Code(c), 0, false, true });
 		for (auto &[k, v] : i.kv) {
 			if (k.size() != 9 || (k.compare(0, 5, "make.") && k.compare(0, 5, "need."))) continue;
 			Code c(k.substr(5));

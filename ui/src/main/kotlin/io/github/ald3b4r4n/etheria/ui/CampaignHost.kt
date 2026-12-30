@@ -18,6 +18,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -52,10 +54,11 @@ class CampaignHost(private val app: AppState, scope: CoroutineScope) {
 
     init {
         scope.launch {
-            app.platform.dataState.collect { d ->
+            // Os textos são traduzidos na leitura: trocar de idioma lê de novo.
+            combine(app.platform.dataState, app.language) { d, _ -> d }.collectLatest { d ->
                 if (d !is DataState.Ready) {
                     _rules.value = null
-                    return@collect
+                    return@collectLatest
                 }
                 _error.value = null
                 runCatching { withContext(Dispatchers.IO) { Campaign(CampaignData.load(d.game), d.catalog) } }

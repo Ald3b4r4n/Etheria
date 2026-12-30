@@ -1,5 +1,7 @@
 // Desenha uma partida sem janela e grava a imagem: para conferir a tela sem abrir o jogo.
 #include "game/game.h"
+#include "game/gametext.h"
+#include "game/lang.h"
 #include "game/match.h"
 
 #include <chrono>
@@ -33,6 +35,7 @@ int main(int argc, char **argv)
 	Audio audio;
 	Settings set;
 	set.load(a);
+	localize(rules);
 	if (!r.init(nullptr, a.num("w", 1920), a.num("h", 1080), false)) return printf("video: %s\n", r.error.c_str()), 1;
 	if (!t.init(r)) return puts("texto"), 1;
 	printf("placa: %s\n", r.deviceName.c_str());
@@ -46,7 +49,7 @@ int main(int argc, char **argv)
 		for (size_t i = 0; i < all.size() && i < 8; i++) {
 			PlayerSetup &p = m.setup.players[i];
 			p.ctl = i == 0 && !a.num("ai", 0) ? Ctl::Human : Ctl::Ai;
-			p.race = raceOf(all[i]), p.team = int(i), p.color = int(i), p.level = 2, p.name = races()[size_t(p.race)].name;
+			p.race = raceOf(all[i]), p.team = int(i), p.color = int(i), p.level = 2, p.name = raceTitle(races()[size_t(p.race)].letter, races()[size_t(p.race)].name);
 			if (i == 0) p.hero.name = "Aldebaran", p.hero.points = 3;
 		}
 	}
@@ -69,10 +72,16 @@ int main(int argc, char **argv)
 		c.type = CmdType::Cheat, c.arg = chResources, w.command(c);
 		c.arg = chFreeCost, c.x = 1, w.command(c);
 	}
-	for (std::string s : split(a.str("spawn"), ",")) { // CODIGOxN
+	for (std::string s : split(a.str("spawn"), ",")) { // CODIGOxN, ou CODIGOxN:dx:dy para escolher o lugar
 		Cmd c;
-		c.type = CmdType::Cheat, c.arg = chSpawn, c.code = Code(s.substr(0, 4)), c.x = w.players[0].startX + a.num("sx", 4), c.y = w.players[0].startY + a.num("sy", 3), c.order.arg = u8(s.size() > 5 ? atoi(s.c_str() + 5) : 1);
+		int n = 1, dx = a.num("sx", 4), dy = a.num("sy", 3);
+		sscanf(s.c_str() + 4, "x%d:%d:%d", &n, &dx, &dy);
+		c.type = CmdType::Cheat, c.arg = chSpawn, c.code = Code(s.substr(0, 4)), c.x = w.players[0].startX + dx, c.y = w.players[0].startY + dy, c.order.arg = u8(n);
 		w.command(c);
+	}
+	if (a.num("reveal", 0)) {
+		Cmd c;
+		c.type = CmdType::Cheat, c.arg = chReveal, w.command(c);
 	}
 	for (int i = 0; i < a.num("ticks", 40); i++) w.tick();
 	int fightX = -1, fightY = -1;

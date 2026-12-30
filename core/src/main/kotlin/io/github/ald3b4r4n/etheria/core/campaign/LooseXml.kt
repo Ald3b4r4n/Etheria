@@ -1,11 +1,13 @@
 package io.github.ald3b4r4n.etheria.core.campaign
 
-/** Um elemento do XML da campanha. A busca por nome desce até o fim: há marcas sem fechamento nos arquivos do jogo. */
+import io.github.ald3b4r4n.etheria.core.gameText
+
+/** Um elemento do XML da campanha; [text] já sai no idioma atual. A busca por nome desce até o fim: há marcas sem fechamento nos arquivos do jogo. */
 class Node(val name: String, val attributes: Map<String, String>) {
     val children = ArrayList<Node>()
     internal val own = StringBuilder()
 
-    val text: String get() = own.toString().replace(SPACES, " ").trim()
+    val text: String get() = gameText(own.toString().replace(SPACES, " ").trim())
 
     fun string(key: String, default: String = "") = attributes[key.lowercase()] ?: default
     fun int(key: String, default: Int = 0) = attributes[key.lowercase()]?.trim()?.removePrefix("+")?.toIntOrNull() ?: default

@@ -31,7 +31,7 @@ segunda letra costuma ser a da raça.
 ## Raça: `Nome.race`
 
 ```ini
-# letra livre: C I J N Q S T X Y Z
+# letra livre: C I J N Q S T Y Z (X é a dos Caçadores de Demônios)
 letter = Z
 name = Guardiões do Cristal
 # interface e retrato de uma raça do jogo
@@ -40,6 +40,8 @@ hero = AEHX
 # o que o construtor levanta; o castelo vem primeiro
 build = BKE0, BATG, BASR
 towers = BWTM
+# muros e portões que o construtor levanta (opcional)
+walls = BWG0, BWG1, BWG2
 # tropas, pesquisas e o próximo nível de cada prédio
 make.BKE0 = AEBX, AZGX, BKE1
 # o que uma coisa exige
@@ -47,6 +49,9 @@ need.AZLX = BASR
 ```
 
 Comentários começam com `#` e ficam em linha própria.
+
+Um exemplo maior é a raça que vem com o Etheria: os Caçadores de Demônios estão em
+[`engine/assets/race`](../engine/assets/race), nos mesmos formatos desta página.
 
 O castelo precisa treinar um construtor (`AEBX` no exemplo) e ter os níveis em `make.`.
 
@@ -56,7 +61,16 @@ Parte de uma tropa existente (`base`) e muda só o que for escrito:
 
 `base`, `art`, `race`, `name`, `description`, `life`, `combat`, `speed`, `view`, `armor`, `resist`,
 `damage`, `damagetype`, `range`, `time`, `buildskill`, `xp`, `projectile`, `gold`, `metal`, `crystal`,
-`stone`.
+`stone`, e mais:
+
+| Chave | O que faz |
+| --- | --- |
+| `versus` | dano multiplicado contra um tipo de inimigo: `evil 2` dobra contra os maus. Tipos: `buildings`, `cavalry`, `large`, `small`, `hero`, `evil`, `good` ou a letra de uma raça |
+| `abilities` | troca as habilidades da tropa de base: `ignorearmor`, `terror`, `fear`, `awe`, `chaos`, `poison`, `disease`, `splash`, `converter`, `vampirism`, `fastattack`, `slowattack`, `critical`, `resistmissile`, `miner`, `builder` |
+| `general` | `1` se a tropa é general; só conta junto com `abilities` |
+| `info` | a linha de habilidades mostrada no painel |
+
+As pesquisas que melhoram a tropa de base valem também para a nova.
 
 ## Prédio: `CODIGO.build`
 
@@ -68,6 +82,12 @@ Parte de uma tropa existente (`base`) e muda só o que for escrito:
 Coloque `CODIGO.png` (e `CODIGOW.png`, `CODIGOF.png`… para as outras animações) com a mesma
 disposição da folha original: colunas são quadros, linhas são direções. Verde puro (só o canal verde)
 vira a cor do time. Os sufixos estão em [FORMATOS.md](FORMATOS.md).
+
+## Sons
+
+Coloque `CODIGO` + `Ready`, `Select1`, `Select2`, `Order1`, `Order2` ou `Deathblow` + `.wav` (PCM ou IMA ADPCM).
+Para falar mais de uma língua, ponha `_pt`, `_es` ou `_en` antes de `.wav`: `AZGXSelect1_pt.wav`. Sem a língua do
+jogador, vale o arquivo sem sufixo e, na falta dele, o inglês.
 
 ## Mapas
 

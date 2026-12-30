@@ -34,6 +34,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -68,6 +70,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import io.github.ald3b4r4n.etheria.core.Catalog
 import io.github.ald3b4r4n.etheria.core.tr
 import io.github.ald3b4r4n.etheria.ui.Platform
 import io.github.ald3b4r4n.etheria.ui.theme.Brand
@@ -77,6 +80,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 val LocalPlatform = staticCompositionLocalOf<Platform?> { null }
+
+/** Heróis recriados (os do aplicativo) ou os originais (os da cópia do jogador). */
+val LocalRemade = staticCompositionLocalOf { true }
 
 /** Cantos cortados, como as molduras do jogo. */
 val CutShape = CutCornerShape(8.dp)
@@ -261,6 +267,21 @@ fun OutlineButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
     }
 }
 
+/** Para o que não tem volta: apagar campanha, herói, partida. */
+@Composable
+fun DangerButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val tint = MaterialTheme.colorScheme.error
+    Row(
+        modifier.heightIn(min = 46.dp).clip(CutShape).border(1.5.dp, tint, CutShape).clickable(onClick = onClick).padding(horizontal = 18.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        Icon(Icons.Rounded.DeleteOutline, null, tint = tint, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(text, style = MaterialTheme.typography.titleSmall, color = tint)
+    }
+}
+
 @Composable
 fun ConfirmDialog(title: String, text: String, action: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
     AlertDialog(
@@ -290,15 +311,26 @@ fun rememberImage(file: File?): ImageBitmap? {
     return image
 }
 
+/** Uma imagem do próprio aplicativo, também fora da linha da interface. */
+@Composable
+fun rememberPainting(name: String?): ImageBitmap? {
+    val platform = LocalPlatform.current
+    val image by produceState<ImageBitmap?>(null, name) {
+        value = if (name == null) null else withContext(Dispatchers.IO) { ImageCache.get("*$name") { platform?.imageResource(name) } }
+    }
+    return image
+}
+
 private object ImageCache {
     private val map = object : LinkedHashMap<String, ImageBitmap>(64, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap>) = size > 160
     }
 
-    fun get(file: File, load: (File) -> ImageBitmap?): ImageBitmap? {
-        val key = "${file.path}:${file.lastModified()}"
+    fun get(file: File, load: (File) -> ImageBitmap?) = get("${file.path}:${file.lastModified()}") { load(file) }
+
+    fun get(key: String, load: () -> ImageBitmap?): ImageBitmap? {
         synchronized(map) { map[key] }?.let { return it }
-        return load(file)?.also { synchronized(map) { map[key] = it } }
+        return load()?.also { synchronized(map) { map[key] = it } }
     }
 }
 
@@ -328,8 +360,18 @@ fun FullDialog(onDismiss: () -> Unit, maxWidth: Dp = 860.dp, content: @Composabl
 
 /** Imagem do catálogo dentro de uma moldura fina. */
 @Composable
-fun Framed(file: File?, size: Dp, modifier: Modifier = Modifier, border: Color = Brand.GoldDark, contentScale: ContentScale = ContentScale.Fit) {
-    val image = rememberImage(file)
+fun Framed(file: File?, size: Dp, modifier: Modifier = Modifier, border: Color = Brand.GoldDark, contentScale: ContentScale = ContentScale.Fit) =
+    Framed(rememberImage(file), size, modifier, border, contentScale)
+
+/** O retrato do herói da raça: o recriado ou o da cópia do jogador, conforme a opção em Ajustes. */
+@Composable
+fun RaceImage(catalog: Catalog?, race: String, size: Dp, modifier: Modifier = Modifier, border: Color = Brand.GoldDark) {
+    val art = if (LocalRemade.current && race.isNotEmpty()) rememberPainting("heroes/${race}_face.jpg") else null
+    if (art != null) Framed(art, size, modifier, border, ContentScale.Crop) else Framed(catalog?.raceImage(race), size, modifier, border)
+}
+
+@Composable
+private fun Framed(image: ImageBitmap?, size: Dp, modifier: Modifier, border: Color, contentScale: ContentScale) {
     Box(
         modifier.size(size).clip(CutCornerShape(5.dp))
             .background(Brush.verticalGradient(listOf(Color(0xFF3A2C20), Color(0xFF14100C))))

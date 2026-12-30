@@ -1,0 +1,9 @@
+base = AHBX
+race = X
+name = Lantern Hermit
+description = Keeps the lantern of the penitents lit and raises the houses of the order.
+info = Abilities: Build Skill 10
+life = 14
+view = 9
+gold = 25
+time = 26

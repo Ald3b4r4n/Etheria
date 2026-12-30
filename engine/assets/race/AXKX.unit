@@ -1,0 +1,15 @@
+base = AHJX
+race = X
+name = Vigil Captain
+description = The wall of the order: a spear, a tower shield and three nights without sleep.
+info = Abilities: Double damage vs. large enemies
+life = 130
+combat = 11
+speed = 10
+armor = 25
+resist = 15
+damage = 24
+time = 48
+gold = 60
+metal = 150
+versus = large 2

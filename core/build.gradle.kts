@@ -14,6 +14,9 @@ kotlin {
     compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
 }
 
+// A tradução dos textos do jogo, a mesma que o motor embute.
+sourceSets.main { resources.srcDir(rootProject.file("i18n")) }
+
 dependencies {
     api(libs.kotlinx.coroutines.core)
     testImplementation(libs.junit)

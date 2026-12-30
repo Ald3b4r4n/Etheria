@@ -198,7 +198,10 @@ void Game::drawIcon(Code item, Rect r, bool enabled)
 				return;
 			}
 		}
-	std::string name = rules_.nameOf(item).substr(0, 2);
+	std::string name = rules_.nameOf(item);
+	size_t cut = std::min<size_t>(name.size(), 1);
+	for (int more = 1; cut < name.size() && ((name[cut] & 0xC0) == 0x80 || more--);) cut++;
+	name.resize(cut);
 	t_.draw(Font::Title, r.h * 0.45f, r.x + r.w / 2, r.y + r.h * 0.22f, name, enabled ? kAmber : kDim, Align::Center);
 }
 

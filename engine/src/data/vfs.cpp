@@ -1,5 +1,7 @@
 #include "data/vfs.h"
 
+#include "data/pack.h"
+
 #include <filesystem>
 namespace fs = std::filesystem;
 
@@ -80,7 +82,13 @@ bool Vfs::open(const std::string &root)
 			error = std::string("falta ") + need + " em " + root;
 			return false;
 		}
+	addOwnFiles(*this);
 	return true;
+}
+
+void Vfs::addBuiltin(const std::string &name, const u8 *data, size_t size)
+{
+	files_.emplace(upper(name), Entry { -1, 0, u32(size), false, {}, data });
 }
 
 void Vfs::addMod(const std::string &dir)
@@ -116,6 +124,7 @@ Bytes Vfs::read(const std::string &name) const
 	auto it = files_.find(upper(name));
 	if (it == files_.end()) return {};
 	const Entry &e = it->second;
+	if (e.mem) return Bytes(e.mem, e.mem + e.size);
 	if (e.archive < 0) return readFile(e.path);
 	Bytes b(e.size);
 	FILE *f = fopen(archives_[size_t(e.archive)].c_str(), "rb");

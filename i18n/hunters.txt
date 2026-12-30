@@ -1,0 +1,36 @@
+Demon Hunters|Caçadores de Demônios|Cazadores de Demonios
+Demon Hunter Hero|Herói Caçador de Demônios|Héroe Cazador de Demonios
+Antonius Ravel, hunter of an old house, carries the light of the penitents into every rift.|Antonius Ravel, caçador de uma casa antiga, leva a luz dos penitentes para dentro de cada fenda.|Antonius Ravel, cazador de una casa antigua, lleva la luz de los penitentes a cada grieta.
+Lantern Hermit|Eremita da Lanterna|Ermitaño del Farol
+Keeps the lantern of the penitents lit and raises the houses of the order.|Mantém acesa a lanterna dos penitentes e ergue as casas da ordem.|Mantiene encendido el farol de los penitentes y levanta las casas de la orden.
+Ember Hound|Cão de Brasa|Sabueso de Brasa
+A beast of the rift, tamed by the light of the lantern. Runs down everything that flees.|Uma fera da fenda, amansada pela luz da lanterna. Alcança tudo o que foge.|Una fiera de la grieta, amansada por la luz del farol. Alcanza todo lo que huye.
+Confessor|Confessor|Confesor
+Hears the last words of the possessed, crossbow in hand.|Ouve as últimas palavras dos possuídos, de besta na mão.|Escucha las últimas palabras de los poseídos, ballesta en mano.
+Vigil Captain|Capitão da Vigília|Capitán de la Vigilia
+The wall of the order: a spear, a tower shield and three nights without sleep.|A muralha da ordem: uma lança, um escudo de torre e três noites sem dormir.|La muralla de la orden: una lanza, un escudo de torre y tres noches sin dormir.
+Bishop of the Silver Cross|Bispo da Cruz de Prata|Obispo de la Cruz de Plata
+Buries demons and hunters with the same prayer.|Enterra demônios e caçadores com a mesma oração.|Entierra a demonios y cazadores con la misma oración.
+Raven Scout|Corvo Batedor|Cuervo Explorador
+Carries letters between the watchtowers and sees what the lanterns do not reach.|Leva cartas entre as torres de vigia e vê o que as lanternas não alcançam.|Lleva cartas entre las torres de vigía y ve lo que los faroles no alcanzan.
+Stone Angel|Anjo de Pedra|Ángel de Piedra
+Slept for three hundred years over the seal. It has woken.|Dormiu trezentos anos sobre o selo. Acordou.|Durmió trescientos años sobre el sello. Ha despertado.
+Basilica of the True Cross Level 1|Basílica da Vera Cruz nível 1|Basílica de la Vera Cruz nivel 1
+The mother house of the order. Its bells ring whenever a rift opens.|A casa-mãe da ordem. Os sinos tocam sempre que uma fenda se abre.|La casa madre de la orden. Sus campanas suenan cada vez que se abre una grieta.
+Beacon Tower|Torre-Farol|Torre Faro
+Its lantern burns whoever does not cast a shadow.|A lanterna dela queima quem não faz sombra.|Su farol quema a quien no proyecta sombra.
+Shrine of the Stone Angel|Santuário do Anjo de Pedra|Santuario del Ángel de Piedra
+The angel sleeps on its pedestal until the last vigil.|O anjo dorme no pedestal até a última vigília.|El ángel duerme en su pedestal hasta la última vigilia.
+House of the Confessors|Casa dos Confessores|Casa de los Confesores
+Where hunters are armed and sins are written down.|Onde os caçadores se armam e os pecados são anotados.|Donde los cazadores se arman y los pecados se anotan.
+Chapel of the Silver Cross|Capela da Cruz de Prata|Capilla de la Cruz de Plata
+The order keeps its vows, and its dead, under this roof.|A ordem guarda os votos, e os mortos, debaixo deste teto.|La orden guarda sus votos, y a sus muertos, bajo este techo.
+Ardor Forge|Forja do Ardor|Forja del Ardor
+The blue fire that tempers silver never goes out here.|O fogo azul que tempera a prata nunca se apaga aqui.|El fuego azul que templa la plata nunca se apaga aquí.
+Kennel and Rookery|Canil e Corveira|Perrera y Corvera
+Ember hounds below, ravens above.|Cães de brasa embaixo, corvos em cima.|Sabuesos de brasa abajo, cuervos arriba.
+Pilgrims Market|Mercado dos Peregrinos|Mercado de los Peregrinos
+Relics, bread and news from the road.|Relíquias, pão e notícias da estrada.|Reliquias, pan y noticias del camino.
+Double damage vs. large enemies|Dano dobrado contra inimigos grandes|Daño doble contra enemigos grandes
+Flies|Voa|Vuela
+Sees far|Enxerga longe|Ve lejos

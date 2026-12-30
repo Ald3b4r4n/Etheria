@@ -176,6 +176,7 @@ fun raceTitle(id: String, name: String): String = when (id) {
     "L" -> "Ssrathi"
     "R" -> tr("Enxame", "El Enjambre", "The Swarm")
     "G" -> tr("Senhores da Peste", "Señores de la Plaga", "Plaguelords")
+    "X" -> if (name == "Demon Hunters") tr("Caçadores de Demônios", "Cazadores de Demonios", name) else name
     else -> name
 }
 
@@ -191,6 +192,10 @@ data class GameUnit(val code: String, val name: String, val race: Int, val point
 data class GameMap(val file: String, val name: String, val players: Int, val width: Int, val height: Int, val seats: List<MapSeat> = emptyList()) {
     /** Os cenários da campanha ("C_...") servem para batalhas, mas ficam depois dos mapas próprios para isso. */
     val campaign get() = name.startsWith("C_")
+
+    /** O nome no idioma atual; [battles] dá o das batalhas da campanha ([CampaignData.battleNames]). */
+    fun title(battles: Map<String, String> = emptyMap()): String =
+        if (campaign) battles[file.substringBeforeLast('.').lowercase()] ?: name.removePrefix("C_").replace(Regex("(?<=[a-z])(?=[A-Z0-9])"), " ") else gameName(name)
 }
 
 /** O que o motor encontrou na cópia do jogador: mapas, raças e imagens. */
@@ -259,9 +264,10 @@ data class Battle(
 
     val valid: Boolean get() = map.isNotEmpty() && seats.first().open && seats.filter { it.open }.map { it.team }.distinct().size > 1
 
-    fun write(ini: IniFile, catalog: Catalog, random: Random = Random.Default) {
+    fun write(ini: IniFile, catalog: Catalog, random: Random = Random.Default, title: String = "") {
         ini.values.clear()
         ini.set("map", map)
+        if (title.isNotEmpty()) ini.set("title", title)
         ini.set("resources", resources)
         ini.set("heroes", heroes)
         ini.set("explored", explored)
@@ -322,6 +328,9 @@ data class Hero(
         return h
     }
 
+    /** Falso antes da primeira partida e depois de apagar o herói. */
+    val exists: Boolean get() = name.isNotBlank()
+
     fun save(file: File) {
         val ini = IniFile(file)
         ini.set("name", name)
@@ -335,6 +344,9 @@ data class Hero(
     }
 
     companion object {
+        /** Pontos de atributo com que um herói começa, como na campanha. */
+        const val START_POINTS = 2
+
         fun load(file: File): Hero {
             val i = IniFile(file)
             return Hero(
@@ -358,6 +370,9 @@ class Saves(private val dir: File) {
     /** Os saves das partidas avulsas; os das batalhas da campanha ficam com ela. */
     fun list(): List<SavedGame> = all().filter { !CAMPAIGN.matches(it.slot) }
 
+    /** Os das batalhas da campanha, com o número dela. */
+    fun campaign(): List<Pair<Int, SavedGame>> = all().filter { CAMPAIGN.matches(it.slot) }.map { it.slot.drop(4).substringBefore('-').toInt() to it }
+
     /** O save mais novo de uma batalha interrompida da campanha ("camp1"). */
     fun latest(prefix: String): SavedGame? = all().firstOrNull { it.slot.startsWith("$prefix-") }
 
@@ -365,7 +380,7 @@ class Saves(private val dir: File) {
 
     private fun all(): List<SavedGame> = dir.listFiles().orEmpty().filter { it.extension == "sav" }.mapNotNull { f ->
         val meta = File(dir, f.nameWithoutExtension + ".ini").takeIf { it.isFile }?.let(::IniFile) ?: return@mapNotNull null
-        SavedGame(f.nameWithoutExtension, meta.string("map"), meta.string("race"), raceTitle(meta.string("race"), meta.string("raceName")), meta.string("time"),
+        SavedGame(f.nameWithoutExtension, gameName(meta.string("map")), meta.string("race"), raceTitle(meta.string("race"), meta.string("raceName")), meta.string("time"),
             meta.string("stamp").toLongOrNull()?.times(1000) ?: f.lastModified(), f.length())
     }.sortedByDescending { it.stamp }
 

@@ -44,6 +44,7 @@ import io.github.ald3b4r4n.etheria.core.campaign.Soldier
 import io.github.ald3b4r4n.etheria.core.campaign.attitude
 import io.github.ald3b4r4n.etheria.core.tr
 import io.github.ald3b4r4n.etheria.ui.CampaignHost
+import io.github.ald3b4r4n.etheria.ui.components.RaceImage
 import io.github.ald3b4r4n.etheria.ui.components.CardHeader
 import io.github.ald3b4r4n.etheria.ui.components.ConfirmDialog
 import io.github.ald3b4r4n.etheria.ui.components.EtheriaCard
@@ -75,7 +76,7 @@ fun HeroTab(host: CampaignHost, c: Campaign, catalog: Catalog, s: CampaignState,
     Page {
         EtheriaCard(Modifier.fillMaxWidth()) {
             Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Framed(catalog.raceImage(raceLetter(s.race)), if (wide) 128.dp else 92.dp)
+                RaceImage(catalog, raceLetter(s.race), if (wide) 128.dp else 92.dp)
                 Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     Text(h.name, style = MaterialTheme.typography.titleLarge)
@@ -265,7 +266,7 @@ fun PeoplesTab(catalog: Catalog, s: CampaignState) {
             val v = s.relation(i)
             val mood = attitude(v)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Framed(catalog.raceImage(raceLetter(i)), 44.dp, border = mood.color())
+                RaceImage(catalog, raceLetter(i), 44.dp, border = mood.color())
                 Spacer(Modifier.width(12.dp))
                 Text(raceName(catalog, i), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
                 Text(mood.label(), style = MaterialTheme.typography.titleSmall, color = mood.color())

@@ -14,7 +14,7 @@ included: you need your own copy of the game.
 
 <p align="center">
   Warlords Battlecry III en el móvil y en Windows, con motor propio en Vulkan, AMD FSR 1.0,
-  pantalla panorámica, panel de trucos, mods y actualización automática.
+  héroes rehechos, una raza nueva, pantalla panorámica, panel de trucos, mods y actualización automática.
 </p>
 
 <p align="center">
@@ -64,20 +64,27 @@ En la página de [releases](https://github.com/Ald3b4r4n/Etheria/releases):
 **Android:** copia la carpeta del juego instalado (o un `.zip` de ella) al móvil, abre Etheria y elígela. La
 aplicación guarda su propia copia y necesita 1 GB libre; después puedes borrar la carpeta copiada.
 
-La aplicación está en español, inglés y portugués, en **Ajustes → Idioma**.
+La aplicación y la partida están en español, inglés y portugués, en **Ajustes → Idioma**: menús, tropas, hechizos,
+objetos, misiones e historia. La narración de la campaña sigue en inglés, como en tu copia.
 
 ## Qué funciona
 
 - **Campaña**: la historia del juego, con el mapa de Etheria, 42 lugares, batallas con diálogos y objetivos,
   emboscadas, séquito, mercenarios, objetos, bendiciones, tiendas y la relación con las 16 razas. Se guardan tres
   campañas, en cuatro dificultades. Los textos y la narración salen de tu copia del juego.
-- **Batalla suelta** en los mapas del juego, con hasta 8 bandos, equipos, las 16 razas y varios niveles de la
+- **Cazadores de Demonios**, la raza que nació en Etheria: 7 tropas, 7 construcciones, torre, voces en los tres
+  idiomas y Antonius Ravel, del juego Mistress of Blood, como héroe.
+- **Héroes rehechos** en alta resolución para las 17 razas, en el retrato y en la partida. Los originales siguen a
+  un toque, en **Ajustes**.
+- **Historia** de cada pueblo, en los tres idiomas, y la línea del tiempo del juego original.
+- **Batalla suelta** en los mapas del juego, con hasta 8 bandos, equipos, 17 razas y varios niveles de la
   máquina.
 - **Economía y base**: los cuatro recursos, minas, conversión, construcción, niveles del castillo, torres, muros
   e investigaciones de cada raza.
 - **Ejército**: tropas de todas las razas, con atributos leídos de tus archivos, experiencia, hechizos y grupos.
 - **Un héroe que continúa de una batalla a otra**, con nivel, atributos y clase.
-- **Partidas guardadas**, guardado rápido y automático.
+- **Partidas guardadas**, guardado rápido y automático. Partidas, campañas y héroes se pueden borrar y empezar
+  de nuevo.
 - **Mods**: razas, tropas, edificios, mapas e imágenes en archivos de texto y PNG. Consulta
   [docs/MODS.md](docs/MODS.md) (en portugués).
 

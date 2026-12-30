@@ -15,6 +15,45 @@ import kotlin.test.assertTrue
 import org.junit.Test
 
 class CoreTest {
+    /** A marca tem de ser a mesma do motor e de scripts/gametext.py. */
+    @Test
+    fun gameTexts() {
+        val before = I18n.language
+        try {
+            assertEquals(GameText.mark("MINOTAUR  Shaman!"), GameText.mark("minotaur shaman"))
+            assertEquals(-0x340d631b7bdddcdbL, GameText.mark("?!"))
+            assertTrue(GameText.mark("+5 armor") != GameText.mark("-5 armor") && GameText.mark("+5 armor") == GameText.mark("+15 Armor"))
+            I18n.language = Language.PT_BR
+            assertEquals("Xamã minotauro", gameName("MINOTAUR SHAMAN"))
+            I18n.language = Language.ES
+            assertEquals("nothing like this", gameName("nothing like this"))
+            I18n.language = Language.EN
+            assertEquals("Hall of Plague", gameName("HALL OF PLAGUE"))
+        } finally {
+            I18n.language = before
+        }
+    }
+
+    /** Todo povo tem história nas três línguas, e nenhuma ficou por traduzir. */
+    @Test
+    fun lore() {
+        val before = I18n.language
+        try {
+            assertEquals("ABDEFGHKLMOPRUVWX".toList(), Lore.tales.map { it.race.single() }.sorted())
+            val seen = HashSet<String>()
+            for (l in Language.entries) {
+                I18n.language = l
+                for (t in Lore.tales) for (text in t.paragraphs + t.motto) {
+                    assertTrue(text.isNotBlank() && text.trim() == text, "${t.race} $l")
+                    assertTrue(seen.add(text), "${t.race} $l: $text")
+                }
+                assertTrue(Lore.tales.all { it.paragraphs.size >= 2 })
+            }
+        } finally {
+            I18n.language = before
+        }
+    }
+
     private fun temp(block: (File) -> Unit) {
         val dir = Files.createTempDirectory("etheria").toFile()
         try {

@@ -115,6 +115,7 @@ void Game::addFx(const std::string &code, i32 x, i32 y, bool ground, int mode, i
 
 void Game::preload(const std::function<void(float)> &progress)
 {
+	art_->remade = s_.remade;
 	std::vector<std::tuple<std::string, int, int>> now;
 	auto unit = [&](Code c, bool all) {
 		int d = rules_.unit(c);
@@ -189,24 +190,28 @@ void Game::drawEntity(const Ent &e, float alpha)
 			s = art_->sheet(sheetName(u.art, an), a->fw, a->fh);
 		}
 		if (!s) return;
-		int f = 0, n = std::max(1, std::min(a->frames, s->cols));
+		const bool hd = s->scale > 0;
+		int f = 0, n = std::max(1, hd ? a->frames : std::min(a->frames, s->cols));
+		float at = 0; // o mesmo quadro, com a fração
 		if (an == kWalk) {
 			// O passo acompanha a velocidade.
 			float px = 18 + 6.4f * float(world.speedOf(e));
-			f = int(t * std::clamp(px / 4.2f, 10.f, 34.f)) % n;
+			at = float(std::fmod(t * std::clamp(px / 4.2f, 10.f, 34.f), n)), f = int(at) % n;
 		} else if (an == kFight || an == kSpell) {
 			float rate = 10;
 			if (u.abilities & kFastAttack) rate = 15;
-			f = int(t * rate);
+			at = float(t * rate), f = int(at);
+			if (e.order.act == Act::Repair) at = float(std::fmod(at, n));
 			f = e.order.act == Act::Repair ? f % n : std::min(f, n - 1);
-		} else f = int(t * 10) % n;
+		} else at = float(std::fmod(t * 10, n)), f = int(at);
+		if (hd) f = an == kStand ? int(clock_ * 5 + e.id * 0.7) % s->cols : s->col(at, an == kWalk);
 		int state = world.has(e, stFrozen) ? 2 : 0;
 		Color tint = kWhite;
 		if (world.has(e, stPoison)) tint = rgb(0xB8FF9A);
 		else if (world.has(e, stDisease)) tint = rgb(0xD8D090);
 		else if (world.has(e, stFury)) tint = rgb(0xFFB0A0);
 		else if (world.has(e, stBurning)) tint = rgb(0xFFC890);
-		if (u.name == "WRAITH" || u.name == "SHADOW") tint.a = 200;
+		if (u.ghost) tint.a = 200;
 		art_->draw(*s, f, e.dir, x - float(a->hotX), y - float(a->hotY), team, tint, 2, state);
 		return;
 	}
@@ -250,6 +255,7 @@ void Game::drawWorld(double dt)
 	const float z = zoom();
 	const int vw = int(std::ceil(float(r_.width()) / z)), vh = int(std::ceil(float(r_.height()) / z));
 	const float alpha = paused_ ? 1.f : std::clamp(float(acc_ * kTicksPerSecond), 0.f, 1.f);
+	art_->remade = s_.remade;
 	r_.beginWorld(camX_, camY_, vw, vh, world.w * kCellW, world.h * kCellH, float(std::fmod(clock_, 3600.0)), waterTex_, s_.video);
 	const float x0 = camX_ - 2, y0 = camY_ - 2, x1 = camX_ + float(vw) + 2, y1 = camY_ + float(vh) + 2;
 
@@ -273,7 +279,7 @@ void Game::drawWorld(double dt)
 		if (!demo && !world.knows(me, int(fx) / kCellW, int(fy) / kCellH)) return;
 		const SpriteSheet *s = art_->sheet(f.sheet, f.fw, f.fh);
 		if (!s) return;
-		int col = std::min(int(f.age * f.fps), std::min(f.frames, s->cols) - 1);
+		int col = s->scale > 0 ? s->col(std::min(float(f.age * f.fps), float(f.frames) - 0.01f), false) : std::min(int(f.age * f.fps), std::min(f.frames, s->cols) - 1);
 		if (f.col) col = f.col;
 		float left = float(f.life - f.age);
 		Color c = kWhite;
@@ -556,11 +562,12 @@ void Game::voice(Code c, const char *kind, int variants, EntId)
 	int d = rules_.unit(c);
 	if (d >= 0) base = rules_.units[size_t(d)].art.str();
 	pickSeed_ = pickSeed_ * 1103515245 + 12345;
-	int start = int(pickSeed_ >> 16) % std::max(1, variants);
-	for (int i = 0; i < std::max(1, variants); i++) {
-		std::string n = base + kind + (variants > 1 ? std::to_string((start + i) % variants + 1) : "") + ".wav";
-		if (a_.play(n, 1, 0, 1)) return;
-	}
+	variants = std::max(1, variants);
+	int start = int(pickSeed_ >> 16) % variants;
+	// raças novas podem falar três línguas: AXHXSelect1_pt.wav, _es, _en; sem a da vez, vale a inglesa
+	for (const char *tail : { tr("_pt", "_en", "_es"), "", "_en" })
+		for (int i = 0; i < variants; i++)
+			if (a_.play(base + kind + (variants > 1 ? std::to_string((start + i) % variants + 1) : "") + tail + ".wav", 1, 0, 1)) return;
 }
 
 void Game::say(const std::string &s, Color c, i32 x, i32 y)

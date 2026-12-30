@@ -70,6 +70,7 @@ public:
 	void gradient(float x, float y, float w, float h, Color top, Color bottom);
 	void image(TexId t, float x, float y, float w, float h, Color c = {}, float u0 = 0, float v0 = 0, float u1 = 1, float v1 = 1);
 	void quad(TexId t, float x, float y, float w, float h, float u0, float v0, float u1, float v1, Color c, int mode, int param = 0);
+	static constexpr int kDetail = 13; // modo dos sprites com mais pixels que o mapa: saem também na camada de detalhe
 	void line(float x0, float y0, float x1, float y1, float thick, Color c);
 	void ring(float cx, float cy, float rx, float ry, float thick, Color c);
 	void disc(float cx, float cy, float rx, float ry, Color c);
@@ -89,9 +90,12 @@ private:
 		TexId tex;
 		u32 first, count;
 		i32 clip[4];
+		bool cut = false; // na camada de detalhe: só abre passagem para o mapa
 	};
 	void push(TexId t, const Vertex v[4]);
-	void flush(bool world);
+	enum Layer { kUi, kWorld, kDetailLayer };
+	void flush(Layer l);
+	bool gatherDetail(std::vector<Vertex> &verts, std::vector<Batch> &batches) const;
 	std::unique_ptr<Impl> d;
 	int width_ = 0, height_ = 0, nextRow_ = 0, maxView_ = 4096;
 	size_t bytes_ = 0;

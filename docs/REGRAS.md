@@ -85,6 +85,7 @@ lugares, ações, textos, itens e condições vêm dos arquivos do jogo ([FORMAT
 - Lojas e tavernas mudam a cada dia, e recarregar a campanha não muda a sorte.
 - Os vizinhos de lugares já visitados aparecem no mapa quando a história anda.
 - Desistir conta como derrota, mas o séquito volta. Numa emboscada é possível voltar atrás.
+- **Reforços do cenário.** Os que vêm de tempos em tempos param enquanto o lado tiver 60 tropas ou 6 construtores.
 - Os mapas aleatórios usam os blocos do jogo com um gerador próprio.
 
 **Correções nos dados**

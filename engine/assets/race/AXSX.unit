@@ -1,0 +1,16 @@
+base = AAEG
+race = X
+name = Raven Scout
+description = Carries letters between the watchtowers and sees what the lanterns do not reach.
+info = Abilities: Flies, Sees far
+life = 40
+combat = 5
+speed = 14
+armor = 0
+resist = 10
+damage = 8
+view = 19
+time = 25
+gold = 40
+abilities = none
+buildskill = 0

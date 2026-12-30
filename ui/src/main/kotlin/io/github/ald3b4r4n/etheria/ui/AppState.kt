@@ -1,6 +1,7 @@
 package io.github.ald3b4r4n.etheria.ui
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Castle
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Info
@@ -31,11 +32,15 @@ enum class Screen(private val pt: String, private val es: String, private val en
     BATTLE("Batalha", "Batalla", "Battle", Icons.Rounded.Map),
     HERO("Herói", "Héroe", "Hero", Icons.Rounded.Shield),
     SAVES("Saves", "Partidas", "Saves", Icons.Rounded.Save),
+    LORE("História", "Historia", "Lore", Icons.Rounded.AutoStories),
     KEYS("Atalhos", "Atajos", "Shortcuts", Icons.Rounded.Keyboard),
     SETTINGS("Ajustes", "Ajustes", "Settings", Icons.Rounded.Tune),
     ABOUT("Sobre", "Info", "About", Icons.Rounded.Info);
 
     val label: String get() = tr(pt, es, en)
+
+    /** Onde falta espaço, a tela sai da barra e abre pelo Início. */
+    val spare: Boolean get() = this == LORE || this == KEYS
 }
 
 /** Como terminou a última partida (result.ini, escrito pelo motor). */
@@ -44,7 +49,6 @@ data class LastResult(val won: Boolean, val map: String, val seconds: Int, val k
 class AppState(val platform: Platform, scope: CoroutineScope) {
     val updater = Updater(platform, scope)
     private val work = platform.workspace
-    val campaign = CampaignHost(this, scope)
 
     private val _screen = MutableStateFlow(Screen.HOME)
     val screen: StateFlow<Screen> = _screen.asStateFlow()
@@ -57,6 +61,10 @@ class AppState(val platform: Platform, scope: CoroutineScope) {
 
     private val _saves = MutableStateFlow(work.saves.list())
     val saves: StateFlow<List<SavedGame>> = _saves.asStateFlow()
+
+    /** Batalhas interrompidas das campanhas, com o número de cada campanha. */
+    private val _campaignSaves = MutableStateFlow(work.saves.campaign())
+    val campaignSaves: StateFlow<List<Pair<Int, SavedGame>>> = _campaignSaves.asStateFlow()
 
     private val _result = MutableStateFlow<LastResult?>(null)
     val result: StateFlow<LastResult?> = _result.asStateFlow()
@@ -71,6 +79,9 @@ class AppState(val platform: Platform, scope: CoroutineScope) {
 
     private val _language = MutableStateFlow(platform.settings.language)
     val language: StateFlow<Language> = _language.asStateFlow()
+
+    /** Depois do idioma, de que a leitura da campanha depende. */
+    val campaign = CampaignHost(this, scope)
 
     private val _autoUpdate = MutableStateFlow(platform.settings.autoUpdate)
     val autoUpdate: StateFlow<Boolean> = _autoUpdate.asStateFlow()
@@ -96,8 +107,8 @@ class AppState(val platform: Platform, scope: CoroutineScope) {
         if (configFile.string("lang") != _language.value.code) setConfig("lang", _language.value.code)
         _config.value = configFile.values.toMap()
         _hero.value = Hero.load(work.hero)
-        _saves.value = work.saves.list()
         campaign.reload()
+        listSaves()
         val r = IniFile(work.result)
         // O resultado de uma batalha da campanha é dela, não da tela inicial.
         _result.value = if (r.string("map").isEmpty() || r.string("campaign").isNotEmpty()) null else
@@ -109,7 +120,7 @@ class AppState(val platform: Platform, scope: CoroutineScope) {
     }
 
     fun go(screen: Screen) {
-        if (screen == Screen.SAVES) _saves.value = work.saves.list()
+        if (screen == Screen.SAVES) listSaves()
         _screen.value = screen
     }
 
@@ -135,7 +146,8 @@ class AppState(val platform: Platform, scope: CoroutineScope) {
             return
         }
         updateBattle { b }
-        launch { b.write(IniFile(work.match), catalog) }
+        val title = catalog.map(b.map)?.takeIf { it.campaign }?.title(campaign.rules.value?.data?.battleNames.orEmpty()).orEmpty()
+        launch { b.write(IniFile(work.match), catalog, title = title) }
     }
 
     fun load(s: SavedGame) = launch { work.writeLoad(s.slot) }
@@ -148,16 +160,29 @@ class AppState(val platform: Platform, scope: CoroutineScope) {
             return
         }
         runCatching {
-            if (_hero.value.name.isBlank()) updateHero { it.copy(name = tr("Herói", "Héroe", "Hero")) }
+            if (!_hero.value.exists) updateHero { it.copy(name = tr("Herói", "Héroe", "Hero"), points = if (it == Hero()) Hero.START_POINTS else it.points) }
             work.result.delete()
             prepare()
             platform.play()
         }.onFailure { toast(it.message ?: tr("Não foi possível iniciar o jogo", "No se pudo iniciar el juego", "Could not start the game")) }
     }
 
-    fun deleteSave(s: SavedGame) {
-        work.saves.delete(s)
+    private fun listSaves() {
         _saves.value = work.saves.list()
+        _campaignSaves.value = work.saves.campaign()
+    }
+
+    fun deleteSave(s: SavedGame) = deleteSaves(listOf(s))
+
+    fun deleteSaves(all: List<SavedGame>) {
+        all.forEach(work.saves::delete)
+        listSaves()
+    }
+
+    /** O herói das partidas rápidas some; a tela passa a oferecer a criação de outro. */
+    fun deleteHero() {
+        work.hero.delete()
+        _hero.value = Hero()
     }
 
     fun updateHero(change: (Hero) -> Hero) {

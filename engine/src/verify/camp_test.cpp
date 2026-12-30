@@ -131,11 +131,20 @@ int main(int argc, char **argv)
 					}
 				}
 		};
+		int most = 0;
 		for (int t = 0; t < total && w.winner < 0; t++) {
 			run(w);
+			if (t % secs(30) == 0) {
+				std::array<int, kOwners> n {};
+				for (int k : w.alive) most = std::max(most, n[w.ents[size_t(k)].owner] += w.ents[size_t(k)].kind == Kind::Unit && w.ents[size_t(k)].owner < kNeutral);
+			}
 			if (t == total / 2) w.save(mid), sum = w.checksum();
 		}
 		for (const auto &s : w.script.state) fired += s.times > 0;
+		// Um gatilho de tempo mal lido enche o mapa de inimigos.
+		for (size_t i = 0; i < w.script.triggers.size(); i++)
+			if (const MapTrigger &t = w.script.triggers[i]; t.cond == trig::cTime && w.script.state[i].times > w.now / secs(t.every) + 1) fail(f, fmt("gatilho %d adiantado: %d vezes", int(i), int(w.script.state[i].times)));
+		if (most > 110) fail(f, fmt("enxame: %d tropas de um lado", most));
 		if (!mid.empty()) {
 			World b;
 			if (!b.load(rules, mid) || b.checksum() != sum) fail(f, "salvo diferente");
@@ -144,7 +153,7 @@ int main(int argc, char **argv)
 				if (b.checksum() != w.checksum()) fail(f, "continuar do salvo mudou o resultado");
 			}
 		}
-		printf("%-26s %-22s %3dx%-3d%s %s gat %d/%zu cenas %d feras %d fim %d em %d s\n", f.c_str(), file.c_str(), map.w, map.h, g.castles ? "" : " sem castelo", sides.c_str(), fired, w.script.triggers.size(), scenes, wild, w.winner, w.now / kTicksPerSecond);
+		printf("%-26s %-22s %3dx%-3d%s %s gat %d/%zu cenas %d feras %d maior %d fim %d em %d s\n", f.c_str(), file.c_str(), map.w, map.h, g.castles ? "" : " sem castelo", sides.c_str(), fired, w.script.triggers.size(), scenes, wild, most, w.winner, w.now / kTicksPerSecond);
 	}
 	printf("%d mapas, %d falhas\n", done, bad);
 	return bad != 0;

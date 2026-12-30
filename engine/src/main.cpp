@@ -3,6 +3,7 @@
 //   etheria-engine --data PASTA --user PASTA --export-catalog PASTA
 //   etheria-engine --data PASTA --user PASTA --theme VOLUME
 #include "game/game.h"
+#include "game/gametext.h"
 #include "game/match.h"
 
 #include <SDL.h>
@@ -152,6 +153,7 @@ struct App {
 		if (!openData(vfs, data, user)) return fail(vfs.error);
 		loading(0.05f, tr("Lendo as regras", "Reading the rules", "Leyendo las reglas"));
 		if (!rules.load(vfs)) return fail(rules.error);
+		localize(rules);
 		audio.init(vfs);
 		Ini m, hero;
 		if (!m.load(match)) return fail(tr("Partida não configurada", "No match configured", "Partida no configurada"));

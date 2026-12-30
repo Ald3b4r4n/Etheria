@@ -14,7 +14,7 @@ included: you need your own copy of the game.
 
 <p align="center">
   Warlords Battlecry III no celular e no Windows, com motor próprio em Vulkan, AMD FSR 1.0,
-  widescreen, painel de trapaças, mods e atualização automática.
+  heróis recriados, uma raça nova, widescreen, painel de trapaças, mods e atualização automática.
 </p>
 
 <p align="center">
@@ -64,21 +64,28 @@ Na página de [releases](https://github.com/Ald3b4r4n/Etheria/releases):
 **Android:** copie a pasta do jogo instalado (ou um `.zip` dela) para o celular, abra o Etheria e escolha-a. O
 aplicativo guarda uma cópia própria e precisa de 1 GB livre; depois disso a pasta copiada pode ser apagada.
 
-O aplicativo está em português, inglês e espanhol, em **Ajustes → Idioma**.
+O aplicativo e a partida estão em português, inglês e espanhol, em **Ajustes → Idioma**: menus, tropas, magias,
+itens, missões e história. A narração da campanha continua em inglês, como na sua cópia.
 
 ## O que funciona
 
 - **Campanha**: a história do jogo, com o mapa de Etheria, 42 lugares, batalhas com conversas e
   objetivos, emboscadas, séquito, mercenários, itens, bênçãos, lojas e a relação com as 16 raças. São três
   campanhas guardadas, em quatro dificuldades. Os textos e a narração saem da sua cópia do jogo.
-- **Batalha avulsa** nos mapas do jogo, com até 8 lados, times, as 16 raças e a máquina em vários
+- **Batalha avulsa** nos mapas do jogo, com até 8 lados, times, 17 raças e a máquina em vários
   níveis de dificuldade.
+- **Caçadores de Demônios**, a raça que nasceu no Etheria: 7 tropas, 7 construções, torre, vozes nas três línguas
+  e Antonius Ravel, do jogo Mistress of Blood, como herói.
+- **Heróis recriados** em alta resolução para as 17 raças, no retrato e na partida. Os originais continuam a um
+  toque, em **Ajustes**.
+- **História** de cada povo, nas três línguas, e a linha do tempo do jogo original.
 - **Economia e base**: os quatro recursos, minas, conversão, construção, níveis do castelo, torres,
   muros e pesquisas de cada raça.
 - **Exército**: tropas de todas as raças, atributos lidos dos seus arquivos, experiência, magias e
   grupos.
 - **Herói que continua de uma batalha para a outra**, com nível, atributos e classe.
-- **Partidas salvas**, salvamento rápido e automático.
+- **Partidas salvas**, salvamento rápido e automático. Partidas, campanhas e heróis podem ser apagados e
+  recomeçados.
 - **Mods**: raças, tropas, prédios, mapas e imagens em arquivos de texto e PNG. Veja
   [docs/MODS.md](docs/MODS.md).
 

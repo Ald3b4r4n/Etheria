@@ -103,11 +103,12 @@ O lado 6 é o dos animais e das construções sem dono.
 
 | Posição | Conteúdo |
 | --- | --- |
-| `00` `02` `04` | lado, condição e quantidade |
+| `00` `02` `04` | lado, condição e quantidade (na de tempo, quantas vezes) |
 | `08` | argumento, ou o código de uma tropa ou construção |
 | `0C` `0E` | marcas exigidas (uma por bit) e raio |
 | `10` | 4 efeitos de 284 bytes: ligado, quem, lado, tipo, dois parâmetros, código em `0C`, texto em `10` (260 bytes), posição em `114` e `118` |
 | `486` | repetições (0 é sem fim) |
+| `49E` | condição de tempo: segundos até disparar e entre uma vez e outra |
 | `4A0` `4A4` | posição da condição |
 
 As condições e os efeitos conhecidos são os `enum` `Cond` e `Effect` de
@@ -130,6 +131,21 @@ O XML do jogo não é bem formado (marcas sem barra ou sem fechamento, fechament
 O aplicativo e o motor conversam por dois arquivos de texto: `match.ini`, com a batalha a jogar, e
 `result.ini`, com o que aconteceu. Na campanha os dois levam a mesma marca (`campanha:ação:semente`), e um
 resultado com outra marca é ignorado.
+
+## Arquivos próprios do Etheria
+
+**`heroes.pack`** (`ETPK`): os bonecos em alta resolução. Depois da marca e da quantidade (`u32`), 16 bytes por
+arte: código, reserva, início e tamanho. Cada arte (`ESP1`) tem a escala (`float`, pixels da folha por pixel do
+mapa), uma paleta de 256 cores RGBA e as animações, com 52 bytes de medidas cada, a posição dos quadros, uma folha
+em JPEG e a máscara. Os 16 tons da paleta a partir do 224 recebem a cor do time.
+
+**`files.pack`** (`ETPF`): a raça que vem com o aplicativo. Depois da marca e da quantidade, 32 bytes por arquivo
+(nome em 24, início e tamanho) e os arquivos em seguida. É feito por
+[`pack_files.py`](../scripts/pack_files.py) a partir de `engine/assets/race`. Um mod com um arquivo de mesmo nome
+vale mais.
+
+**`gametext.tsv`**: a tradução dos textos do jogo. Cada linha tem a marca do texto em inglês (um número de 64 bits,
+nunca o texto) e a versão em português e em espanhol. Assim nenhum texto do original é distribuído.
 
 ## TER e FEA: terreno e enfeites
 

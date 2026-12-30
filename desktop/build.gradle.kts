@@ -54,7 +54,7 @@ dependencies {
 
 // Arte e fontes compartilhadas com o Android, uma cópia só no repositório.
 val sharedResources = tasks.register<Sync>("sharedResources") {
-    from(rootProject.file("art")) { include("emblem.png", "about_photo.jpg") }
+    from(rootProject.file("art")) { include("emblem.png", "about_photo.jpg", "heroes/*.jpg") }
     from(rootProject.file("engine/assets/fonts")) { include("*.ttf") }
     into(layout.buildDirectory.dir("generated/sharedResources"))
 }
@@ -164,6 +164,11 @@ compose.desktop {
 
 tasks.matching { it.name in setOf("prepareAppResources", "run", "createDistributable", "packageExe") }.configureEach {
     dependsOn(stageRuntime)
+}
+// O plugin do Compose não percebe quando só o motor muda: sem isto, reaproveita o pacote antigo.
+tasks.matching { it.name in setOf("createDistributableImpl", "packageExe") }.configureEach {
+    dependsOn(stageRuntime)
+    inputs.dir(runtimeResources)
 }
 
 // O pacote portátil: a pasta do aplicativo com o recomplauncher.json no topo.

@@ -12,6 +12,15 @@
 | [Kotlin](https://github.com/JetBrains/kotlin), [Compose Multiplatform](https://github.com/JetBrains/compose-multiplatform), [AndroidX](https://github.com/androidx/androidx) | aplicativos | Apache-2.0 |
 | [OpenJDK](https://openjdk.org/) | ambiente Java dentro do pacote do Windows | GPL-2.0 com Classpath Exception (textos em `runtime/legal`) |
 
+## Arte própria
+
+As pinturas dos heróis, os bonecos em `engine/assets/pack` e os sons em `engine/assets/race` foram feitos para o
+Etheria com ferramentas de geração de imagem, voz e malha (Codex e [TripoSG](https://github.com/VAST-AI-Research/TripoSG)),
+Blender e acabamento por código. Nenhum deles é arquivo do jogo original.
+
+Antonius Ravel, a Ordem da Cruz de Prata, Noctúmbria e as falas em português do herói vêm de **Mistress of Blood**, do
+mesmo autor do Etheria. Eles pertencem a esse jogo e não entram na licença MIT deste repositório.
+
 ## SDL
 
 Copyright (C) 1997-2025 Sam Lantinga <slouken@libsdl.org>

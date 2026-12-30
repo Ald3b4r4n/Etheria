@@ -1,0 +1,6 @@
+base = BPCA
+name = Chapel of the Silver Cross
+description = The order keeps its vows, and its dead, under this roof.
+life = 600
+crystal = 200
+stone = 200

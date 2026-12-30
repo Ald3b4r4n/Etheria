@@ -1,5 +1,6 @@
 // Sprites do jogo na placa de vídeo: folhas aparadas quadro a quadro, com paletas por time.
 #pragma once
+#include "data/pack.h"
 #include "data/rules.h"
 #include "gfx/renderer.h"
 
@@ -18,6 +19,11 @@ struct SpriteSheet {
 	int cols = 1, rows = 1, fw = 0, fh = 0, tw = 0, th = 0;
 	std::vector<FrameRect> frames;
 	bool rgba = false, failed = false;
+	// Só nas folhas recriadas: quantos pixels por pixel do mapa, e o ponto do chão nela e na original.
+	float scale = 0;
+	int hotX = 0, hotY = 0, baseX = 0, baseY = 0, baseCols = 1;
+	/// O quadro da folha que corresponde ao quadro original.
+	int col(float f, bool loop) const { return scale > 0 ? std::min(cols - 1, int(f * float(cols) / float(std::max(1, baseCols))) % (loop ? cols : 1 << 20)) : int(f); }
 	TexId tex = 0;
 	std::array<TexId, kTeamColors> tinted {}; // só nas folhas PNG de mods
 	std::array<std::array<u32, 256>, 3> pal {}; // normal, pedra e gelo
@@ -34,6 +40,7 @@ public:
 	const SpriteSheet *sheet(const std::string &name, int fw, int fh, bool wait = false);
 	void want(const std::string &name, int fw, int fh) { sheet(name, fw, fh); }
 	size_t pending();
+	bool remade = true; // heróis recriados no lugar dos originais
 	/// Desenha um quadro com o canto do quadro original em (x, y).
 	void draw(const SpriteSheet &s, int col, int row, float x, float y, int team, Color c = {}, int mode = 2, int state = 0, bool turned = false);
 	/// Retrato de unidade ou prédio, ampliado com suavização.
@@ -52,6 +59,8 @@ private:
 	struct Job {
 		std::string name;
 		int fw, fh;
+		const PackArt *art = nullptr;
+		const PackAnim *anim = nullptr;
 	};
 	static std::unique_ptr<SpriteSheet> build(const Vfs &vfs, const Job &j);
 	void upload(SpriteSheet &s);

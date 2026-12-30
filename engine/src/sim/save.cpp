@@ -3,7 +3,7 @@
 
 namespace {
 constexpr u32 kMagic = 0x53485445; // "ETHS"
-constexpr u32 kVersion = 2; // 1 = 0.9.x, sem os campos da campanha; ainda se lê
+constexpr u32 kVersion = 3; // ainda se leem a 1 (0.9.x, sem os campos da campanha) e a 2 (0.10.x, sem o intervalo dos gatilhos)
 
 struct Writer {
 	Bytes &out;
@@ -109,6 +109,8 @@ template <class A> void visit(A &a, Player &p)
 template <class A> void visit(A &a, MapTrigger &t)
 {
 	a(t.side), a(t.cond), a(t.amount), a(t.radius), a(t.arg), a(t.code), a(t.needs), a(t.repeat), a(t.x), a(t.y);
+	if (a.version > 2) a(t.every);
+	else t.every = 0; // World::refit completa
 	for (MapEffect &e : t.effects) a(e.on), a(e.who), a(e.side), a(e.type), a(e.p1), a(e.p2), a(e.p3), a(e.code), a(e.text), a(e.x), a(e.y);
 }
 

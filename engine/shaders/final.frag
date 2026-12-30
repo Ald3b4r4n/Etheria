@@ -2,7 +2,7 @@
 // Último passe do mundo: nitidez (RCAS, da AMD), filtro escolhido, brilho, cor e efeitos de tela.
 #extension GL_GOOGLE_include_directive : require
 layout(push_constant) uniform Push {
-	vec4 src;    // tamanho da entrada; z = filtro; w = nitidez
+	vec4 src;    // tamanho da entrada; z = filtro (+8 com a camada de detalhe); w = nitidez
 	vec4 dst;    // tamanho da tela; z = brilho das luzes; w = tempo
 	vec4 grade;  // vibração, contraste, gama, luminosidade
 	vec4 extra;  // linhas de CRT, vinheta, contra faixas, tom quente
@@ -10,6 +10,7 @@ layout(push_constant) uniform Push {
 } pc;
 layout(set = 0, binding = 0) uniform sampler2D tex;
 layout(set = 1, binding = 0) uniform sampler2D glow;
+layout(set = 2, binding = 0) uniform sampler2D detail;
 layout(location = 0) in vec2 uv;
 layout(location = 0) out vec4 result;
 #define A_GPU 1
@@ -47,7 +48,7 @@ void main()
 {
 	vec3 c;
 	vec2 at = pc.part.xy + uv * pc.part.zw;
-	int kind = int(pc.src.z + 0.5);
+	int kind = int(pc.src.z + 0.5) & 7;
 	if (kind == 0) { // já no tamanho da tela (FSR): só a nitidez
 		if (pc.src.w > 0.0) {
 			AU4 con;
@@ -69,6 +70,10 @@ void main()
 		vec2 px = 1.0 / pc.src.xy;
 		vec3 around = texture(tex, at + vec2(px.x, 0)).rgb + texture(tex, at - vec2(px.x, 0)).rgb + texture(tex, at + vec2(0, px.y)).rgb + texture(tex, at - vec2(0, px.y)).rgb;
 		c = clamp(c + (c - around * 0.25) * pc.src.w * 0.6, 0.0, 1.0);
+	}
+	if (pc.src.z > 7.5) { // bonecos recriados, já na resolução da tela
+		vec4 h = texelFetch(detail, ivec2(gl_FragCoord.xy), 0);
+		c = c * (1.0 - h.a) + h.rgb;
 	}
 	if (pc.dst.z > 0.0) c += texture(glow, at).rgb * pc.dst.z;
 	// A arte é de 16 bits: um ruído de meio nível desfaz as faixas dos degradês.

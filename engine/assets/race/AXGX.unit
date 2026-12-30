@@ -1,0 +1,15 @@
+base = AHGX
+race = X
+name = Bishop of the Silver Cross
+description = Buries demons and hunters with the same prayer.
+info = Abilities: Converts, Casts Purify & Summon Blades, Double damage vs. evil enemies
+life = 150
+combat = 12
+armor = 5
+resist = 25
+damage = 30
+range = 5
+projectile = EMM2
+time = 90
+gold = 100
+crystal = 170

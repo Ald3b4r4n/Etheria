@@ -25,6 +25,7 @@ inline std::string raceTitle(char letter, const std::string &name)
 	case 'L': return "Ssrathi";
 	case 'R': return tr("Enxame", "The Swarm", "El Enjambre");
 	case 'G': return tr("Senhores da Peste", "Plaguelords", "Señores de la Plaga");
+	case 'X': return name == "Demon Hunters" ? tr("Caçadores de Demônios", "Demon Hunters", "Cazadores de Demonios") : name;
 	default: return name;
 	}
 }

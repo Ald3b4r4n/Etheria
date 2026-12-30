@@ -38,7 +38,7 @@ const u32 kPresentFrag[] = {
 
 constexpr int kFrames = 2, kPaletteRows = 4096;
 constexpr VkFormat kTargetFormat = VK_FORMAT_R8G8B8A8_UNORM;
-constexpr u32 kMaxQuads = 60000, kUiQuads = 12000; // a interface tem lugar garantido no fim
+constexpr u32 kMaxQuads = 72000, kUiQuads = 24000; // a camada de detalhe e a interface têm lugar garantido no fim
 
 #ifdef _WIN32
 // VK_EXT_full_screen_exclusive, sem puxar o windows.h. Sem isto alguns drivers tomam a tela só para o jogo
@@ -122,7 +122,7 @@ struct Renderer::Impl {
 	std::vector<VkDescriptorPool> pools;
 	VkPipelineLayout layout = VK_NULL_HANDLE;
 	VkRenderPass passTarget = VK_NULL_HANDLE, passSwap = VK_NULL_HANDLE;
-	VkPipeline spriteWorld = VK_NULL_HANDLE, spriteUi = VK_NULL_HANDLE, easu = VK_NULL_HANDLE, smooth = VK_NULL_HANDLE, blur = VK_NULL_HANDLE, final_ = VK_NULL_HANDLE;
+	VkPipeline spriteCut = VK_NULL_HANDLE, spriteWorld = VK_NULL_HANDLE, spriteUi = VK_NULL_HANDLE, easu = VK_NULL_HANDLE, smooth = VK_NULL_HANDLE, blur = VK_NULL_HANDLE, final_ = VK_NULL_HANDLE;
 	VkPipeline finalCanvas = VK_NULL_HANDLE, present = VK_NULL_HANDLE; // quando a resolução escolhida não é a da tela
 	Frame frames[kFrames];
 	int frame = 0;
@@ -133,6 +133,7 @@ struct Renderer::Impl {
 	TexId palette = 0;
 	std::unordered_map<u64, int> rowCache;
 	Target world, smoothed, upscaled, glowA, glowB, canvas;
+	Target detail; // sprites de alta resolução, já no tamanho da tela
 	bool sharedScreen = false; // dá para pedir ao driver que não tome a tela inteira
 
 	enum Pass { None, World, Ui } pass = None;
@@ -336,7 +337,7 @@ struct Renderer::Impl {
 		return m;
 	}
 
-	VkPipeline pipeline(VkShaderModule vs, VkShaderModule fs, VkRenderPass rp, bool sprites)
+	VkPipeline pipeline(VkShaderModule vs, VkShaderModule fs, VkRenderPass rp, bool sprites, bool cut = false)
 	{
 		VkPipelineShaderStageCreateInfo st[2] {};
 		for (int i = 0; i < 2; i++) {
@@ -367,7 +368,7 @@ struct Renderer::Impl {
 		VkPipelineColorBlendAttachmentState ba {};
 		ba.colorWriteMask = 15;
 		ba.blendEnable = sprites;
-		ba.srcColorBlendFactor = ba.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+		ba.srcColorBlendFactor = ba.srcAlphaBlendFactor = cut ? VK_BLEND_FACTOR_ZERO : VK_BLEND_FACTOR_ONE;
 		ba.dstColorBlendFactor = ba.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
 		VkPipelineColorBlendStateCreateInfo cb { VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO };
 		cb.attachmentCount = 1;
@@ -543,6 +544,7 @@ struct Renderer::Impl {
 		VkShaderModule sv = module(kSpriteVert), sf = module(kSpriteFrag), qv = module(kScreenVert), ef = module(kEasuFrag), mf = module(kSmoothFrag), bf = module(kBlurFrag), ff = module(kFinalFrag), pf = module(kPresentFrag);
 		if (!spriteWorld) {
 			spriteWorld = pipeline(sv, sf, passTarget, true);
+			spriteCut = pipeline(sv, sf, passTarget, true, true);
 			easu = pipeline(qv, ef, passTarget, false);
 			smooth = pipeline(qv, mf, passTarget, false);
 			blur = pipeline(qv, bf, passTarget, false);
@@ -554,7 +556,7 @@ struct Renderer::Impl {
 			present = pipeline(qv, pf, screenPass, false);
 		}
 		for (VkShaderModule m : { sv, sf, qv, ef, mf, bf, ff, pf }) vkDestroyShaderModule(dev, m, nullptr);
-		return spriteWorld && easu && smooth && blur && spriteUi && final_ && finalCanvas && present ? true : fail("a placa recusou os sombreadores");
+		return spriteWorld && spriteCut && easu && smooth && blur && spriteUi && final_ && finalCanvas && present ? true : fail("a placa recusou os sombreadores");
 	}
 
 	void destroySwapchain()
@@ -712,10 +714,10 @@ struct Renderer::Impl {
 		vkCmdSetViewport(cb, 0, 1, &vp);
 		vkCmdSetScissor(cb, 0, 1, &sc);
 	}
-	void beginPass(VkCommandBuffer cb, VkRenderPass rp, VkFramebuffer fb, int w, int h)
+	void beginPass(VkCommandBuffer cb, VkRenderPass rp, VkFramebuffer fb, int w, int h, float alpha = 1)
 	{
 		VkClearValue cv {};
-		cv.color.float32[3] = 1;
+		cv.color.float32[3] = alpha;
 		VkRenderPassBeginInfo bi { VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO };
 		bi.renderPass = rp;
 		bi.framebuffer = fb;
@@ -727,12 +729,12 @@ struct Renderer::Impl {
 	}
 	void bind(VkCommandBuffer cb, u32 slot, VkDescriptorSet s) { vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, slot, 1, &s, 0, nullptr); }
 	void push(VkCommandBuffer cb, const PushData &p) { vkCmdPushConstants(cb, layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof p, &p); }
-	void screenQuad(VkCommandBuffer cb, VkPipeline p, VkDescriptorSet a, VkDescriptorSet b, const PushData &d)
+	void screenQuad(VkCommandBuffer cb, VkPipeline p, VkDescriptorSet a, VkDescriptorSet b, const PushData &d, VkDescriptorSet c = VK_NULL_HANDLE)
 	{
 		vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, p);
 		bind(cb, 0, a);
 		bind(cb, 1, b);
-		bind(cb, 2, a);
+		bind(cb, 2, c ? c : a);
 		push(cb, d);
 		vkCmdDraw(cb, 3, 1, 0, 0);
 	}
@@ -773,7 +775,7 @@ void Renderer::shutdown()
 	Impl &v = *d;
 	if (v.dev) {
 		vkDeviceWaitIdle(v.dev);
-		for (Impl::Target *t : { &v.world, &v.smoothed, &v.upscaled, &v.glowA, &v.glowB, &v.offscreen }) v.freeTarget(*t);
+		for (Impl::Target *t : { &v.world, &v.smoothed, &v.upscaled, &v.detail, &v.glowA, &v.glowB, &v.offscreen }) v.freeTarget(*t);
 		for (Impl::Tex &t : v.tex)
 			if (t.live) {
 				vkDestroyImageView(v.dev, t.view, nullptr);
@@ -791,7 +793,7 @@ void Renderer::shutdown()
 		}
 		v.freeBuffer(v.indices);
 		v.destroySwapchain();
-		for (VkPipeline p : { v.spriteWorld, v.spriteUi, v.easu, v.smooth, v.blur, v.final_, v.finalCanvas, v.present })
+		for (VkPipeline p : { v.spriteWorld, v.spriteCut, v.spriteUi, v.easu, v.smooth, v.blur, v.final_, v.finalCanvas, v.present })
 			if (p) vkDestroyPipeline(v.dev, p, nullptr);
 		for (VkRenderPass p : { v.passTarget, v.passSwap })
 			if (p) vkDestroyRenderPass(v.dev, p, nullptr);
@@ -996,8 +998,45 @@ void Renderer::beginWorld(float x, float y, int w, int h, int mapW, int mapH, fl
 	v.pass = Impl::World;
 }
 
-void Renderer::flush(bool world)
+/// Os sprites de alta resolução e tudo o que é desenhado por cima deles, na mesma ordem.
+bool Renderer::gatherDetail(std::vector<Vertex> &verts, std::vector<Batch> &batches) const
 {
+	constexpr float cell = 32;
+	const int gw = int(float(d->viewW) / cell) + 1, gh = int(float(d->viewH) / cell) + 1;
+	std::vector<u8> used;
+	for (const Batch &b : batches_)
+		for (u32 q = b.first; q < b.first + b.count; q++) {
+			const Vertex *v = &verts_[size_t(q) * 4];
+			const bool hd = (v->mode & 255) == u32(kDetail);
+			if (!hd && used.empty()) continue;
+			float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
+			for (int i = 0; i < 4; i++) x0 = std::min(x0, v[i].x), x1 = std::max(x1, v[i].x), y0 = std::min(y0, v[i].y), y1 = std::max(y1, v[i].y);
+			const float l = x0 - d->viewX, t = y0 - d->viewY, r = x1 - d->viewX, e = y1 - d->viewY;
+			if (r < 0 || e < 0 || l > float(d->viewW) || t > float(d->viewH)) continue;
+			const int cx0 = std::clamp(int(l / cell), 0, gw - 1), cx1 = std::clamp(int(r / cell), 0, gw - 1), cy0 = std::clamp(int(t / cell), 0, gh - 1), cy1 = std::clamp(int(e / cell), 0, gh - 1);
+			bool take = hd;
+			if (hd && used.empty()) used.assign(size_t(gw * gh), 0);
+			for (int y = cy0; y <= cy1; y++)
+				for (int x = cx0; x <= cx1; x++) {
+					u8 &m = used[size_t(y * gw + x)];
+					if (hd) m = 1;
+					else take |= m != 0;
+				}
+			if (!take || verts.size() / 4 >= kUiQuads / 2) continue;
+			if (batches.empty() || batches.back().tex != b.tex || batches.back().cut == hd) {
+				Batch n { b.tex, u32(verts.size() / 4), 0, {}, !hd };
+				memcpy(n.clip, b.clip, sizeof n.clip);
+				batches.push_back(n);
+			}
+			batches.back().count++;
+			verts.insert(verts.end(), v, v + 4);
+		}
+	return !verts.empty();
+}
+
+void Renderer::flush(Layer layer)
+{
+	const bool world = layer != kUi;
 	Impl &v = *d;
 	Impl::Frame &f = v.frames[v.frame];
 	VkCommandBuffer cb = f.draw;
@@ -1009,19 +1048,27 @@ void Renderer::flush(bool world)
 	if (bytes) memcpy(static_cast<u8 *>(f.verts.map) + f.vertAt, verts_.data(), bytes);
 	vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, world ? v.spriteWorld : v.spriteUi);
 	PushData p {};
-	float w = float(world ? v.viewW : width_), h = float(world ? v.viewH : height_);
+	float w = float(world ? v.viewW : width_), h = float(world ? v.viewH : height_), ox = v.viewX, oy = v.viewY;
+	int sw = world ? v.viewW : width_, sh = world ? v.viewH : height_;
+	if (layer == kDetailLayer) { // direto na grade da tela, com a fração da câmera
+		w -= 1, h -= 1, ox += v.fracX, oy += v.fracY;
+		sw = v.detail.w, sh = v.detail.h;
+		p.v[8] = 1;
+	}
 	p.v[0] = 2 / w, p.v[1] = 2 / h;
-	p.v[2] = -1 - (world ? v.viewX * 2 / w : 0), p.v[3] = -1 - (world ? v.viewY * 2 / h : 0);
+	p.v[2] = -1 - (world ? ox * 2 / w : 0), p.v[3] = -1 - (world ? oy * 2 / h : 0);
 	p.v[4] = v.time, p.v[5] = float(v.mapW), p.v[6] = float(v.mapH), p.v[7] = v.opt.water && world ? 1.f : 0.f;
 	v.push(cb, p);
 	v.bind(cb, 1, v.tex[size_t(v.palette)].set);
 	v.bind(cb, 2, v.tex[size_t(v.groundTex)].set);
 	vkCmdBindIndexBuffer(cb, v.indices.buf, 0, VK_INDEX_TYPE_UINT16);
 	int last = -1;
+	bool cut = false;
 	for (const Batch &b : batches_) {
+		if (b.cut != cut) vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, b.cut ? v.spriteCut : v.spriteWorld);
+		cut = b.cut;
 		if (b.tex != last) v.bind(cb, 0, v.tex[size_t(v.tex[size_t(b.tex)].live ? b.tex : 0)].set);
 		last = b.tex;
-		int sw = world ? v.viewW : width_, sh = world ? v.viewH : height_;
 		int x0 = std::clamp(b.clip[0], 0, sw), y0 = std::clamp(b.clip[1], 0, sh), x1 = std::clamp(b.clip[2], x0, sw), y1 = std::clamp(b.clip[3], y0, sh);
 		VkRect2D sc { { x0, y0 }, { u32(x1 - x0), u32(y1 - y0) } };
 		vkCmdSetScissor(cb, 0, 1, &sc);
@@ -1059,10 +1106,20 @@ void Renderer::beginUi()
 			world = false, outW = width_, outH = height_;
 		}
 	}
+	bool detail = false;
 	if (world) {
+		std::vector<Vertex> above;
+		std::vector<Batch> aboveBatches;
+		if (outW * 5 >= v.viewW * 6) detail = gatherDetail(above, aboveBatches) && v.makeTarget(v.detail, outW, outH);
 		v.beginPass(cb, v.passTarget, v.world.fb, v.viewW, v.viewH);
-		flush(true);
+		flush(kWorld);
 		vkCmdEndRenderPass(cb);
+		if (detail) {
+			verts_ = std::move(above), batches_ = std::move(aboveBatches);
+			v.beginPass(cb, v.passTarget, v.detail.fb, outW, outH, 0);
+			flush(kDetailLayer);
+			vkCmdEndRenderPass(cb);
+		}
 		Impl::Target *cur = &v.world;
 		if (o.smooth && v.viewW * 2 <= int(v.props.limits.maxImageDimension2D) && float(outW) / float(v.viewW) >= 1.4f) {
 			v.makeTarget(v.smoothed, v.viewW * 2, v.viewH * 2);
@@ -1101,7 +1158,7 @@ void Renderer::beginUi()
 			cur = &v.upscaled;
 		} else kind = o.upscale == Upscale::Nearest ? 1 : o.upscale == Upscale::Sharp ? 2 : 3;
 		src = kind == 1 ? cur->nearest : cur->linear;
-		float f[20] = { float(cur->w), float(cur->h), float(kind), o.sharpness, float(outW), float(outH), o.glow, v.time,
+		float f[20] = { float(cur->w), float(cur->h), float(kind + (detail ? 8 : 0)), o.sharpness, float(outW), float(outH), o.glow, v.time,
 			o.vibrance, o.contrast, o.gamma, o.brightness, o.crt, o.vignette, o.deband, o.warmth,
 			v.fracX / float(v.viewW), v.fracY / float(v.viewH), float(v.viewW - 1) / float(v.viewW), float(v.viewH - 1) / float(v.viewH) };
 		memcpy(fin.v, f, sizeof f);
@@ -1109,7 +1166,7 @@ void Renderer::beginUi()
 	const bool other = outW != width_;
 	if (other) {
 		v.beginPass(cb, v.passTarget, v.canvas.fb, outW, outH);
-		v.screenQuad(cb, v.finalCanvas, src, glow, fin);
+		v.screenQuad(cb, v.finalCanvas, src, glow, fin, detail ? v.detail.nearest : blank);
 		vkCmdEndRenderPass(cb);
 	}
 	v.beginPass(cb, v.screenPass(), v.screenFb(), width_, height_);
@@ -1117,7 +1174,7 @@ void Renderer::beginUi()
 		PushData p {};
 		p.v[0] = float(outW), p.v[1] = float(outH), p.v[4] = float(width_), p.v[5] = float(height_);
 		v.screenQuad(cb, v.present, v.canvas.linear, blank, p);
-	} else if (world) v.screenQuad(cb, v.final_, src, glow, fin);
+	} else if (world) v.screenQuad(cb, v.final_, src, glow, fin, detail ? v.detail.nearest : blank);
 	v.pass = Impl::Ui;
 }
 
@@ -1126,7 +1183,7 @@ void Renderer::end()
 	Impl &v = *d;
 	Impl::Frame &f = v.frames[v.frame];
 	if (v.pass != Impl::Ui) beginUi();
-	flush(false);
+	flush(kUi);
 	vkCmdEndRenderPass(f.draw);
 	Impl::Buffer shot;
 	const bool grab = capture_ && (!v.window || v.canCapture);
@@ -1200,7 +1257,7 @@ void Renderer::push(TexId t, const Vertex q[4])
 {
 	if (verts_.size() / 4 >= (d->pass == Impl::World ? kMaxQuads - kUiQuads : kMaxQuads - 4)) return;
 	if (batches_.empty() || batches_.back().tex != t || memcmp(batches_.back().clip, clip_, sizeof clip_)) {
-		Batch b { t, u32(verts_.size() / 4), 0, {} };
+		Batch b { t, u32(verts_.size() / 4), 0, {}, false };
 		memcpy(b.clip, clip_, sizeof clip_);
 		batches_.push_back(b);
 	}

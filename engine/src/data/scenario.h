@@ -32,6 +32,7 @@ struct MapTrigger {
 	i32 arg = 0;
 	Code code;
 	u16 needs = 0, repeat = 1; // marcas exigidas; repetições (0 = sem fim)
+	u16 every = 1;             // condição de tempo: segundos entre uma vez e outra
 	i16 x = 0, y = 0;
 	std::array<MapEffect, 4> effects;
 };

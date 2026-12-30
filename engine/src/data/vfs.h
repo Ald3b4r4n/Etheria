@@ -7,6 +7,8 @@ class Vfs {
 public:
 	/// Abre a pasta do jogo (a que tem Assets/, English/ e Scenario/).
 	bool open(const std::string &root);
+	/// Um arquivo que já vem com o programa; o que existir no jogo com o mesmo nome continua valendo.
+	void addBuiltin(const std::string &name, const u8 *data, size_t size);
 	/// Uma pasta de mod: os arquivos dela valem no lugar dos originais; os .cfg se somam a eles.
 	void addMod(const std::string &dir);
 	/// Lê um arquivo pelo nome, sem pasta e sem diferenciar maiúsculas ("AHKX.RLE").
@@ -27,6 +29,7 @@ private:
 		u32 offset, size;
 		bool cipher;
 		std::string path;
+		const u8 *mem = nullptr;
 	};
 	bool addArchive(const std::string &path);
 	std::string root_;

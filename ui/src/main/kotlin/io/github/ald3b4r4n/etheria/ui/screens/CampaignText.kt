@@ -20,11 +20,12 @@ import io.github.ald3b4r4n.etheria.core.campaign.Gear
 import io.github.ald3b4r4n.etheria.core.campaign.ItemSlot
 import io.github.ald3b4r4n.etheria.core.campaign.Power
 import io.github.ald3b4r4n.etheria.core.campaign.Relations
+import io.github.ald3b4r4n.etheria.core.gameName
 import io.github.ald3b4r4n.etheria.core.raceTitle
 import io.github.ald3b4r4n.etheria.core.tr
 import io.github.ald3b4r4n.etheria.ui.theme.Brand
 
-// Os textos do aplicativo sobre a campanha. Os da história vêm da cópia do jogador, no idioma dela.
+// Os textos do aplicativo sobre a campanha. Os da história vêm da cópia do jogador, traduzidos ao ler (GameText).
 
 fun raceLetter(race: Int) = Relations.LETTERS.getOrElse(race) { 'H' }.toString()
 
@@ -121,9 +122,8 @@ fun powersText(powers: List<Power>): String = bonusList(Gear.bonus(powers)).join
 
 fun bonusList(all: IntArray): List<String> = Bonus.entries.filter { all[it.ordinal] != 0 }.map { bonusText(it, all[it.ordinal]) }
 
-/** "DARK INFANTRY" -> "Dark Infantry". */
-fun unitName(catalog: Catalog?, code: String): String =
-    (catalog?.unit(code)?.name ?: code).lowercase().split(' ').joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } }
+/** O nome da tropa no idioma atual. */
+fun unitName(catalog: Catalog?, code: String): String = gameName(catalog?.unit(code)?.name ?: code)
 
 fun crowns(n: Int): String = tr(if (n == 1) "1 coroa" else "$n coroas", if (n == 1) "1 corona" else "$n coronas", if (n == 1) "1 crown" else "$n crowns")
 fun days(n: Int): String = tr(if (n == 1) "1 dia" else "$n dias", if (n == 1) "1 día" else "$n días", if (n == 1) "1 day" else "$n days")

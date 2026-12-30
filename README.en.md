@@ -14,7 +14,7 @@ included: you need your own copy of the game.
 
 <p align="center">
   Warlords Battlecry III on your phone and on Windows, with its own Vulkan engine, AMD FSR 1.0,
-  widescreen, a cheats panel, mods and automatic updates.
+  remade heroes, a new race, widescreen, a cheats panel, mods and automatic updates.
 </p>
 
 <p align="center">
@@ -64,19 +64,25 @@ On the [releases](https://github.com/Ald3b4r4n/Etheria/releases) page:
 **Android:** copy the installed game folder (or a `.zip` of it) to the phone, open Etheria and choose it. The app
 keeps its own copy and needs 1 GB free; after that you can delete the folder you copied.
 
-The app is available in English, Portuguese and Spanish, under **Settings → Language**.
+The app and the game are in English, Portuguese and Spanish, under **Settings → Language**: menus, troops, spells,
+items, quests and story. The campaign narration stays in English, as in your copy.
 
 ## What works
 
 - **Campaign**: the game's story, with the map of Etheria, 42 places, battles with dialogue and objectives,
   ambushes, a retinue, mercenaries, items, blessings, shops and your standing with the 16 races. Three campaigns
   can be kept, at four difficulty levels. Text and narration come from your copy of the game.
-- **Skirmish** on the game's maps, with up to 8 sides, teams, all 16 races and several AI levels.
+- **Skirmish** on the game's maps, with up to 8 sides, teams, 17 races and several AI levels.
+- **Demon Hunters**, a race born in Etheria: 7 troops, 7 buildings, a tower, voices in three languages and
+  Antonius Ravel, from the game Mistress of Blood, as their hero.
+- **Remade heroes** in high resolution for all 17 races, in portraits and in battle. The originals are one tap
+  away, in **Settings**.
+- **Lore** for every people, in three languages, and the original game's timeline.
 - **Economy and base**: the four resources, mines, conversion, building, castle levels, towers, walls and each
   race's research.
 - **Army**: troops of every race, with stats read from your files, experience, spells and groups.
 - **A hero who carries over from one battle to the next**, with levels, attributes and a class.
-- **Saved games**, quick saves and autosaves.
+- **Saved games**, quick saves and autosaves. Saves, campaigns and heroes can be deleted and started over.
 - **Mods**: races, troops, buildings, maps and pictures in text files and PNG. See [docs/MODS.md](docs/MODS.md)
   (in Portuguese).
 

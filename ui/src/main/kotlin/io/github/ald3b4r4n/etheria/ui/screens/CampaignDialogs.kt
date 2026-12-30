@@ -60,6 +60,7 @@ import io.github.ald3b4r4n.etheria.core.campaign.Outcome
 import io.github.ald3b4r4n.etheria.core.campaign.Pending
 import io.github.ald3b4r4n.etheria.core.tr
 import io.github.ald3b4r4n.etheria.ui.CampaignHost
+import io.github.ald3b4r4n.etheria.ui.components.RaceImage
 import io.github.ald3b4r4n.etheria.ui.components.CardHeader
 import io.github.ald3b4r4n.etheria.ui.components.EtheriaCard
 import io.github.ald3b4r4n.etheria.ui.components.Framed
@@ -277,7 +278,7 @@ private fun Foes(catalog: Catalog, plan: BattlePlan) {
         Text(title, style = MaterialTheme.typography.titleSmall)
         sides.forEach { f ->
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Framed(catalog.raceImage(raceLetter(f.race)), 46.dp, border = TeamColors[f.seat % TeamColors.size])
+                RaceImage(catalog, raceLetter(f.race), 46.dp, border = TeamColors[f.seat % TeamColors.size])
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(raceName(catalog, f.race), style = MaterialTheme.typography.titleSmall)
@@ -348,7 +349,7 @@ private fun OutcomeDialog(c: Campaign, catalog: Catalog, o: Outcome, close: () -
         if (o.levels > 0) Text(tr("O herói chegou ao nível ${o.state.hero.level}! Gaste os pontos na aba Herói.", "¡El héroe alcanzó el nivel ${o.state.hero.level}! Gasta los puntos en la pestaña Héroe.", "The hero reached level ${o.state.hero.level}! Spend the points on the Hero tab."), style = MaterialTheme.typography.titleSmall)
         o.shifts.forEach { (race, by) ->
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Framed(catalog.raceImage(raceLetter(race)), 36.dp)
+                RaceImage(catalog, raceLetter(race), 36.dp)
                 Spacer(Modifier.width(10.dp))
                 Text(raceName(catalog, race), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
                 Text(if (by > 0) "+$by" else "$by", style = MaterialTheme.typography.titleSmall, color = if (by > 0) Brand.Green else Brand.Red)

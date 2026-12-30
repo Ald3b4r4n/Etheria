@@ -1,5 +1,6 @@
 // Janelas da partida: menu, opções, trapaças, resultado, herói, salvar e carregar. E o que cada botão faz.
 #include "game/game.h"
+#include "game/gametext.h"
 #include "game/ids.h"
 
 #include <SDL.h>
@@ -141,12 +142,21 @@ void Game::press(const Button &b)
 		if (onSettings) onSettings();
 		break;
 	case bPanel:
-		panel_ = b.arg, page_ = 0;
+		panel_ = b.arg, page_ = 0, dropAsk_ = -1;
 		if (onSettings) onSettings();
 		break;
 	case bSaveSlot:
 		if (saveSlot(kSlots[b.arg])) say(tr("Partida salva", "Game saved", "Partida guardada"), rgb(0xB8F090)), panel_ = kNoPanel;
 		else say(tr("Não foi possível salvar", "Could not save", "No se pudo guardar"), rgb(0xFF7A5A));
+		break;
+	case bDropSlot:
+		if (dropAsk_ != b.arg) {
+			dropAsk_ = b.arg;
+			break;
+		}
+		dropAsk_ = -1;
+		for (const char *end : { ".sav", ".ini" }) remove((user_ + "/saves/" + kSlots[b.arg] + end).c_str());
+		say(tr("Partida apagada", "Saved game deleted", "Partida borrada"), rgb(0xFFC060));
 		break;
 	case bLoadSlot:
 		if (!loadSlot(kSlots[b.arg])) say(tr("Não foi possível carregar", "Could not load", "No se pudo cargar"), rgb(0xFF7A5A));
@@ -188,6 +198,7 @@ void Game::press(const Button &b)
 		case tHealth: s_.healthBars = !s_.healthBars; break;
 		case tEdge: s_.edgeScroll = !s_.edgeScroll; break;
 		case tDragSelect: s_.dragSelects = !s_.dragSelects; break;
+		case tRemade: s_.remade = !s_.remade; break;
 		default: break;
 		}
 		break;
@@ -413,6 +424,7 @@ void Game::panelOptions(Rect r)
 	flip(0, 1.8f, tHealth, tr("Sempre mostrar a vida", "Always show health", "Mostrar siempre la vida"), s_.healthBars);
 	flip(1, 1.8f, tEdge, tr("Rolar nas bordas da tela", "Scroll at screen edges", "Desplazar en los bordes"), s_.edgeScroll);
 	flip(0, 2.8f, tDragSelect, tr("No toque, arrastar seleciona", "Touch: drag selects", "Táctil: arrastrar selecciona"), s_.dragSelects);
+	flip(1, 2.8f, tRemade, tr("Heróis recriados", "Remade heroes", "Héroes recreados"), s_.remade);
 }
 
 void Game::panelCheats(Rect r)
@@ -528,7 +540,7 @@ void Game::panelHero(Rect r)
 
 void Game::panelResult(Rect r)
 {
-	t_.draw(Font::Body, 26 * S, r.x + r.w / 2, r.y - 2 * S, fmt("%s   %02d:%02d", map_.name.c_str(), world.now / kTicksPerSecond / 60, world.now / kTicksPerSecond % 60), kPale, Align::Center);
+	t_.draw(Font::Body, 26 * S, r.x + r.w / 2, r.y - 2 * S, fmt("%s   %02d:%02d", gameName(map_.name).c_str(), world.now / kTicksPerSecond / 60, world.now / kTicksPerSecond % 60), kPale, Align::Center);
 	const char *heads[] = { tr("Tropas", "Troops", "Tropas"), tr("Abates", "Kills", "Bajas"), tr("Perdas", "Losses", "Pérdidas"), tr("Obras", "Built", "Obras"), tr("Arrasados", "Razed", "Arrasados"), tr("Recursos", "Resources", "Recursos") };
 	const float first = 290 * S, col = (r.w - first) / 6;
 	float y = r.y + 46 * S;
@@ -558,7 +570,9 @@ void Game::panelSlots(Rect r, bool save)
 		Ini meta;
 		const std::string slot = kSlots[i];
 		bool has = meta.load(user_ + "/saves/" + slot + ".ini");
-		Rect q { r.x, r.y + float(i) * (h + 8 * S), r.w, h };
+		const float cut = has ? 190 * S : 0; // o botão de apagar ao lado
+		Rect q { r.x, r.y + float(i) * (h + 8 * S), r.w - cut, h };
+		if (has) button({ q.x + q.w + 8 * S, q.y, cut - 8 * S, h }, bDropSlot, dropAsk_ == i ? tr("Confirmar?", "Sure?", "¿Confirmar?") : tr("Apagar", "Delete", "Borrar"), dropAsk_ == i, true, i);
 		button(q, save ? bSaveSlot : bLoadSlot, "", false, save || has, i);
 		std::string label = i == 6 ? tr("Rápido", "Quick", "Rápido") : i == 7 ? tr("Automático", "Automatic", "Automático") : fmt(tr("Posição %d", "Slot %d", "Ranura %d"), i + 1);
 		const float z = std::min(h * 0.4f, 25 * S), ty = q.y + (h - z * 1.2f) / 2;
@@ -567,8 +581,8 @@ void Game::panelSlots(Rect r, bool save)
 			t_.draw(Font::Body, z, q.x + 200 * S, ty, tr("vazia", "empty", "vacía"), kDim);
 			continue;
 		}
-		t_.draw(Font::Body, z, q.x + 200 * S, ty, t_.fit(Font::Body, z, meta.str("map") + "  -  " + meta.str("raceName") + "  " + meta.str("time"), r.w - 440 * S), kPale);
-		t_.draw(Font::Body, z * 0.9f, q.x + r.w - 18 * S, ty, meta.str("when"), kDim, Align::Right);
+		t_.draw(Font::Body, z, q.x + 200 * S, ty, t_.fit(Font::Body, z, meta.str("map") + "  -  " + meta.str("raceName") + "  " + meta.str("time"), q.w - 440 * S), kPale);
+		t_.draw(Font::Body, z * 0.9f, q.x + q.w - 18 * S, ty, meta.str("when"), kDim, Align::Right);
 	}
 }
 

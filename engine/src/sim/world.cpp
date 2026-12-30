@@ -204,7 +204,7 @@ bool World::start(const Rules &r, const Scenario &map, const GameSetup &setup)
 	else if (g == Goal::Raze || g == Goal::KillArmies || g == Goal::Fortress) script.deadline = secs(300);
 	if (setup.scripted) {
 		script.triggers = map.triggers;
-		for (const MapTrigger &t : script.triggers) script.state.push_back({ t.cond == 0 ? secs(t.amount) : 0 });
+		for (const MapTrigger &t : script.triggers) script.state.push_back({ t.cond == trig::cTime ? secs(t.every) : 0 });
 	}
 	players[kNeutral] = {}, players[kWild] = {};
 	players[kNeutral].defeated = players[kWild].defeated = true;
@@ -278,6 +278,18 @@ bool World::start(const Rules &r, const Scenario &map, const GameSetup &setup)
 	for (int k : alive) any[ents[size_t(k)].owner] = true;
 	for (int i = 0; i < kMaxPlayers; i++) players[size_t(i)].asleep = !players[size_t(i)].defeated && !any[size_t(i)];
 	return next > 0;
+}
+
+/// Partidas salvas antes da 0.11 não guardavam o intervalo dos gatilhos de tempo.
+void World::refit(const Scenario &map)
+{
+	if (script.triggers.size() != map.triggers.size()) return;
+	for (size_t i = 0; i < script.triggers.size(); i++) {
+		MapTrigger &t = script.triggers[i];
+		if (t.cond != trig::cTime || t.every) continue;
+		t.every = map.triggers[i].every;
+		script.state[i].next = now + secs(t.every);
+	}
 }
 
 Ent *World::reviveHero(int i)

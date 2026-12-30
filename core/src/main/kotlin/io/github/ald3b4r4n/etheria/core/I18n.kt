@@ -2,7 +2,7 @@ package io.github.ald3b4r4n.etheria.core
 
 import java.util.Locale
 
-/** Idiomas do launcher. Os nomes de tropas e prédios vêm da cópia do jogador. */
+/** Idiomas do aplicativo e do jogo. Os textos que vêm da cópia do jogador passam por [GameText]. */
 enum class Language(val code: String, val label: String) {
     PT_BR("pt-BR", "Português (Brasil)"),
     ES("es", "Español"),

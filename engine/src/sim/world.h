@@ -316,6 +316,7 @@ public:
 	Ent *spawnBuilding(Code c, int player, int cx, int cy, bool done, bool turned = false);
 	void save(Bytes &out) const;
 	bool load(const Rules &rules, const Bytes &in);
+	void refit(const Scenario &map); // completa o que a partida salva por uma versão antiga não tem
 	u32 checksum() const;
 
 private:

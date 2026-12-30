@@ -19,6 +19,7 @@ struct Settings {
 	bool touch = false;       // botões grandes e gestos
 	bool dragSelects = false; // no toque: arrastar com um dedo seleciona em vez de rolar
 	bool edgeScroll = true, healthBars = false, cheatsAllowed = true, showFps = false;
+	bool remade = true; // heróis recriados; desligado = os originais
 	int scrollSpeed = 100;
 	int inset = 0; // furo da câmera: pixels livres nas laterais
 	void load(const Ini &i);
@@ -243,13 +244,14 @@ private:
 	bool turned_ = false, radius_ = false; // construção virada; raio de comando à mostra
 	bool buildMenu_ = false, spellMenu_ = false, addMode_ = false, boxMode_ = false;
 	int panel_ = kNoPanel, tab_ = 0, page_ = 0, spawnCount_ = 1, spawnRace_ = 0;
+	int dropAsk_ = -1; // posição salva à espera da confirmação para apagar
 	bool resultShown_ = false, won_ = false, heroSaved_ = false;
 	std::vector<Button> buttons_, live_;
 	Rect worldView_, mini_, cmdBox_, selBox_;
 	std::vector<Rect> solid_; // partes da interface que seguram o clique
 
 	// Ponteiros
-	float mx_ = 0, my_ = 0;
+	float mx_ = -1, my_ = -1; // negativo: o mouse ainda não se mexeu nesta partida
 	bool leftDown_ = false, dragging_ = false, middle_ = false, miniDrag_ = false;
 	float downX_ = 0, downY_ = 0;
 	double lastClick_ = -10;

@@ -1,0 +1,8 @@
+base = BPSS
+name = Shrine of the Stone Angel
+description = The angel sleeps on its pedestal until the last vigil.
+life = 600
+time = 60
+crystal = 250
+stone = 250
+level = 0

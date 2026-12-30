@@ -91,6 +91,11 @@ fun SettingsScreen(state: AppState) {
                 ) { state.setConfig("video.upscale", it) }
                 SliderRow(tr("Nitidez", "Nitidez", "Sharpness"), num("video.sharpness", 0.6f), 0f..1f, percent) { state.setConfig("video.sharpness", it) }
                 SwitchRow(tr("Contornos suaves", "Contornos suaves", "Smooth outlines"), tr("Arredonda as bordas serrilhadas antes de ampliar", "Redondea los bordes dentados antes de ampliar", "Rounds jagged edges before upscaling"), on("video.smooth", false)) { state.setConfig("video.smooth", it) }
+                ChoiceChips(
+                    tr("Heróis", "Héroes", "Heroes"),
+                    listOf("remade" to tr("Recriados", "Recreados", "Remade"), "original" to tr("Originais", "Originales", "Original")), config["video.heroes"] ?: "remade",
+                ) { state.setConfig("video.heroes", it) }
+                Muted(tr("Vale para os retratos e para os bonecos na batalha.", "Vale para los retratos y para los personajes en la batalla.", "Applies to the portraits and to the figures in battle."), Modifier.padding(horizontal = 18.dp))
                 SwitchRow(tr("Água viva", "Agua viva", "Living water"), null, on("video.water", true)) { state.setConfig("video.water", it) }
                 ChoiceChips(
                     tr("Quadros por segundo", "Cuadros por segundo", "Frames per second"),

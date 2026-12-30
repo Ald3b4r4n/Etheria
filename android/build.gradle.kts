@@ -131,7 +131,7 @@ base {
 
 // Arte e fontes compartilhadas com o Windows, uma cópia só no repositório.
 val sharedAssets = tasks.register<Sync>("sharedAssets") {
-    from(rootProject.file("art")) { include("emblem.png", "about_photo.jpg") }
+    from(rootProject.file("art")) { include("emblem.png", "about_photo.jpg", "heroes/*.jpg") }
     from(rootProject.file("engine/assets/fonts")) { include("*.ttf") }
     into(layout.buildDirectory.dir("generated/sharedAssets"))
 }

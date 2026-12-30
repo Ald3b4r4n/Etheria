@@ -319,6 +319,28 @@ class CampaignTest {
         println("nomes: " + (0..15).joinToString { "${data.name(it, kotlin.random.Random(it)::nextInt)}" })
     }
 
+    /** Nenhuma frase da campanha pode aparecer em inglês para quem joga em português ou espanhol. */
+    @Test
+    fun theRealCampaignIsTranslated() {
+        val dir = System.getProperty("etheria.game")?.let(::File)
+        assumeTrue(dir != null && dir.isDirectory)
+        val before = I18n.language
+        try {
+            I18n.language = Language.EN
+            val d = CampaignData.load(dir!!)
+            val all = d.places.values.flatMap { p -> p.description + p.name + p.roads.map { it.text } } +
+                (d.deeds.values + d.ambushes.values).flatMap { a ->
+                    listOf(a.name, a.help, a.heading, a.text) + a.prizes.flatMap { listOf(it.short, it.text) } + a.notes.flatMap { it.paragraphs } + a.options.map { it.second } +
+                        a.prizes.filter { it.episode.isNotEmpty() }.flatMap { p -> d.episode(p.episode)?.lines.orEmpty().map { it.first } }
+                } + d.items.values.flatMap { listOf(it.name, it.description) } + d.sets.map { it.name } + d.blessings.values.flatMap { listOf(it.name, it.description) } +
+                d.bands.values.flatMap { b -> b.units.flatMap { listOf(it.name, it.text) } + b.name } + d.hints.flatMap { it.texts } + d.prologue.first + d.prologue.second +
+                d.maps.values.flatMap { m -> m.sides.mapNotNull { it.hero?.name } } + d.episode("Intro")!!.lines.map { it.first } + d.history().flatMap { it.second + it.first }
+            assertEquals(emptyList(), all.filter { it.any(Char::isLetter) && !GameText.knows(it) }.distinct())
+        } finally {
+            I18n.language = before
+        }
+    }
+
     /** Um jogador que sempre vence: a história tem de chegar ao fim e abrir o mapa inteiro. */
     @Test
     fun theRealCampaignCanBeFinished() {

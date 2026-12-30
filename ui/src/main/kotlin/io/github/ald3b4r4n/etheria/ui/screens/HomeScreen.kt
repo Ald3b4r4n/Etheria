@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.ErrorOutline
@@ -50,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.ald3b4r4n.etheria.core.Format
 import io.github.ald3b4r4n.etheria.core.GameFolder
+import io.github.ald3b4r4n.etheria.core.gameName
 import io.github.ald3b4r4n.etheria.core.tr
 import io.github.ald3b4r4n.etheria.ui.AppState
 import io.github.ald3b4r4n.etheria.ui.DataState
@@ -91,11 +93,17 @@ fun HomeScreen(state: AppState, wide: Boolean) {
                     val time = "%d:%02d".format(r.seconds / 60, r.seconds % 60)
                     CardHeader(
                         if (r.won) Icons.Rounded.EmojiEvents else Icons.Rounded.HeartBroken,
-                        if (r.won) tr("Vitória em ${r.map}", "Victoria en ${r.map}", "Victory at ${r.map}") else tr("Derrota em ${r.map}", "Derrota en ${r.map}", "Defeat at ${r.map}"),
+                        if (r.won) tr("Vitória em ${gameName(r.map)}", "Victoria en ${gameName(r.map)}", "Victory at ${gameName(r.map)}") else tr("Derrota em ${gameName(r.map)}", "Derrota en ${gameName(r.map)}", "Defeat at ${gameName(r.map)}"),
                         tr("$time de batalha · ${r.kills} inimigos abatidos · ${r.lost} tropas perdidas", "$time de batalla · ${r.kills} enemigos abatidos · ${r.lost} tropas perdidas", "$time of battle · ${r.kills} enemies slain · ${r.lost} troops lost"),
                         if (r.won) Brand.Gold else Brand.Red,
                     )
                 }
+            }
+        }
+        EtheriaCard(Modifier.fillMaxWidth().clickable { state.go(Screen.LORE) }) {
+            Column(Modifier.padding(16.dp)) {
+                CardHeader(Icons.Rounded.AutoStories, tr("A história de Etheria", "La historia de Etheria", "The lore of Etheria"),
+                    tr("Os dezessete povos, dos Cavaleiros aos Caçadores de Demônios", "Los diecisiete pueblos, de los Caballeros a los Cazadores de Demonios", "The seventeen peoples, from the Knights to the Demon Hunters")) { Icon(Icons.AutoMirrored.Rounded.ArrowForward, null) }
             }
         }
         SectionTitle(tr("Comandos", "Controles", "Controls"))
@@ -145,7 +153,7 @@ private fun Banner(state: AppState, data: DataState, wide: Boolean) {
             }
             Spacer(Modifier.height(6.dp))
             Text(
-                tr("Heróis, dezesseis raças e guerra em tempo real, no celular e no PC", "Héroes, dieciséis razas y guerra en tiempo real, en el móvil y en el PC", "Heroes, sixteen races and real-time war, on your phone and PC"),
+                tr("Heróis, dezessete raças e guerra em tempo real, no celular e no PC", "Héroes, diecisiete razas y guerra en tiempo real, en el móvil y en el PC", "Heroes, seventeen races and real-time war, on your phone and PC"),
                 style = MaterialTheme.typography.bodyLarge, color = Color.White.copy(alpha = 0.88f),
             )
             Spacer(Modifier.height(20.dp))

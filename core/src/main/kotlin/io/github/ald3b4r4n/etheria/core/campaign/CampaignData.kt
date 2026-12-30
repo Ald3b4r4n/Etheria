@@ -1,5 +1,6 @@
 package io.github.ald3b4r4n.etheria.core.campaign
 
+import io.github.ald3b4r4n.etheria.core.gameText
 import java.io.File
 import java.io.IOException
 
@@ -81,6 +82,11 @@ class CampaignData private constructor(private val dir: File) {
         private set
     private val roads = HashMap<String, List<Road>>()
 
+    /** O nome da batalha de cada cenário ("c_x", em minúsculas), para a lista de mapas da escaramuça. */
+    val battleNames: Map<String, String> by lazy {
+        (ambushes.values + deeds.values.sortedByDescending { it.code }).mapNotNull { d -> maps[d.map]?.takeIf { !it.random }?.let { it.file.lowercase() to d.name } }.toMap()
+    }
+
     fun deed(code: String): Deed? = deeds[code] ?: ambushes[code]
 
     /** As estradas de um lugar, nos dois sentidos: muitas só aparecem no arquivo de uma das pontas. */
@@ -96,6 +102,11 @@ class CampaignData private constructor(private val dir: File) {
         val lines = scene.all("Text").map { it.text to it.int("time", 4000) }.filter { it.first.isNotEmpty() }
         return if (lines.isEmpty()) null else Episode(find(dir, scene.string("voice")), scene.int("voicedelay"), lines)
     }
+
+    /** Os verbetes da história de Etheria (History.xml): título e parágrafos. */
+    fun history(): List<Pair<String, List<String>>> =
+        find(dir, "English/History.xml")?.let { LooseXml.parse(it.readText(GAME_TEXT)).all("Entry") }.orEmpty()
+            .map { e -> e.textOf("Title") to e.all("Paragraph").map { it.text }.filter { it.isNotEmpty() } }.filter { it.first.isNotEmpty() && it.second.isNotEmpty() }
 
     /** Um nome sorteado das regras de nomes do jogo (NamingSets/, na ordem do programa original). */
     fun name(set: Int, pick: (Int) -> Int): String? {
@@ -158,7 +169,7 @@ class CampaignData private constructor(private val dir: File) {
             }
             find(game, "English/Mercenaries.xcr")?.let(::Xcr)?.parse("Mercenaries.xml")?.all("Mercenary")?.forEach { m ->
                 data.bands[m.int("id")] = Band(m.int("id"), m.textOf("Name"), m.int("cost"), m.int("rarity", 1), m.int("race"), m.int("quality"),
-                    m.all("Unit").map { BandUnit(it.string("id").uppercase(), it.int("number", 1), it.int("level"), it.string("name"), it.text) })
+                    m.all("Unit").map { BandUnit(it.string("id").uppercase(), it.int("number", 1), it.int("level"), gameText(it.string("name")), it.text) })
             }
             find(game, "English/Journal.xml")?.let { LooseXml.parse(it.readText(GAME_TEXT)).first("Entry") }?.let { e ->
                 data.prologue = e.textOf("Heading") to e.all("Paragraph").map { it.text }
@@ -203,7 +214,7 @@ class CampaignData private constructor(private val dir: File) {
             return Deed(
                 n.string("code").uppercase(), kind, n.textOf("Name"), n.textOf("Help"), n.textOf("Heading"), n.textOf("Description").ifEmpty { n.textOf("Message") }, n.int("replayable") == 1,
                 n.first("Cost")?.int("data") ?: 0,
-                n.all("Reward").map { r -> Prize(r.string("type").lowercase(), r.int("data"), r.string("shorttext"), r.text, if (r.string("type").equals("video", true)) r.string("data") else "") } +
+                n.all("Reward").map { r -> Prize(r.string("type").lowercase(), r.int("data"), gameText(r.string("shorttext")), r.text, if (r.string("type").equals("video", true)) r.string("data") else "") } +
                     n.all("Video").map { Prize("video", 0, "", "", it.string("data")) },
                 n.all("Diplomacy").map { d -> Shift(d.int("side"), d.int("modification"), if (d.has("max")) d.int("max") else null, if (d.has("min")) d.int("min") else null, if (d.has("choice")) d.int("choice") else null) },
                 n.all("Journal").map { j -> Note(if (j.has("choice")) "choice${j.int("choice")}" else j.string("type").lowercase(), j.string("important").equals("yes", true), j.all("Paragraph").map { it.text }) },

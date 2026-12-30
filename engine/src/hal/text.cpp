@@ -1,4 +1,5 @@
 #include "hal/text.h"
+#include "hal/embed.h"
 
 #include <cmath>
 
@@ -9,17 +10,6 @@
 #include "stb/stb_truetype.h"
 #pragma GCC diagnostic pop
 
-#ifdef _WIN32
-#define RODATA ".section .rdata,\"dr\"\n"
-#define ENDDATA ".text\n"
-#else
-#define RODATA ".section .rodata\n"
-#define ENDDATA ".text\n"
-#endif
-#define EMBED(name, file) \
-	__asm__(RODATA ".global " #name "\n.balign 16\n" #name ":\n.incbin \"" file "\"\n.global " #name "_end\n" #name "_end:\n.byte 0\n.balign 16\n" ENDDATA); \
-	extern "C" const unsigned char name[]; \
-	extern "C" const unsigned char name##_end[];
 EMBED(etheria_font_title, FONT_DIR "/Cinzel.ttf")
 EMBED(etheria_font_body, FONT_DIR "/AlegreyaSans-Medium.ttf")
 EMBED(etheria_font_bold, FONT_DIR "/AlegreyaSans-Bold.ttf")

@@ -1,0 +1,12 @@
+base = ATHX
+race = X
+name = Stone Angel
+description = Slept for three hundred years over the seal. It has woken.
+info = Abilities: Causes Awe, Ignore Armor
+life = 900
+combat = 34
+speed = 12
+armor = 35
+resist = 25
+damage = 130
+abilities = awe, ignorearmor

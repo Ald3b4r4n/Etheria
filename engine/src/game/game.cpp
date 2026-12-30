@@ -35,6 +35,7 @@ void Settings::load(const Ini &i)
 	dragSelects = i.str("touch.drag", dragSelects ? "select" : "pan") == "select";
 	edgeScroll = i.num("ui.edge", edgeScroll), healthBars = i.num("ui.health", healthBars);
 	cheatsAllowed = i.num("ui.cheats", cheatsAllowed), showFps = i.num("ui.fps", showFps);
+	remade = i.str("video.heroes", remade ? "remade" : "original") != "original";
 	scrollSpeed = std::clamp(i.num("ui.scroll", scrollSpeed), 20, 300);
 	inset = std::clamp(i.num("ui.inset", inset), 0, 400);
 	std::string l = lower(i.str("lang", "pt"));
@@ -46,6 +47,7 @@ void Settings::save(Ini &i) const
 	static const char *const up[] = { "fsr", "nearest", "sharp", "bicubic" };
 	i.set("video.upscale", up[int(video.upscale)]);
 	i.set("video.smooth", int(video.smooth));
+	i.set("video.heroes", remade ? "remade" : "original");
 	i.setReal("video.sharpness", video.sharpness);
 	i.setReal("video.glow", video.glow);
 	i.setReal("video.vibrance", video.vibrance);
@@ -187,6 +189,7 @@ bool Game::loadSlot(const std::string &slot)
 	if (!q.title.empty()) map.name = q.title;
 	World w;
 	if (!w.load(rules_, Bytes(in.begin() + long(at), in.end())) || w.w != map.w || w.h != map.h) return false;
+	w.refit(map);
 	world = std::move(w);
 	map_ = std::move(map), mapFile_ = file, me = int(who), quest = q;
 	bindMap();
@@ -259,7 +262,7 @@ void Game::scrollStep(double dt)
 		dx += float(k[SDL_SCANCODE_RIGHT]) - float(k[SDL_SCANCODE_LEFT]);
 		dy += float(k[SDL_SCANCODE_DOWN]) - float(k[SDL_SCANCODE_UP]);
 	}
-	if (s_.edgeScroll && !s_.touch && !leftDown_ && SDL_GetMouseFocus() && (SDL_GetWindowFlags(SDL_GetMouseFocus()) & SDL_WINDOW_INPUT_FOCUS)) {
+	if (s_.edgeScroll && !s_.touch && !leftDown_ && mx_ >= 0 && SDL_GetMouseFocus() && (SDL_GetWindowFlags(SDL_GetMouseFocus()) & SDL_WINDOW_INPUT_FOCUS)) {
 		if (mx_ <= 2) dx -= 1;
 		if (my_ <= 2) dy -= 1;
 		if (mx_ >= float(r_.width()) - 3) dx += 1;
@@ -964,6 +967,7 @@ void Game::event(const SDL_Event &e)
 	}
 	case SDL_MOUSEWHEEL: {
 		if (panel_ != kNoPanel) return;
+		if (mx_ < 0) mx_ = float(r_.width()) / 2, my_ = float(r_.height()) / 2;
 		zoomTo(zoom() * (e.wheel.y > 0 ? 1.12f : 1 / 1.12f), mx_, my_);
 		return;
 	}

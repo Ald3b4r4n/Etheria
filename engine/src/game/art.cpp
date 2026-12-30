@@ -30,6 +30,14 @@ u32 teamColor(u32 c, int team)
 	}
 	return out;
 }
+/// Paletas de pedra e de gelo a partir da normal.
+u32 stateColor(u32 c, int state)
+{
+	const u32 a = c & 0xFF000000u;
+	const int r = int(c & 255), g = int(c >> 8 & 255), b = int(c >> 16 & 255), l = (r * 77 + g * 150 + b * 29) >> 8;
+	if (state == 1) return a | u32(l * 92 / 100) | u32(l * 90 / 100) << 8 | u32(l * 86 / 100) << 16;
+	return a | u32((r + l * 2) / 5) | u32(std::min(255, (g + l * 2) / 4 + 45)) << 8 | u32(std::min(255, (b + l * 3) / 4 + 90)) << 16;
+}
 } // namespace
 
 Art::Art(const Vfs &v, Renderer &r) : vfs(v), r_(r)
@@ -69,6 +77,25 @@ std::unique_ptr<SpriteSheet> Art::build(const Vfs &vfs, const Job &j)
 {
 	auto s = std::make_unique<SpriteSheet>();
 	for (auto &a : s->row) a.fill(-1);
+	if (j.anim) {
+		const PackAnim &p = *j.anim;
+		if (!decodePack(*j.art, p, s->pixels)) {
+			s->failed = true;
+			return s;
+		}
+		s->scale = j.art->scale, s->rgba = p.id == kIcon, s->team = !s->rgba;
+		s->cols = p.cols, s->rows = p.rows, s->fw = p.fw, s->fh = p.fh, s->tw = p.tw, s->th = p.th;
+		s->hotX = p.hotX, s->hotY = p.hotY, s->baseX = p.base.hotX, s->baseY = p.base.hotY, s->baseCols = p.base.frames;
+		for (int i = 0; i < p.cols * p.rows; i++) {
+			const u8 *f = p.frames + i * 12;
+			s->frames.push_back({ rds16(f), rds16(f + 2), rds16(f + 4), rds16(f + 6), rds16(f + 8), rds16(f + 10) });
+		}
+		for (size_t i = 0; i < 256; i++) {
+			const u32 c = rd32(j.art->pal + i * 4);
+			for (size_t k = 0; k < 3; k++) s->pal[k][i] = k && c >> 24 == 255 ? stateColor(c, int(k)) : c;
+		}
+		return s;
+	}
 	Sheet raw;
 	Image img;
 	const bool icon = j.name.size() == 5 && j.name[4] == 'I', owned = !icon && (j.name[0] == 'A' || j.name[0] == 'B') && j.name != "BPRB"; // o arco-íris não tem dono
@@ -152,12 +179,23 @@ void Art::upload(SpriteSheet &s)
 		s.tex = r_.texture(s.tw, s.th, Renderer::R8, s.pixels.data(), false, false);
 		if (!s.tex) s.failed = true;
 		s.pixels = {};
+	} else if (s.scale > 0) { // retrato recriado
+		s.tex = r_.texture(s.tw, s.th, Renderer::RGBA8, s.pixels.data(), true, false);
+		if (!s.tex) s.failed = true;
+		s.pixels = {};
 	} else s.tex = -1; // sobe por time, quando for desenhada
 }
 
 const SpriteSheet *Art::sheet(const std::string &nameIn, int fw, int fh, bool wait)
 {
 	std::string name = upper(nameIn);
+	Job job { name, fw, fh };
+	const bool found = name.size() >= 4 && (vfs.has(name + ".RLE") || vfs.has(name + ".PNG"));
+	if (name.size() >= 4 && name.size() <= 5 && (remade || !found))
+		if ((job.art = packArt(Code(std::string_view(name).substr(0, 4)))))
+			for (int a = 0; a < kAnims && !job.anim; a++)
+				if (sheetName(Code(std::string_view(name).substr(0, 4)), Anim(a)) == name) job.anim = job.art->find(Anim(a));
+	if (job.anim) name = job.name = "*" + name;
 	{
 		std::lock_guard g(lock_);
 		for (auto &[n, s] : done_) {
@@ -169,9 +207,9 @@ const SpriteSheet *Art::sheet(const std::string &nameIn, int fw, int fh, bool wa
 	auto it = sheets_.find(name);
 	if (it != sheets_.end()) return it->second->failed ? nullptr : it->second.get();
 	bool &asked = asked_[name];
-	if (!vfs.has(name + ".RLE") && !vfs.has(name + ".PNG")) return nullptr;
+	if (!found && !job.anim) return nullptr;
 	if (wait) {
-		auto s = build(vfs, { name, fw, fh });
+		auto s = build(vfs, job);
 		upload(*s);
 		asked = true;
 		return (sheets_[name] = std::move(s))->failed ? nullptr : sheets_[name].get();
@@ -180,7 +218,7 @@ const SpriteSheet *Art::sheet(const std::string &nameIn, int fw, int fh, bool wa
 		asked = true;
 		{
 			std::lock_guard g(lock_);
-			jobs_.push_back({ name, fw, fh });
+			jobs_.push_back(job);
 		}
 		wake_.notify_one();
 	}
@@ -200,7 +238,9 @@ void Art::draw(const SpriteSheet &cs, int col, int row, float x, float y, int te
 	const FrameRect &f = s.frames[size_t(row * s.cols + col)];
 	if (!f.w) return;
 	team = std::clamp(team, 0, kTeamColors - 1);
-	x += turned ? float(s.fw - f.ox - f.w) : float(f.ox), y += f.oy;
+	const float k = s.scale > 0 ? 1 / s.scale : 1.f;
+	if (s.scale > 0) x += float(s.baseX) - float(s.hotX) * k, y += float(s.baseY) - float(s.hotY) * k;
+	x += k * (turned ? float(s.fw - f.ox - f.w) : float(f.ox)), y += k * float(f.oy);
 	const float left = turned ? float(f.x + f.w) : float(f.x), right = turned ? float(f.x) : float(f.x + f.w);
 	if (s.rgba) {
 		TexId &t = s.tinted[size_t(team)];
@@ -224,7 +264,7 @@ void Art::draw(const SpriteSheet &cs, int col, int row, float x, float y, int te
 				if (isTeamSlot(i, s.pal[0][i])) p[i] = teamColor(p[i], team);
 		r = i16(r_.paletteRow(p.data()));
 	}
-	r_.quad(s.tex, x, y, f.w, f.h, left, f.y, right, f.y + f.h, c, mode, r);
+	r_.quad(s.tex, x, y, float(f.w) * k, float(f.h) * k, left, f.y, right, f.y + f.h, c, s.scale > 0 && mode == 2 ? Renderer::kDetail : mode, r);
 }
 
 bool Art::portrait(Code c, float x, float y, float size, int team, Color tint)
@@ -238,6 +278,10 @@ bool Art::portrait(Code c, float x, float y, float size, int team, Color tint)
 	if (!f.w) return false;
 	float k = size / float(side);
 	SpriteSheet &m = const_cast<SpriteSheet &>(*s);
+	if (s->scale > 0) {
+		r_.image(s->tex, x, y, size, size, tint);
+		return true;
+	}
 	if (s->rgba) {
 		draw(*s, 0, 0, x, y, team, tint);
 		return true;

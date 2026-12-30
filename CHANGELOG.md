@@ -1,5 +1,37 @@
 # Mudanças
 
+## [0.11.0]
+
+**Caçadores de Demônios**, a 17ª raça, feita para o Etheria.
+
+- Antonius Ravel, de Mistress of Blood, é o herói. Sete tropas próprias, sete construções com castelo de cinco
+  níveis, torre, retratos e história. Joga em batalha avulsa, com ou contra a máquina.
+- Vozes em português, inglês e espanhol, e sons próprios para tropas e construções. Em espanhol, o eremita e o
+  capitão ainda falam em inglês.
+
+**Heróis recriados.** As 17 raças têm herói novo em alta resolução, no retrato e na partida, com todas as animações
+e a cor do time. Os originais continuam disponíveis em Ajustes, no aplicativo ou durante a partida.
+
+**História.** Tela nova com um texto para cada povo e a linha do tempo do jogo original.
+
+**Três línguas de verdade.** Tropas, construções, magias, itens, missões, conversas e história do jogo aparecem em
+português, espanhol ou inglês, sem mistura. A narração gravada da campanha continua em inglês.
+
+**Campanha**
+
+- **The Rift (fase 2) ficou jogável.** Os reforços do inimigo, que deviam vir de tempos em tempos, vinham todos de
+  uma vez e sem parar.
+- Dá para apagar a campanha atual e começar outra.
+
+**Câmera.** No Windows, com o mouse parado na hora em que a partida abria, a câmera corria para o canto do mapa.
+
+**Partidas e herói**
+
+- Partidas salvas podem ser apagadas, uma a uma ou todas.
+- O herói das batalhas avulsas pode ser apagado e refeito do zero.
+
+**Mods:** chaves novas para raças e tropas (`walls`, `versus`, `abilities`, `general`, `info`) e vozes por idioma.
+
 ## [0.10.1]
 
 - **Música na abertura.** O tema do jogo toca nos menus do aplicativo, no Android e no Windows, com o volume

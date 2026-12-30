@@ -26,7 +26,7 @@ void readTriggers(const u8 *b, size_t n, std::vector<MapTrigger> &out)
 		MapTrigger t;
 		t.side = rds16(r), t.cond = rds16(r + 2), t.amount = rds16(r + 4);
 		t.arg = i32(rd32(r + 8)), t.code = Code(std::string_view(reinterpret_cast<const char *>(r + 8), 4));
-		t.needs = rd16(r + 12), t.radius = rds16(r + 14), t.repeat = rd16(r + 1158);
+		t.needs = rd16(r + 12), t.radius = rds16(r + 14), t.repeat = rd16(r + 1158), t.every = std::max<u16>(1, rd16(r + 1182));
 		t.x = i16(rd32(r + 1184)), t.y = i16(rd32(r + 1188));
 		for (size_t k = 0; k < 4; k++) {
 			const u8 *e = r + 16 + k * kEffect;

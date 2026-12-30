@@ -57,9 +57,11 @@ import io.github.ald3b4r4n.etheria.core.GameMap
 import io.github.ald3b4r4n.etheria.core.Level
 import io.github.ald3b4r4n.etheria.core.Race
 import io.github.ald3b4r4n.etheria.core.Seat
+import io.github.ald3b4r4n.etheria.core.gameName
 import io.github.ald3b4r4n.etheria.core.tr
 import io.github.ald3b4r4n.etheria.ui.AppState
 import io.github.ald3b4r4n.etheria.ui.DataState
+import io.github.ald3b4r4n.etheria.ui.components.RaceImage
 import io.github.ald3b4r4n.etheria.ui.components.ChoiceChips
 import io.github.ald3b4r4n.etheria.ui.components.EtheriaCard
 import io.github.ald3b4r4n.etheria.ui.components.Framed
@@ -90,16 +92,18 @@ fun BattleScreen(state: AppState, wide: Boolean) {
     val stored by state.battle.collectAsState()
     val battle = remember(stored, catalog) { state.battleFor(catalog) }
     val map = catalog.map(battle.map) ?: return
+    val rules by state.campaign.rules.collectAsState()
+    val names = rules?.data?.battleNames.orEmpty()
     var picking by remember { mutableStateOf(false) }
     fun change(f: (Battle) -> Battle) = state.updateBattle { f(battle) }
     fun choose(m: GameMap) = change { it.copy(map = m.file).fit(m.players) }
 
     if (wide) {
         Row(Modifier.fillMaxSize().padding(start = 16.dp, top = 12.dp, end = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            MapPicker(catalog, map, Modifier.weight(0.42f).fillMaxHeight(), ::choose)
+            MapPicker(catalog, names, map, Modifier.weight(0.42f).fillMaxHeight(), ::choose)
             Column(Modifier.weight(0.58f).fillMaxHeight()) {
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    MapSummary(catalog, map, null)
+                    MapSummary(catalog, names, map, null)
                     Seats(catalog, battle, map, ::change)
                     Options(battle, ::change)
                     Spacer(Modifier.height(4.dp))
@@ -110,7 +114,7 @@ fun BattleScreen(state: AppState, wide: Boolean) {
     } else {
         Column(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                MapSummary(catalog, map) { picking = true }
+                MapSummary(catalog, names, map) { picking = true }
                 Seats(catalog, battle, map, ::change)
                 Options(battle, ::change)
                 Spacer(Modifier.height(4.dp))
@@ -120,7 +124,7 @@ fun BattleScreen(state: AppState, wide: Boolean) {
     }
     if (picking) {
         FullDialog({ picking = false }) {
-            MapPicker(catalog, map, Modifier.fillMaxSize().padding(14.dp)) {
+            MapPicker(catalog, names, map, Modifier.fillMaxSize().padding(14.dp)) {
                 choose(it)
                 picking = false
             }
@@ -134,13 +138,13 @@ private fun StartButton(state: AppState, catalog: Catalog) {
 }
 
 @Composable
-private fun MapSummary(catalog: Catalog, map: GameMap, onChange: (() -> Unit)?) {
+private fun MapSummary(catalog: Catalog, names: Map<String, String>, map: GameMap, onChange: (() -> Unit)?) {
     EtheriaCard(Modifier.fillMaxWidth().then(if (onChange != null) Modifier.clickable(onClick = onChange) else Modifier)) {
         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
             Framed(catalog.mapImage(map), 92.dp, contentScale = ContentScale.FillBounds)
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text(map.name, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(map.title(names), style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Muted(mapInfo(map))
                 if (onChange != null) {
                     Spacer(Modifier.height(8.dp))
@@ -154,12 +158,12 @@ private fun MapSummary(catalog: Catalog, map: GameMap, onChange: (() -> Unit)?) 
 private fun mapInfo(m: GameMap) = tr("Até ${m.players} jogadores · ${m.width} × ${m.height}", "Hasta ${m.players} jugadores · ${m.width} × ${m.height}", "Up to ${m.players} players · ${m.width} × ${m.height}")
 
 @Composable
-private fun MapPicker(catalog: Catalog, selected: GameMap, modifier: Modifier, onPick: (GameMap) -> Unit) {
+private fun MapPicker(catalog: Catalog, names: Map<String, String>, selected: GameMap, modifier: Modifier, onPick: (GameMap) -> Unit) {
     var players by rememberSaveable { mutableIntStateOf(0) }
     var query by rememberSaveable { mutableStateOf("") }
     val counts = remember(catalog) { catalog.maps.map { it.players }.distinct().sorted() }
-    val maps = remember(catalog, players, query) {
-        catalog.maps.filter { (players == 0 || it.players == players) && it.name.contains(query.trim(), ignoreCase = true) }
+    val maps = remember(catalog, names, players, query) {
+        catalog.maps.filter { (players == 0 || it.players == players) && (it.title(names).contains(query.trim(), ignoreCase = true) || it.name.contains(query.trim(), ignoreCase = true)) }
     }
     Column(modifier) {
         OutlinedTextField(
@@ -179,7 +183,7 @@ private fun MapPicker(catalog: Catalog, selected: GameMap, modifier: Modifier, o
                         .clickable { onPick(m) }.padding(6.dp),
                 ) {
                     Framed(catalog.mapImage(m), 104.dp, Modifier.fillMaxWidth().aspectRatio(1f), contentScale = ContentScale.FillBounds)
-                    Text(m.name, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(m.title(names), Modifier.padding(top = 4.dp), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Muted(tr("${m.players} jogadores", "${m.players} jugadores", "${m.players} players"))
                 }
             }
@@ -241,7 +245,7 @@ private fun SeatRow(catalog: Catalog, i: Int, s: Seat, canClose: Boolean, onRace
 
 @Composable
 private fun RaceFace(catalog: Catalog, race: Race?, size: Int) {
-    if (race != null) Framed(catalog.raceImage(race.id), size.dp)
+    if (race != null) RaceImage(catalog, race.id, size.dp)
     else Box(Modifier.size(size.dp).clip(CutCornerShape(5.dp)).background(MaterialTheme.colorScheme.surfaceVariant).border(1.dp, Brand.GoldDark, CutCornerShape(5.dp)), contentAlignment = Alignment.Center) {
         Icon(Icons.Rounded.QuestionMark, null, tint = MaterialTheme.colorScheme.primary)
     }
@@ -289,7 +293,7 @@ private fun RacePicker(catalog: Catalog, selected: String, onPick: (String) -> U
                 }
                 Text(r?.title ?: tr("Sorteada", "Al azar", "Random"), Modifier.padding(top = 6.dp), style = MaterialTheme.typography.titleSmall)
                 Text(
-                    r?.units?.joinToString(", ") { it.lowercase().replaceFirstChar(Char::uppercase) } ?: tr("Uma raça diferente a cada batalha", "Una raza distinta en cada batalla", "A different race every battle"),
+                    r?.units?.joinToString(", ") { gameName(it) } ?: tr("Uma raça diferente a cada batalha", "Una raza distinta en cada batalla", "A different race every battle"),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 4, overflow = TextOverflow.Ellipsis,
                 )
             }

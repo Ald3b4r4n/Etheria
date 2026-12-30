@@ -4,6 +4,7 @@
 namespace {
 constexpr int kSideWild = kNoSide; // nas condições, qualquer lado
 constexpr i32 kForever = 0x3FFFFFFF;
+constexpr int kMostTroops = 60, kMostHands = 6; // até onde um lado cresce com o que os gatilhos dão
 } // namespace
 using namespace trig;
 
@@ -90,7 +91,7 @@ void World::runScript()
 		Script::State &s = script.state[i];
 		int doer = 0;
 		if (s.over || now < s.rest || (script.flags & t.needs) != t.needs || !holds(t, s, doer)) continue;
-		if (t.cond == cTime) s.next = now + secs(t.amount) + 1;
+		if (t.cond == cTime) s.next = now + secs(t.every);
 		else if (t.cond >= cBuild && t.cond <= cRazeOf) s.next += std::max<int>(1, t.amount);
 		else s.rest = now + secs(5); // quem fica parado no lugar não dispara a cada instante
 		if (s.times < 0xFFFF) s.times++;
@@ -118,6 +119,13 @@ void World::apply(size_t trigger, size_t effect, int doer)
 		if (side < 0 || side >= kSideWild) side = kWild;
 		else if (players[size_t(side)].ctl == Ctl::Closed) return nullptr;
 		if (rules->unit(c) < 0) c = Code("ALIX"); // código de sorteio: uma fera qualquer
+		// Reforço sem fim não pode virar enxame: o lado para de receber enquanto não perder os que já tem.
+		const auto worker = [&](const UnitDef &u) { return (u.abilities & kBuilder) != 0; };
+		const bool hand = worker(rules->units[size_t(rules->unit(c))]);
+		int crowd = 0;
+		for (int i : alive)
+			if (const Ent &t = ents[size_t(i)]; t.owner == side && t.kind == Kind::Unit && worker(unit(t)) == hand) crowd++;
+		if (crowd >= (hand ? kMostHands : kMostTroops)) return nullptr;
 		Ent *u = spawnUnit(c, side, std::clamp<int>(e.x, 0, w - 1), std::clamp<int>(e.y, 0, h - 1));
 		if (u) emit(Ev::Summon, u, side, c);
 		return u;

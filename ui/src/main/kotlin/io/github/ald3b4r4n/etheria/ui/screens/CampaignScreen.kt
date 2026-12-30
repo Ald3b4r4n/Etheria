@@ -68,10 +68,12 @@ import io.github.ald3b4r4n.etheria.core.tr
 import io.github.ald3b4r4n.etheria.ui.AppState
 import io.github.ald3b4r4n.etheria.ui.CampaignHost
 import io.github.ald3b4r4n.etheria.ui.DataState
+import io.github.ald3b4r4n.etheria.ui.components.RaceImage
 import io.github.ald3b4r4n.etheria.ui.components.CardHeader
 import io.github.ald3b4r4n.etheria.ui.components.ChoiceChips
 import io.github.ald3b4r4n.etheria.ui.components.ConfirmDialog
 import io.github.ald3b4r4n.etheria.ui.components.CutShape
+import io.github.ald3b4r4n.etheria.ui.components.DangerButton
 import io.github.ald3b4r4n.etheria.ui.components.EtheriaCard
 import io.github.ald3b4r4n.etheria.ui.components.Framed
 import io.github.ald3b4r4n.etheria.ui.components.FullDialog
@@ -123,7 +125,7 @@ private fun SlotList(host: CampaignHost, c: Campaign, catalog: Catalog, slots: L
         slots.forEachIndexed { i, s ->
             EtheriaCard(Modifier.fillMaxWidth().clickable { if (s != null) host.open(i + 1) else creating = i + 1 }, highlight = s != null) {
                 Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (s == null) IconBadge(Icons.Rounded.Add, size = 72.dp) else Framed(catalog.raceImage(raceLetter(s.race)), 72.dp)
+                    if (s == null) IconBadge(Icons.Rounded.Add, size = 72.dp) else RaceImage(catalog, raceLetter(s.race), 72.dp)
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
                         if (s == null) {
@@ -135,7 +137,10 @@ private fun SlotList(host: CampaignHost, c: Campaign, catalog: Catalog, slots: L
                             Muted("${episodeText(s)} · ${c.data.places[s.place]?.name.orEmpty()} · ${date(s.time)}")
                         }
                     }
-                    if (s != null) IconButton({ deleting = i + 1 }) { Icon(Icons.Rounded.DeleteOutline, tr("Apagar", "Borrar", "Delete"), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                }
+                if (s != null) Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
+                    DangerButton(tr("Excluir campanha", "Eliminar campaña", "Delete campaign"), { deleting = i + 1 })
+                    GoldButton(tr("Continuar", "Continuar", "Continue"), { host.open(i + 1) }, icon = Icons.Rounded.PlayArrow)
                 }
             }
         }
@@ -144,15 +149,22 @@ private fun SlotList(host: CampaignHost, c: Campaign, catalog: Catalog, slots: L
         host.begin(creating, name, race, level)
         creating = 0
     }
-    if (deleting > 0) {
-        val s = slots[deleting - 1]
-        ConfirmDialog(
-            tr("Apagar esta campanha?", "¿Borrar esta campaña?", "Delete this campaign?"),
-            tr("${s?.hero?.name} e tudo o que foi conquistado somem para sempre.", "${s?.hero?.name} y todo lo conquistado desaparecen para siempre.", "${s?.hero?.name} and everything won will be gone for good."),
-            tr("Apagar", "Borrar", "Delete"), { deleting = 0 },
-        ) { host.delete(deleting) }
+    if (deleting > 0) slots[deleting - 1]?.let { s ->
+        val slot = deleting
+        DeleteCampaign(s, { deleting = 0 }) {
+            host.delete(slot)
+            creating = slot
+        }
     }
 }
+
+/** Confirma antes de apagar; depois disso a posição fica livre para outra campanha. */
+@Composable
+private fun DeleteCampaign(s: CampaignState, onDismiss: () -> Unit, onDelete: () -> Unit) = ConfirmDialog(
+    tr("Excluir esta campanha?", "¿Eliminar esta campaña?", "Delete this campaign?"),
+    tr("${s.hero.name}, o séquito, os itens e as batalhas salvas somem para sempre. A posição fica livre para uma campanha nova.", "${s.hero.name}, el séquito, los objetos y las batallas guardadas desaparecen para siempre. La ranura queda libre para una campaña nueva.", "${s.hero.name}, the retinue, the items and the saved battles will be gone for good. The slot becomes free for a new campaign."),
+    tr("Excluir", "Eliminar", "Delete"), onDismiss, onDelete,
+)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -173,7 +185,7 @@ private fun NewCampaign(catalog: Catalog, wide: Boolean, onDismiss: () -> Unit, 
                 FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (i in 0 until 16) {
                         Column(Modifier.width(if (wide) 92.dp else 74.dp).clickable { race = i }, horizontalAlignment = Alignment.CenterHorizontally) {
-                            Framed(catalog.raceImage(raceLetter(i)), if (wide) 80.dp else 66.dp, border = if (i == race) Brand.GoldLight else Brand.GoldDark,
+                            RaceImage(catalog, raceLetter(i), if (wide) 80.dp else 66.dp, border = if (i == race) Brand.GoldLight else Brand.GoldDark,
                                 modifier = if (i == race) Modifier.border(3.dp, Brand.gold, CutCornerShape(5.dp)) else Modifier)
                             Text(raceName(catalog, i), style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center, maxLines = 2, minLines = 2,
                                 color = if (i == race) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
@@ -205,6 +217,8 @@ private enum class Tab(private val pt: String, private val es: String, private v
 @Composable
 private fun Journey(host: CampaignHost, c: Campaign, catalog: Catalog, s: CampaignState, wide: Boolean) {
     var tab by remember { mutableStateOf(Tab.MAP) }
+    var deleting by remember { mutableStateOf(false) }
+    val slot by host.slot.collectAsState()
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton({ host.close() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, tr("Campanhas", "Campañas", "Campaigns")) }
@@ -215,7 +229,10 @@ private fun Journey(host: CampaignHost, c: Campaign, catalog: Catalog, s: Campai
             Icon(Icons.Rounded.Paid, null, Modifier.size(20.dp), tint = Brand.Gold)
             Spacer(Modifier.width(6.dp))
             Text("${s.crowns}", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.width(6.dp))
+            IconButton({ deleting = true }) { Icon(Icons.Rounded.DeleteOutline, tr("Excluir campanha", "Eliminar campaña", "Delete campaign"), tint = MaterialTheme.colorScheme.error) }
         }
+        if (deleting) DeleteCampaign(s, { deleting = false }) { host.delete(slot) }
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Tab.entries.forEach { t ->
                 val on = t == tab

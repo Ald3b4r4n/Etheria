@@ -1,0 +1,17 @@
+base = AHMX
+race = X
+name = Confessor
+description = Hears the last words of the possessed, crossbow in hand.
+info = Abilities: Double damage vs. evil enemies
+life = 38
+combat = 4
+speed = 10
+armor = 5
+resist = 15
+damage = 8
+range = 7
+time = 28
+xp = 2
+gold = 60
+metal = 20
+versus = evil 2

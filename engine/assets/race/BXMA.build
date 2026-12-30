@@ -1,0 +1,5 @@
+base = BPMA
+name = Pilgrims Market
+description = Relics, bread and news from the road.
+gold = 200
+stone = 50

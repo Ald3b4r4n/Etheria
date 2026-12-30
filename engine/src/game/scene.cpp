@@ -1,5 +1,6 @@
 // O que os cenários da campanha mostram por cima da partida: conversas (.NIS), objetivos, relógio e clima.
 #include "game/game.h"
+#include "game/gametext.h"
 #include "game/ids.h"
 
 #include <cmath>
@@ -71,7 +72,7 @@ std::string Game::titleName(const Ent &e) const
 {
 	if (e.hero && e.owner < kNeutral && !world.players[e.owner].heroSetup.name.empty()) return world.players[e.owner].heroSetup.name;
 	const std::string *t = world.titleOf(e);
-	return t ? *t + " (" + rules_.nameOf(world.codeOf(e)) + ")" : rules_.nameOf(world.codeOf(e));
+	return t ? gameText(*t) + " (" + rules_.nameOf(world.codeOf(e)) + ")" : rules_.nameOf(world.codeOf(e));
 }
 
 // ---------------------------------------------------------------- conversas
@@ -87,7 +88,7 @@ void Game::openScene(const std::string &file)
 	std::map<std::string, std::pair<std::string, int>> who;
 	Scene s;
 	elements(x, [&](const std::string &name, const std::string &tag, const std::string &body) {
-		if (name == "character") who[attr(tag, "id")] = { latin1ToUtf8(plain(body)), atoi(attr(tag, "portrait").c_str()) };
+		if (name == "character") who[attr(tag, "id")] = { gameText(latin1ToUtf8(plain(body))), atoi(attr(tag, "portrait").c_str()) };
 		else if (name == "flag") {
 			// As marcas valem já: a simulação está parada enquanto a conversa dura, e assim um jogo salvo aqui não se perde.
 			Cmd c;
@@ -95,7 +96,7 @@ void Game::openScene(const std::string &file)
 			world.command(c);
 		} else if (name == "message" && holds(attr(tag, "condition"), race, hero)) {
 			Line l;
-			l.text = latin1ToUtf8(plain(body));
+			l.text = gameText(latin1ToUtf8(plain(body)));
 			const std::string id = attr(tag, "character");
 			if (id == "0" || id.empty()) l.name = p.heroSetup.name.empty() ? rules_.nameOf(rules_.heroOf(p.race)) : p.heroSetup.name;
 			else l.name = who[id].first, l.portrait = who[id].second;
@@ -186,7 +187,7 @@ void Game::panelGoals(Rect r)
 		for (const std::string &l : t_.wrap(Font::Body, size, s, r.w)) t_.draw(Font::Body, size, r.x, y, l, c), y += size * 1.28f;
 		y += gap;
 	};
-	t_.draw(Font::Title, 30 * S, r.x + r.w / 2, y, t_.fit(Font::Title, 30 * S, map_.name, r.w), kPale, Align::Center);
+	t_.draw(Font::Title, 30 * S, r.x + r.w / 2, y, t_.fit(Font::Title, 30 * S, gameName(map_.name), r.w), kPale, Align::Center);
 	y += 52 * S;
 	auto name = [&](int side) { return side >= 0 && side < kMaxPlayers ? world.players[size_t(side)].name : std::string("?"); };
 	std::vector<std::string> list { goalText() };
@@ -216,7 +217,7 @@ void Game::panelGoals(Rect r)
 		line(s, kPale, 25 * S, 8 * S);
 		r.x = keep, r.w += 26 * S;
 	}
-	if (const std::string own = latin1ToUtf8(vfs_.text(quest.text)); !quest.text.empty() && !own.empty()) {
+	if (const std::string own = gameText(latin1ToUtf8(vfs_.text(quest.text))); !quest.text.empty() && !own.empty()) {
 		y += 10 * S;
 		for (const std::string &s : split(own, "\r\n")) line(s, kDim, 23 * S, 2 * S);
 	}
