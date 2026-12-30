@@ -15,11 +15,22 @@ bool decodeRle(const Bytes &d, Sheet &o)
 {
 	constexpr size_t kPal = 10, kTables = kPal + 8 * 512, kBody = kTables + 12;
 	if (d.size() < kBody || d[0] != 'R' || (d[1] != 'S' && d[1] != 'L') || rd32(&d[2]) + kBody != d.size()) return false;
-	o.shadowed = d[1] == 'S';
+	const bool runs = d[1] == 'S'; // "RS": a sombra cheia também vem em trechos
 	o.w = rd16(&d[6]);
 	o.h = rd16(&d[8]);
 	for (int p = 0; p < 8; p++)
 		for (int i = 0; i < 256; i++) o.pal[size_t(p)][size_t(i)] = rd16(&d[kPal + size_t(p * 512 + i * 2)]);
+	// 0xFA..0xFE são a sombra. Nas folhas "RL" (e em alguns índices antes dela) ela vem como tons de magenta
+	// escuro sem verde; os tons de magenta cheio são o brilho em volta de anjos, fênix e magias.
+	static const u8 shade[5] = { 120, 96, 70, 44, 22 };
+	o.veil = {};
+	for (size_t i = 239; i < kPixClear; i++) {
+		const int r = o.pal[0][i] >> 11, g = o.pal[0][i] >> 5 & 63, b = o.pal[0][i] & 31;
+		const bool dark = g <= 1 && abs(r - b) <= 1 && r >= 12;
+		if (i >= kPixShadow && (runs || dark)) o.veil[i] = u32(shade[i - kPixShadow]) << 24;
+		else if (dark) o.veil[i] = u32(255 - r * 255 / 31) << 24;
+		else if (r == 31 && b == 31 && g < 56) o.veil[i] = u32(g * 255 / 63) << 24 | 0xFFFFFFu;
+	}
 	const u8 *body = &d[kBody], *end = d.data() + d.size();
 	if (body + size_t(o.h) * 4 > end) return false;
 	o.pix.assign(size_t(o.w) * size_t(o.h), kPixClear);
@@ -32,7 +43,7 @@ bool decodeRle(const Bytes &d, Sheet &o)
 		if (p + 1 < end && p[0] == kPixClear && p[1] == kPixClear) continue;
 		while (x < o.w && p < end) {
 			u8 c = *p++;
-			if (c == kPixClear || (c == kPixShadow && o.shadowed)) {
+			if (c == kPixClear || (c == kPixShadow && runs)) {
 				if (p >= end) return false;
 				int n = std::min<int>(*p++, o.w - x);
 				if (c == kPixShadow) memset(row + x, kPixShadow, size_t(n));
@@ -51,7 +62,7 @@ void trimFringe(Sheet &s)
 	for (int i = 0; i < 256; i++) {
 		const u16 c = s.pal[0][size_t(i)];
 		const int r = (c >> 11) * 255 / 31, g = (c >> 5 & 63) * 255 / 63, b = (c & 31) * 255 / 31;
-		magenta[i] = std::min(r, b) - g >= 40 && abs(r - b) < 48 && !(s.shadowed && i >= kPixShadow);
+		magenta[i] = std::min(r, b) - g >= 40 && abs(r - b) < 48 && !s.veil[size_t(i)];
 	}
 	for (int pass = 0; pass < 2; pass++) {
 		const Bytes was = s.pix;

@@ -94,8 +94,8 @@ La aplicación está en español, inglés y portugués, en **Ajustes → Idioma*
 El mundo se dibuja en 1:1 y se amplía en la tarjeta gráfica hasta la resolución de la pantalla, en cualquier
 formato (16:9, 21:9, pantallas de móvil).
 
-- **Resolución** de la pantalla o elegida: 360p, 480p, 540p, 720p, 900p, Full HD, 1440p, 4K y 8K. La interfaz usa
-  siempre la resolución de la pantalla.
+- **Resolución** automática o elegida: 360p, 480p, 540p, 720p, 900p, Full HD, 1440p, 4K y 8K. Como en el original,
+  indica cuántas líneas del mapa caben en la vista: más alta, más campo y tropas más pequeñas. La interfaz no encoge.
 - **AMD FSR 1.0** (EASU y RCAS), bicúbica, píxeles nítidos o suave.
 - **Contornos suaves** antes de ampliar, para redondear los bordes dentados.
 - Brillo de las luces, agua viva, colores, contraste, gamma, temperatura, viñeta, corrección de degradados y

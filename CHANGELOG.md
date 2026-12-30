@@ -1,5 +1,20 @@
 # Mudanças
 
+## [0.10.1]
+
+- **Música na abertura.** O tema do jogo toca nos menus do aplicativo, no Android e no Windows, com o volume
+  de Ajustes, e fica mais baixo durante as narrações. Também volta na tela de vitória e na de derrota.
+- **Música da partida mais audível.** As passagens baixas são levantadas e, no celular, o volume geral da
+  música é maior. Se a pasta `Music` não veio na cópia do jogo, o aplicativo e a partida avisam.
+- **A resolução muda a vista do mapa**, como no original: escolher 1440p mostra 1440 linhas do mapa, com
+  tropas menores e mais campo à vista; 480p aproxima. Antes ela só mudava a qualidade do desenho, quase sem
+  diferença na tela. Vale na hora, e em janela o tamanho dela acompanha.
+- A roda e a pinça agora também afastam, até metade do tamanho original da arte.
+- **Capturas de tela funcionam em tela cheia no Windows.** Saíam pretas.
+- **Sombras sem manchas roxas** nos magos, no lich, na guarda negra, na fênix, no elemental da terra e em outras
+  tropas.
+- **Cor do jogador** nos magos, espectros, liches, fênix, arcontes e elementais, que apareciam sempre em verde.
+
 ## [0.10.0]
 
 **Campanha.** A história do jogo original, do prólogo ao último episódio, lida da sua cópia.

@@ -46,6 +46,10 @@ object GameFolder {
         return dir.listFiles().orEmpty().filter { it.isDirectory }.firstNotNullOfOrNull { find(it, depth - 1) }
     }
 
+    /** A música da abertura; nula se a pasta Music não veio na cópia. */
+    fun theme(game: File): File? = game.listFiles().orEmpty().filter { it.isDirectory && it.name.equals("Music", true) }
+        .firstNotNullOfOrNull { dir -> dir.listFiles().orEmpty().firstOrNull { it.name.equals("WBC3_Theme.mp3", true) } }
+
     fun size(dir: File): Long = dir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
 
     /** O prefixo que leva à pasta do jogo numa lista de caminhos ("Jogo/Assets/x.xcr" -> "Jogo/"). */

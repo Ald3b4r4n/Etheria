@@ -172,7 +172,7 @@ void Game::press(const Button &b)
 	case bPage: page_ = std::max(0, page_ + b.arg); break;
 	case bChoice:
 		if (b.arg < 10) s_.video.upscale = Upscale(b.arg);
-		else if (b.arg >= 20) s_.video.height = kLines[std::clamp(b.arg - 20, 0, int(std::size(kLines)) - 1)];
+		else if (b.arg >= 20) setLines(kLines[std::clamp(b.arg - 20, 0, int(std::size(kLines)) - 1)]);
 		else {
 			static const int fps[] = { 0, 30, 60, 90, 120 };
 			s_.video.fps = fps[std::clamp(b.arg - 10, 0, 4)];
@@ -260,6 +260,7 @@ void Game::adjust(int id, float t)
 	if (id == sScroll) s_.scrollSpeed = int(*v);
 	if (id == sZoom) {
 		if (*v < 1) *v = 0; // automático
+		else s_.video.height = 0; // vale a última escolha: a aproximação ou a resolução
 		zoomUser_ = 0;
 	}
 	if (id == sEffects || id == sVoices || id == sMusic) a_.volumes(s_.effects, s_.voices, s_.music);
@@ -397,7 +398,7 @@ void Game::panelOptions(Rect r)
 		t_.draw(Font::Body, 23 * S, r.x, ly + 8 * S, tr("Resolução", "Resolution", "Resolución"), kPale);
 		for (size_t i = 0; i < std::size(kLines); i++) {
 			const int l = kLines[i];
-			button({ r.x + 170 * S + float(i) * lw, ly, lw - 6 * S, 46 * S }, bChoice, !l ? std::string(tr("Tela", "Screen", "Pantalla")) : l == 2160 ? "4K" : l == 4320 ? "8K" : fmt("%dp", l), v.height == l, true, 20 + int(i));
+			button({ r.x + 170 * S + float(i) * lw, ly, lw - 6 * S, 46 * S }, bChoice, !l ? std::string("Auto") : l == 2160 ? "4K" : l == 4320 ? "8K" : fmt("%dp", l), v.height == l, true, 20 + int(i));
 		}
 		return;
 	}

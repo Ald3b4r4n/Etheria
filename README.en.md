@@ -93,8 +93,9 @@ The app is available in English, Portuguese and Spanish, under **Settings → La
 The world is drawn at 1:1 and upscaled on the graphics card to your screen's resolution, in any aspect ratio
 (16:9, 21:9, phone screens).
 
-- **Resolution**: your screen's, or 360p, 480p, 540p, 720p, 900p, Full HD, 1440p, 4K and 8K. The interface always
-  uses the screen's own resolution.
+- **Resolution**: automatic, or 360p, 480p, 540p, 720p, 900p, Full HD, 1440p, 4K and 8K. As in the original, it sets
+  how many lines of the map fit in the view: higher means more battlefield and smaller troops. The interface does
+  not shrink.
 - **AMD FSR 1.0** (EASU and RCAS), bicubic, sharp pixels or smooth.
 - **Smooth outlines** before upscaling, to round off jagged sprites.
 - Light glow, living water, colour, contrast, gamma, warmth, vignette, debanding and a CRT screen.

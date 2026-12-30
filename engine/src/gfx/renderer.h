@@ -25,7 +25,7 @@ struct VideoOptions {
 	int fps = 0; // 0 = sem limite
 	bool water = true;
 	float zoom = 0; // 0 = automático pelo tamanho da tela
-	int height = 0; // linhas em que o mundo é desenhado; 0 = as da tela. A interface sempre usa as da tela
+	int height = 0; // resolução: quantas linhas do mapa a vista mostra; 0 = automático. A interface sempre usa as da tela
 };
 
 class Renderer {
@@ -43,6 +43,7 @@ public:
 
 	int width() const { return width_; }
 	int height() const { return height_; }
+	int maxView() const { return maxView_; } // maior lado da vista do mundo que a placa aguenta
 	std::string deviceName, error;
 
 	enum Format : u8 { R8, RG8, RGBA8 };
@@ -92,7 +93,7 @@ private:
 	void push(TexId t, const Vertex v[4]);
 	void flush(bool world);
 	std::unique_ptr<Impl> d;
-	int width_ = 0, height_ = 0, nextRow_ = 0;
+	int width_ = 0, height_ = 0, nextRow_ = 0, maxView_ = 4096;
 	size_t bytes_ = 0;
 	std::vector<Vertex> verts_;
 	std::vector<Batch> batches_;

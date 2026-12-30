@@ -21,6 +21,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 
 enum class Screen(private val pt: String, private val es: String, private val en: String, val icon: ImageVector) {
     HOME("Início", "Inicio", "Home", Icons.Rounded.Castle),
@@ -79,6 +82,12 @@ class AppState(val platform: Platform, scope: CoroutineScope) {
         platform.onReturn = ::reload
         reload()
         if (platform.updatesEnabled && _autoUpdate.value) updater.check(silent = true)
+        // A música da abertura acompanha os menus, mais baixa enquanto há uma narração.
+        scope.launch {
+            combine(platform.dataState, _config, campaign.episode) { data, config, episode ->
+                if (data !is DataState.Ready) 0f else (config["audio.music"]?.toFloatOrNull() ?: 0.45f) * if (episode?.voice != null) 0.3f else 1f
+            }.distinctUntilChanged().collect(platform::playTheme)
+        }
     }
 
     /** Relê o que o motor escreve: herói, saves, resultado e opções mudadas dentro do jogo. */

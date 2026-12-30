@@ -170,6 +170,7 @@ class DesktopPlatform(gameArgument: String?, private val window: () -> Frame?) :
         if (game?.isAlive == true) throw IOException(tr("A partida já está aberta", "La partida ya está abierta", "The game is already open"))
         val p = engine("--data", folder, "--user", workspace.user.absolutePath).start()
         game = p
+        tune()
         val frame = window()
         frame?.state = Frame.ICONIFIED
         scope.launch {
@@ -179,6 +180,7 @@ class DesktopPlatform(gameArgument: String?, private val window: () -> Frame?) :
                 frame?.state = Frame.NORMAL
                 frame?.toFront()
                 onReturn()
+                tune()
             }
         }
     }
@@ -199,6 +201,39 @@ class DesktopPlatform(gameArgument: String?, private val window: () -> Frame?) :
         if (file == null) return
         // Sem placa de som ou com um formato estranho, a cena segue só com o texto.
         voice = runCatching { AudioSystem.getAudioInputStream(file).use { sound -> AudioSystem.getClip().apply { open(sound); start() } } }.getOrNull()
+    }
+
+    private var theme: Process? = null
+    private var themeVolume = 0f
+
+    /** Janela minimizada: a música espera. */
+    var hidden = false
+        set(v) {
+            field = v
+            tune()
+        }
+
+    override fun playTheme(volume: Float) {
+        themeVolume = volume
+        tune()
+    }
+
+    /**
+     * O Java não lê MP3: quem toca é o motor, num processo à parte, só com a música. Cada linha que ele
+     * recebe é o volume; quando a entrada fecha (ou o aplicativo termina), a música some e ele sai.
+     */
+    @Synchronized
+    private fun tune() {
+        val volume = if (hidden || game?.isAlive == true || folder.isEmpty()) 0f else themeVolume
+        if (volume <= 0f) {
+            runCatching { theme?.outputStream?.close() }
+            theme = null
+            return
+        }
+        val player = theme?.takeIf { it.isAlive }
+            ?: runCatching { engine("--data", folder, "--user", workspace.user.absolutePath, "--theme", "$volume").start() }.getOrNull()?.also { theme = it }
+            ?: return
+        runCatching { player.outputStream.apply { write("$volume\n".toByteArray()); flush() } }
     }
 
     override val canOpenFolders = true

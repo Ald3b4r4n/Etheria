@@ -134,7 +134,7 @@ bool portraitPng(const Vfs &vfs, Code art, const std::string &path)
 			}
 			u8 *p = &out[size_t(y * side + x) * 4];
 			p[0] = u8(std::min(r, 255)), p[1] = u8(std::min(g, 255)), p[2] = u8(std::min(b, 255));
-			p[3] = v == kPixClear || (s.shadowed && v >= kPixShadow) ? 0 : 255;
+			p[3] = v == kPixClear || s.veil[v] ? 0 : 255;
 		}
 	return png(path, side, side, out);
 }

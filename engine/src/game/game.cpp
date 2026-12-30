@@ -87,7 +87,7 @@ void Game::bindMap()
 		*t = 0;
 	}
 	scenes_.clear(), line_ = 0, ending_ = 0, flash_ = 0, rainAt_ = 0;
-	resultShown_ = false, panel_ = kNoPanel, paused_ = false, acc_ = 0, autoSave_ = 0;
+	resultShown_ = false, themeIn_ = 0, panel_ = kNoPanel, paused_ = false, acc_ = 0, autoSave_ = 0;
 	exit = Exit::None;
 	if (tileSize_.empty()) tileSize_.resize(1);
 	for (const MapTile &t : map_.tiles) {
@@ -109,7 +109,8 @@ void Game::bindMap()
 	waterTex_ = r_.texture(world.w, world.h, Renderer::R8, water.data(), true, false);
 	r_.setVsync(s_.video.vsync);
 	a_.volumes(s_.effects, s_.voices, s_.music);
-	a_.playlist({ "Ambient1.mp3", "Ambient2.mp3", "Ambient3.mp3", "Ambient4.mp3", "Ambient5.mp3", "Ambient6.mp3", "Ambient7.mp3" });
+	const size_t songs = a_.playlist({ "Ambient1.mp3", "Ambient2.mp3", "Ambient3.mp3", "Ambient4.mp3", "Ambient5.mp3", "Ambient6.mp3", "Ambient7.mp3" });
+	if (!songs) say(tr("Sem música: falta a pasta Music na cópia do jogo", "No music: the Music folder is missing from your game copy", "Sin música: falta la carpeta Music en la copia del juego"), rgb(0xFFB060));
 	layout();
 	const Player &p = world.players[size_t(me)];
 	centerOn(float(p.startX * kCellW), float(p.startY * kCellH));
@@ -229,6 +230,7 @@ void Game::finish(bool won)
 	setMode(kNormal);
 	a_.stopMusic();
 	a_.play(won ? "Victory.wav" : "Defeat.wav", 1);
+	themeIn_ = won ? 16.5 : 10; // a duração de cada vinheta
 	saveHero(won);
 	Ini r;
 	const Player &p = world.players[size_t(me)];
@@ -274,6 +276,7 @@ void Game::frame(double dt)
 	dt = std::min(dt, 0.25);
 	real_ += dt;
 	fps_ += (1 / std::max(dt, 0.0005) - fps_) * 0.05;
+	if (themeIn_ > 0 && (themeIn_ -= dt) <= 0) a_.once(kThemeSong);
 	layout();
 	bool stop = paused_ || panel_ != kNoPanel;
 	a_.pause(false);
@@ -801,14 +804,12 @@ void Game::fingerMove(i64 id, float x, float y)
 		float dx = x - f.x, dy = y - f.y;
 		const bool first = &f == &fingers_[0];
 		if (gesture_ == gPinch && fingers_.size() >= 2) {
-			float cx0 = (fingers_[0].x + fingers_[1].x) / 2, cy0 = (fingers_[0].y + fingers_[1].y) / 2, wx, wy;
-			screenToWorld(cx0, cy0, wx, wy);
+			const float cx0 = (fingers_[0].x + fingers_[1].x) / 2, cy0 = (fingers_[0].y + fingers_[1].y) / 2;
 			f.x = x, f.y = y;
-			float cx = (fingers_[0].x + fingers_[1].x) / 2, cy = (fingers_[0].y + fingers_[1].y) / 2;
+			const float cx = (fingers_[0].x + fingers_[1].x) / 2, cy = (fingers_[0].y + fingers_[1].y) / 2;
+			camX_ -= (cx - cx0) / zoom(), camY_ -= (cy - cy0) / zoom();
 			float dist = std::max(20.f, std::hypot(fingers_[0].x - fingers_[1].x, fingers_[0].y - fingers_[1].y));
-			zoomUser_ = std::clamp(zoom0_ * dist / pinch0_, 1.f, 4.f);
-			camX_ = wx - cx / zoom(), camY_ = wy - cy / zoom();
-			clampCamera();
+			zoomTo(zoom0_ * dist / pinch0_, cx, cy);
 			return;
 		}
 		f.x = x, f.y = y;
@@ -963,11 +964,7 @@ void Game::event(const SDL_Event &e)
 	}
 	case SDL_MOUSEWHEEL: {
 		if (panel_ != kNoPanel) return;
-		float wx, wy;
-		screenToWorld(mx_, my_, wx, wy);
-		zoomUser_ = std::clamp(zoom() * (e.wheel.y > 0 ? 1.12f : 1 / 1.12f), 1.f, 4.f);
-		camX_ = wx - mx_ / zoom(), camY_ = wy - my_ / zoom();
-		clampCamera();
+		zoomTo(zoom() * (e.wheel.y > 0 ? 1.12f : 1 / 1.12f), mx_, my_);
 		return;
 	}
 	case SDL_KEYDOWN: key(e.key.keysym.sym, e.key.keysym.mod); return;

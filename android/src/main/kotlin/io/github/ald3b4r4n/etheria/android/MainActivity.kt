@@ -32,6 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.core.content.FileProvider
 import androidx.lifecycle.lifecycleScope
 import io.github.ald3b4r4n.etheria.BuildConfig
+import io.github.ald3b4r4n.etheria.core.GameFolder
 import io.github.ald3b4r4n.etheria.core.ReleaseAsset
 import io.github.ald3b4r4n.etheria.core.ReleaseInfo
 import io.github.ald3b4r4n.etheria.core.Settings
@@ -82,6 +83,8 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private var visible = false
+
     private val platform = object : Platform {
         override val appVersion: String = BuildConfig.VERSION_NAME
         override val isDesktop = false
@@ -125,6 +128,29 @@ class MainActivity : ComponentActivity() {
             voice = runCatching { MediaPlayer().apply { setDataSource(file.path); prepare(); start() } }.getOrNull()
         }
 
+        private var theme: MediaPlayer? = null
+        private var themeVolume = 0f
+
+        override fun playTheme(volume: Float) {
+            themeVolume = volume
+            tune()
+        }
+
+        /** Toca só com esta tela à vista: na partida quem cuida da música é o motor. */
+        fun tune(leaving: Boolean = false) {
+            val game = (dataState.value as? DataState.Ready)?.game
+            if (leaving || game == null) theme?.release().also { theme = null }
+            else if (!visible || themeVolume <= 0f) runCatching { theme?.pause() }
+            else {
+                val player = theme ?: runCatching {
+                    GameFolder.theme(game)?.let { MediaPlayer().apply { setDataSource(it.path); isLooping = true; prepare() } }
+                }.getOrNull()?.also { theme = it } ?: return
+                val v = (themeVolume * 1.8f).coerceAtMost(1f) // o mesmo reforço do motor (kMusicBoost, em audio.cpp)
+                // Se o sistema derrubou o tocador, o próximo pedido abre outro.
+                runCatching { player.setVolume(v, v); player.start() }.onFailure { player.release(); theme = null }
+            }
+        }
+
         override val updateDir: File get() = File(cacheDir, "updates").apply { mkdirs() }
         override fun pickUpdateAsset(release: ReleaseInfo): ReleaseAsset? = release.asset { it.endsWith(".apk") }
         override fun verifyUpdate(file: File) = verifyApk(file)
@@ -158,12 +184,21 @@ class MainActivity : ComponentActivity() {
 
     override fun onPause() {
         super.onPause()
+        visible = false
         platform.playVoice(null)
+        platform.tune()
     }
 
     override fun onResume() {
         super.onResume()
+        visible = true
         platform.onReturn()
+        platform.tune()
+    }
+
+    override fun onDestroy() {
+        platform.tune(leaving = true)
+        super.onDestroy()
     }
 
     /** O APK baixado precisa ser deste aplicativo e ter a mesma assinatura do instalado. */

@@ -71,6 +71,7 @@ public:
 	void setSpeed(float s) { speed_ = s; }
 	void preload(const std::function<void(float)> &progress);
 	std::function<void()> onSettings; // opções mudaram: gravar
+	std::function<void()> onResolution; // a resolução mudou: a janela acompanha
 
 private:
 	
@@ -98,7 +99,11 @@ private:
 
 	// Mundo na tela
 	void layout();
-	float zoom() const;
+	float zoom() const; // pixels da tela por pixel do mapa
+	float baseZoom() const; // sem a roda nem os dedos
+	float farthest() const; // a vista não passa do mapa nem do que a placa desenha
+	void zoomTo(float z, float sx, float sy); // o ponto (sx, sy) da tela fica parado
+	void setLines(int lines);
 	void clampCamera();
 	void screenToWorld(float sx, float sy, float &wx, float &wy) const;
 	void worldToScreen(float wx, float wy, float &sx, float &sy) const;
@@ -279,6 +284,7 @@ private:
 	std::vector<Scene> scenes_; // a primeira está na tela
 	size_t line_ = 0;
 	double lineAt_ = 0, flash_ = 0, thunder_ = 4, rainAt_ = 0;
+	double themeIn_ = 0; // o tema entra quando a vinheta do resultado acaba
 	int ending_ = 0; // 1 venceu, 2 perdeu: o resultado espera as cenas acabarem
 	int lastGroup_ = -1;
 	double lastGroupAt_ = -10;

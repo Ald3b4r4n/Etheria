@@ -113,6 +113,19 @@ int main(int argc, char **argv)
 	if (a.num("mode", 0)) g.hold(a.num("mode"), Code(a.str("item", "BABA")), a.num("turn", 0), a.num("from", -1) < 0 ? -1 : int(w.at(w.players[0].startX, w.players[0].startY)) + a.num("from"));
 	g.openPanel(a.num("panel", 0));
 	for (int i = 0; i < 12; i++) g.frame(0.02), SDL_Delay(5);
+	for (const std::string &s : split(a.str("click"), ",")) { // toques do mouse, "x:y", e a roda, "+x:y" ou "-x:y"
+		const bool wheel = s[0] == '+' || s[0] == '-';
+		SDL_Event e {};
+		e.type = SDL_MOUSEMOTION, e.motion.x = atoi(s.c_str() + wheel), e.motion.y = atoi(s.c_str() + s.find(':') + 1);
+		g.event(e), g.frame(0.05);
+		SDL_Event b {};
+		if (wheel) b.type = SDL_MOUSEWHEEL, b.wheel.y = s[0] == '+' ? 1 : -1, g.event(b);
+		else {
+			b.button.button = SDL_BUTTON_LEFT, b.button.x = e.motion.x, b.button.y = e.motion.y;
+			b.type = SDL_MOUSEBUTTONDOWN, g.event(b), g.frame(0.05), b.type = SDL_MOUSEBUTTONUP, g.event(b);
+		}
+		g.frame(0.05);
+	}
 	double f0 = clock();
 	for (int i = 0; i < 60; i++) g.frame(0.016);
 	printf("quadro %.2f ms, %d chamadas, %d quads\n", (clock() - f0) / 60, r.drawCalls, r.quads);

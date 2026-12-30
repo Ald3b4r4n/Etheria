@@ -56,7 +56,7 @@ import io.github.ald3b4r4n.etheria.ui.components.SwitchRow
 
 /** As mesmas alturas da tela de opções do jogo (kLines, em game.h). */
 private val kResolutions: List<Pair<Int, String>>
-    get() = listOf(0 to tr("Da tela", "De la pantalla", "Screen"), 360 to "360p", 480 to "480p", 540 to "540p", 720 to "720p", 900 to "900p", 1080 to "Full HD", 1440 to "1440p", 2160 to "4K", 4320 to "8K")
+    get() = listOf(0 to tr("Automática", "Automática", "Automatic"), 360 to "360p", 480 to "480p", 540 to "540p", 720 to "720p", 900 to "900p", 1080 to "Full HD", 1440 to "1440p", 2160 to "4K", 4320 to "8K")
 
 @Composable
 fun SettingsScreen(state: AppState) {
@@ -74,12 +74,14 @@ fun SettingsScreen(state: AppState) {
                 ChoiceChips(tr("Estilo", "Estilo", "Style"), ImagePreset.entries.map<ImagePreset, Pair<ImagePreset?, String>> { it to it.label }, ImagePreset.of(config)) { p -> if (p != null) state.setConfig(p.values) }
                 Muted((ImagePreset.of(config))?.hint ?: tr("Ajustes seus, diferentes dos estilos prontos.", "Ajustes tuyos, distintos de los estilos listos.", "Your own settings, different from the ready-made styles."), Modifier.padding(horizontal = 18.dp))
                 val lines = num("video.height", 0f).toInt()
-                ChoiceChips(tr("Resolução", "Resolución", "Resolution"), kResolutions, lines) { state.setConfig("video.height", it) }
+                ChoiceChips(tr("Resolução", "Resolución", "Resolution"), kResolutions, lines) { state.setConfig(mapOf("video.height" to it, "video.zoom" to 0f)) }
                 Muted(
-                    if (lines == 0) tr("A da tela do aparelho: a melhor escolha na maioria dos casos.", "La de la pantalla del aparato: la mejor opción en la mayoría de los casos.", "The one your screen uses: the best choice in most cases.")
-                    else if (lines < 1080) tr("Mais leve e mais simples. A interface continua nítida.", "Más ligera y más simple. La interfaz sigue nítida.", "Lighter and simpler. The interface stays sharp.")
-                    else if (lines <= 1440) tr("Se passar da resolução da tela, a imagem é desenhada maior e reduzida, com contornos mais limpos.", "Si supera la resolución de la pantalla, la imagen se dibuja más grande y se reduce, con contornos más limpios.", "Above your screen's own resolution, the picture is drawn larger and scaled down, with cleaner outlines.")
-                    else tr("Pesada: exige uma boa placa de vídeo. Se ela não aguentar, o jogo volta para a resolução da tela.", "Pesada: exige una buena tarjeta gráfica. Si no la soporta, el juego vuelve a la resolución de la pantalla.", "Heavy: needs a good graphics card. If it can't handle it, the game goes back to the screen's resolution."),
+                    if (lines == 0) tr("O tamanho do mapa é escolhido para a sua tela.", "El tamaño del mapa se elige para tu pantalla.", "The map size is picked for your screen.")
+                    else tr(
+                        "Como no jogo original: a vista mostra $lines linhas do mapa. Quanto maior o número, mais mapa aparece e menores ficam as tropas. Os botões não encolhem.",
+                        "Como en el juego original: la vista muestra $lines líneas del mapa. Cuanto mayor el número, más mapa se ve y más pequeñas son las tropas. Los botones no encogen.",
+                        "As in the original game: the view shows $lines lines of the map. The higher the number, the more map you see and the smaller the troops. Buttons do not shrink.",
+                    ) + if (lines >= 2160) tr(" Pede uma boa placa de vídeo.", " Pide una buena tarjeta gráfica.", " Needs a good graphics card.") else "",
                     Modifier.padding(horizontal = 18.dp),
                 )
                 ChoiceChips(

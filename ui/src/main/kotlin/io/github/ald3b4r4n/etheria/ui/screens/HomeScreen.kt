@@ -37,6 +37,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,6 +49,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.ald3b4r4n.etheria.core.Format
+import io.github.ald3b4r4n.etheria.core.GameFolder
 import io.github.ald3b4r4n.etheria.core.tr
 import io.github.ald3b4r4n.etheria.ui.AppState
 import io.github.ald3b4r4n.etheria.ui.DataState
@@ -193,6 +195,9 @@ fun DataCard(state: AppState, data: DataState) {
                     CardHeader(Icons.Rounded.CheckCircle, tr("Arquivos do jogo prontos", "Archivos del juego listos", "Game files ready"),
                         tr("${data.catalog.maps.size} mapas · ${data.catalog.races.size} raças · ${Format.bytes(data.sizeBytes)}", "${data.catalog.maps.size} mapas · ${data.catalog.races.size} razas · ${Format.bytes(data.sizeBytes)}", "${data.catalog.maps.size} maps · ${data.catalog.races.size} races · ${Format.bytes(data.sizeBytes)}"), Brand.Green)
                     Muted(data.location)
+                    if (remember(data) { GameFolder.theme(data.game) == null }) {
+                        Muted(tr("Sem música: a pasta Music não veio na cópia.", "Sin música: falta la carpeta Music en la copia.", "No music: the Music folder is missing from this copy."))
+                    }
                 }
             }
         }

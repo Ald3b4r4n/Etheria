@@ -38,7 +38,17 @@ const u32 kPresentFrag[] = {
 
 constexpr int kFrames = 2, kPaletteRows = 4096;
 constexpr VkFormat kTargetFormat = VK_FORMAT_R8G8B8A8_UNORM;
-constexpr u32 kMaxQuads = 60000;
+constexpr u32 kMaxQuads = 60000, kUiQuads = 12000; // a interface tem lugar garantido no fim
+
+#ifdef _WIN32
+// VK_EXT_full_screen_exclusive, sem puxar o windows.h. Sem isto alguns drivers tomam a tela só para o jogo
+// quando a janela a cobre: a captura de tela sai preta e a troca de janela pisca.
+struct FullScreenInfo {
+	VkStructureType sType = VkStructureType(1000255000);
+	const void *pNext = nullptr;
+	int policy = 2; // VK_FULL_SCREEN_EXCLUSIVE_DISALLOWED_EXT
+};
+#endif
 
 struct PushData {
 	float v[20];
@@ -123,7 +133,7 @@ struct Renderer::Impl {
 	TexId palette = 0;
 	std::unordered_map<u64, int> rowCache;
 	Target world, smoothed, upscaled, glowA, glowB, canvas;
-	int refused = 0; // resolução que não coube na memória da placa
+	bool sharedScreen = false; // dá para pedir ao driver que não tome a tela inteira
 
 	enum Pass { None, World, Ui } pass = None;
 	bool worldDrawn = false;
@@ -396,6 +406,17 @@ struct Renderer::Impl {
 			SDL_Vulkan_GetInstanceExtensions(window, &n, nullptr);
 			ext.resize(n);
 			SDL_Vulkan_GetInstanceExtensions(window, &n, ext.data());
+#ifdef _WIN32
+			u32 m = 0;
+			vkEnumerateInstanceExtensionProperties(nullptr, &m, nullptr);
+			std::vector<VkExtensionProperties> all(m);
+			vkEnumerateInstanceExtensionProperties(nullptr, &m, all.data());
+			int found = 0;
+			for (const char *name : { "VK_KHR_get_surface_capabilities2", "VK_KHR_get_physical_device_properties2" })
+				for (auto &e : all)
+					if (!strcmp(e.extensionName, name)) ext.push_back(name), found++;
+			sharedScreen = found == 2;
+#endif
 		}
 		VkApplicationInfo app { VK_STRUCTURE_TYPE_APPLICATION_INFO };
 		app.pApplicationName = app.pEngineName = "Etheria";
@@ -444,17 +465,24 @@ struct Renderer::Impl {
 		}
 		if (!phys) return fail("nenhuma placa com Vulkan serve");
 		r.deviceName = props.deviceName;
+		r.maxView_ = int(props.limits.maxImageDimension2D) - 2;
 		vkGetPhysicalDeviceMemoryProperties(phys, &memProps);
 		float pri = 1;
 		VkDeviceQueueCreateInfo qi { VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO };
 		qi.queueFamilyIndex = family;
 		qi.queueCount = 1;
 		qi.pQueuePriorities = &pri;
-		const char *ext[] = { VK_KHR_SWAPCHAIN_EXTENSION_NAME };
+		const char *ext[] = { VK_KHR_SWAPCHAIN_EXTENSION_NAME, "VK_EXT_full_screen_exclusive" };
+		if (sharedScreen) {
+			vkEnumerateDeviceExtensionProperties(phys, nullptr, &n, nullptr);
+			std::vector<VkExtensionProperties> have(n);
+			vkEnumerateDeviceExtensionProperties(phys, nullptr, &n, have.data());
+			sharedScreen = std::any_of(have.begin(), have.end(), [&](const VkExtensionProperties &e) { return !strcmp(e.extensionName, ext[1]); });
+		}
 		VkDeviceCreateInfo ci { VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO };
 		ci.queueCreateInfoCount = 1;
 		ci.pQueueCreateInfos = &qi;
-		ci.enabledExtensionCount = window ? 1 : 0;
+		ci.enabledExtensionCount = !window ? 0 : sharedScreen ? 2 : 1;
 		ci.ppEnabledExtensionNames = ext;
 		if (VkResult v = vkCreateDevice(phys, &ci, nullptr, &dev); v != VK_SUCCESS) return fail("a placa recusou o Vulkan", v);
 #define VK_LOAD(f) f = reinterpret_cast<PFN_##f>(vkGetDeviceProcAddr(dev, #f));
@@ -586,6 +614,10 @@ struct Renderer::Impl {
 			if (cap.supportedCompositeAlpha & a) ci.compositeAlpha = a;
 		ci.presentMode = mode;
 		ci.clipped = VK_TRUE;
+#ifdef _WIN32
+		FullScreenInfo shared;
+		if (sharedScreen) ci.pNext = &shared;
+#endif
 		if (VkResult v = vkCreateSwapchainKHR(dev, &ci, nullptr, &swap); v != VK_SUCCESS) return fail("nao foi possivel usar a tela", v);
 		if (!passSwap || swapFormat != pick.format) {
 			if (passSwap) vkDestroyRenderPass(dev, passSwap, nullptr);
@@ -1009,23 +1041,25 @@ void Renderer::beginUi()
 {
 	Impl &v = *d;
 	VkCommandBuffer cb = v.frames[v.frame].draw;
-	const bool world = v.pass == Impl::World;
+	bool world = v.pass == Impl::World;
 	VkDescriptorSet blank = v.tex[0].set, src = blank, glow = blank;
 	const VideoOptions &o = v.opt;
 	PushData fin {};
 	int outW = width_, outH = height_;
 	if (world) {
 		noClip();
-		if (o.height > 0 && o.height != height_ && o.height != v.refused) {
-			const double most = v.props.limits.maxImageDimension2D, k = std::min(double(o.height) / height_, most / std::max(width_, height_));
-			outW = std::max(16, int(std::lround(width_ * k))), outH = std::max(16, int(std::lround(height_ * k)));
-			if (!v.makeTarget(v.canvas, outW, outH) || (o.upscale == Upscale::Fsr && !v.makeTarget(v.upscaled, outW, outH))) {
-				logf("video: %dx%d nao cabe na placa, fica a resolucao da tela", outW, outH);
-				v.freeTarget(v.canvas), v.freeTarget(v.upscaled);
-				v.refused = o.height, outW = width_, outH = height_;
-			}
-		} else if (v.canvas.image) v.freeTarget(v.canvas);
-		v.makeTarget(v.world, v.viewW, v.viewH);
+		// A vista tem mais arte do que a tela tem pixels: pronta em 1:1 e só então reduzida.
+		if (v.viewW - 1 > width_) outW = v.viewW - 1, outH = v.viewH - 1;
+		else if (v.canvas.image) v.freeTarget(v.canvas);
+		if (!v.makeTarget(v.world, v.viewW, v.viewH) || (outW != width_ && !v.makeTarget(v.canvas, outW, outH))) {
+			logf("video: a vista de %dx%d nao cabe na placa", v.viewW, v.viewH);
+			v.freeTarget(v.world), v.freeTarget(v.canvas);
+			maxView_ = std::max(1024, std::max(v.viewW, v.viewH) * 3 / 4); // vale a partir do próximo quadro
+			verts_.clear(), batches_.clear();
+			world = false, outW = width_, outH = height_;
+		}
+	}
+	if (world) {
 		v.beginPass(cb, v.passTarget, v.world.fb, v.viewW, v.viewH);
 		flush(true);
 		vkCmdEndRenderPass(cb);
@@ -1072,7 +1106,7 @@ void Renderer::beginUi()
 			v.fracX / float(v.viewW), v.fracY / float(v.viewH), float(v.viewW - 1) / float(v.viewW), float(v.viewH - 1) / float(v.viewH) };
 		memcpy(fin.v, f, sizeof f);
 	}
-	const bool other = outW != width_ || outH != height_;
+	const bool other = outW != width_;
 	if (other) {
 		v.beginPass(cb, v.passTarget, v.canvas.fb, outW, outH);
 		v.screenQuad(cb, v.finalCanvas, src, glow, fin);
@@ -1081,7 +1115,7 @@ void Renderer::beginUi()
 	v.beginPass(cb, v.screenPass(), v.screenFb(), width_, height_);
 	if (other) {
 		PushData p {};
-		p.v[0] = float(outW), p.v[1] = float(outH), p.v[2] = o.upscale == Upscale::Nearest, p.v[4] = float(width_), p.v[5] = float(height_);
+		p.v[0] = float(outW), p.v[1] = float(outH), p.v[4] = float(width_), p.v[5] = float(height_);
 		v.screenQuad(cb, v.present, v.canvas.linear, blank, p);
 	} else if (world) v.screenQuad(cb, v.final_, src, glow, fin);
 	v.pass = Impl::Ui;
@@ -1164,7 +1198,7 @@ void Renderer::end()
 
 void Renderer::push(TexId t, const Vertex q[4])
 {
-	if (verts_.size() / 4 >= kMaxQuads - 4) return;
+	if (verts_.size() / 4 >= (d->pass == Impl::World ? kMaxQuads - kUiQuads : kMaxQuads - 4)) return;
 	if (batches_.empty() || batches_.back().tex != t || memcmp(batches_.back().clip, clip_, sizeof clip_)) {
 		Batch b { t, u32(verts_.size() / 4), 0, {} };
 		memcpy(b.clip, clip_, sizeof clip_);

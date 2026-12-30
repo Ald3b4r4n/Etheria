@@ -55,6 +55,9 @@ interface Platform {
 
     /** Toca uma narração (.wav da cópia do jogador); nulo para a que estiver tocando. */
     fun playVoice(file: File?)
+
+    /** A música da abertura, em laço enquanto o aplicativo está à vista, neste volume (0 a 1). Zero para parar. */
+    fun playTheme(volume: Float)
     val canOpenFolders: Boolean get() = false
     fun openFolder(dir: File) {}
 

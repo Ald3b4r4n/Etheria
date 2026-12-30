@@ -1,6 +1,7 @@
 // Entrada do motor. O aplicativo escolhe a partida e chama:
 //   etheria-engine --data PASTA --user PASTA [--config ARQUIVO] [--match ARQUIVO] [--set chave=valor]
 //   etheria-engine --data PASTA --user PASTA --export-catalog PASTA
+//   etheria-engine --data PASTA --user PASTA --theme VOLUME
 #include "game/game.h"
 #include "game/match.h"
 
@@ -45,10 +46,31 @@ struct App {
 		r.end();
 	}
 
+	bool full() const { return SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN_DESKTOP; }
 	void toggleFull()
 	{
-		bool full = SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN_DESKTOP;
-		SDL_SetWindowFullscreen(window, full ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP);
+		const bool was = full();
+		SDL_SetWindowFullscreen(window, was ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP);
+		if (was) fitWindow();
+	}
+	/// Em janela, a resolução também é o tamanho dela, até onde a tela deixar.
+	bool windowSize(int &w, int &h) const
+	{
+		if (settings.video.height <= 0) return false;
+		SDL_Rect most { 0, 0, w, h };
+		SDL_GetDisplayUsableBounds(window ? std::max(0, SDL_GetWindowDisplayIndex(window)) : 0, &most);
+		h = std::min({ settings.video.height, most.h - 40, most.w * 9 / 16 }), w = h * 16 / 9;
+		return true;
+	}
+	void fitWindow()
+	{
+#ifndef __ANDROID__
+		int w = 0, h = 0;
+		if (full() || !windowSize(w, h)) return;
+		SDL_RestoreWindow(window);
+		SDL_SetWindowSize(window, w, h);
+		SDL_SetWindowPosition(window, SDL_WINDOWPOS_CENTERED_DISPLAY(std::max(0, SDL_GetWindowDisplayIndex(window))), SDL_WINDOWPOS_CENTERED_DISPLAY(std::max(0, SDL_GetWindowDisplayIndex(window))));
+#endif
 	}
 
 	void handle(const SDL_Event &e)
@@ -100,12 +122,7 @@ struct App {
 		u32 flags = SDL_WINDOW_VULKAN | SDL_WINDOW_ALLOW_HIGHDPI | SDL_WINDOW_RESIZABLE;
 		int w = std::clamp(c.num("window.w", 1600), 800, 16000), h = std::clamp(c.num("window.h", 900), 480, 16000);
 		if (c.str("window.mode", "full") == "full") flags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
-		else if (settings.video.height > 0) { // em janela, a resolução também é o tamanho dela, até onde a tela deixar
-			SDL_Rect most { 0, 0, w, h };
-			SDL_GetDisplayUsableBounds(0, &most);
-			const int lines = std::min({ settings.video.height, most.h - 40, most.w * 9 / 16 });
-			w = lines * 16 / 9, h = lines;
-		}
+		else windowSize(w, h);
 #ifdef __ANDROID__
 		flags = SDL_WINDOW_VULKAN | SDL_WINDOW_FULLSCREEN;
 #endif
@@ -152,6 +169,7 @@ struct App {
 				settings.save(c);
 				c.save(config);
 			};
+			g.onResolution = [&] { fitWindow(); };
 			loading(0.1f, tr("Preparando o mapa", "Preparing the map", "Preparando el mapa"));
 			bool ok = slot.empty() ? g.startMatch(mc) : g.loadSlot(slot);
 			if (!ok) return fail(slot.empty() ? tr("Não foi possível abrir o mapa", "Could not open the map", "No se pudo abrir el mapa") : tr("Não foi possível abrir a partida salva", "Could not open the saved game", "No se pudo abrir la partida guardada"));
@@ -201,11 +219,30 @@ struct App {
 		SDL_Quit();
 	}
 };
+
+/// Só a música da abertura, para os menus do aplicativo. Cada linha que chega é o novo volume (0 a 1);
+/// quando a entrada fecha, ela some aos poucos e o programa termina.
+int playTheme(const std::string &data, const std::string &user, float volume)
+{
+	Vfs vfs;
+	Audio a;
+	if (!openData(vfs, data, user) || !vfs.has(kThemeSong)) return 2;
+	if (SDL_Init(SDL_INIT_AUDIO) != 0 || !a.init(vfs)) return 3;
+	a.volumes(0, 0, volume);
+	a.once(kThemeSong);
+	char line[64];
+	while (fgets(line, sizeof line, stdin)) a.volumes(0, 0, std::clamp(float(atof(line)), 0.f, 1.f));
+	a.volumes(0, 0, 0);
+	SDL_Delay(700);
+	a.shutdown();
+	SDL_Quit();
+	return 0;
+}
 } // namespace
 
 int main(int argc, char **argv)
 {
-	std::string data, user = ".", config, match, catalog;
+	std::string data, user = ".", config, match, catalog, theme;
 	Ini forced;
 	for (int i = 1; i + 1 < argc; i++) {
 		std::string a = argv[i];
@@ -214,7 +251,7 @@ int main(int argc, char **argv)
 			if (size_t e = kv.find('='); e != std::string::npos) forced.set(kv.substr(0, e), kv.substr(e + 1));
 			continue;
 		}
-		std::string *to = a == "--data" ? &data : a == "--user" ? &user : a == "--config" ? &config : a == "--match" ? &match : a == "--export-catalog" ? &catalog : nullptr;
+		std::string *to = a == "--data" ? &data : a == "--user" ? &user : a == "--config" ? &config : a == "--match" ? &match : a == "--export-catalog" ? &catalog : a == "--theme" ? &theme : nullptr;
 		if (to) *to = argv[++i];
 	}
 	if (!catalog.empty()) {
@@ -225,6 +262,7 @@ int main(int argc, char **argv)
 		e.save(catalog + "/error.ini");
 		return 2;
 	}
+	if (!theme.empty()) return playTheme(data, user, std::clamp(float(atof(theme.c_str())), 0.f, 1.f));
 	// No Android o processo pode ser reaproveitado: nada fica em variáveis globais.
 	logTo(user + "/log.txt");
 	logf("Etheria %s", ETHERIA_VERSION);

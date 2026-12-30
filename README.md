@@ -95,8 +95,8 @@ O aplicativo está em português, inglês e espanhol, em **Ajustes → Idioma**.
 O mundo é desenhado em 1:1 e ampliado na placa de vídeo até a resolução da tela, em qualquer formato
 (16:9, 21:9, telas de celular).
 
-- **Resolução** da tela ou escolhida: 360p, 480p, 540p, 720p, 900p, Full HD, 1440p, 4K e 8K. A interface fica
-  sempre na resolução da tela.
+- **Resolução** automática ou escolhida: 360p, 480p, 540p, 720p, 900p, Full HD, 1440p, 4K e 8K. Como no original,
+  ela diz quantas linhas do mapa cabem na vista: mais alta, mais campo e tropas menores. A interface não encolhe.
 - **AMD FSR 1.0** (EASU e RCAS), bicúbica, pixels nítidos ou suave.
 - **Contornos suaves** antes da ampliação, para arredondar o serrilhado dos sprites.
 - Brilho das luzes, água viva, cores, contraste, gama, temperatura, vinheta, correção de degradês e

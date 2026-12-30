@@ -31,7 +31,7 @@ Uma folha de quadros: colunas são os quadros da animação, linhas são as dire
 
 | Posição | Conteúdo |
 | --- | --- |
-| 0 | `RS` (com sombra) ou `RL` (sem sombra) |
+| 0 | `RS` (sombra em trechos) ou `RL` (um byte por pixel, sombra pela paleta) |
 | 2 | `u32` tamanho do corpo |
 | 6 | `u16` largura, `u16` altura |
 | 10 | 8 paletas de 256 cores RGB 5-6-5 |
@@ -44,6 +44,10 @@ Uma folha de quadros: colunas são os quadros da animação, linhas são as dire
 | `FA n` | `n` pixels de sombra cheia (só em `RS`) |
 | `FB`–`FE` | um pixel de borda de sombra, da mais escura à mais clara (só em `RS`) |
 | `FF n` | `n` pixels transparentes; `FF FF` no começo é uma linha vazia |
+
+Nas folhas `RL` a sombra são os índices `FA` a `FE` com a paleta em magenta escuro, sem verde: `(140, 0, 140)`
+para a sombra cheia até `(247, 0, 247)` na borda. Nos dois tipos, os índices 239 a 249 em magenta cheio com
+algum verde, como `(255, 90, 255)`, são um brilho translúcido em volta da figura.
 
 As cores 224 a 239 da paleta são a **cor do time**. A maioria das folhas usa uma rampa verde; várias
 usam uma rampa azul ou vermelha pura. O motor reconhece as três e pinta com a cor do jogador.

@@ -71,13 +71,14 @@ std::unique_ptr<SpriteSheet> Art::build(const Vfs &vfs, const Job &j)
 	for (auto &a : s->row) a.fill(-1);
 	Sheet raw;
 	Image img;
+	const bool icon = j.name.size() == 5 && j.name[4] == 'I', owned = !icon && (j.name[0] == 'A' || j.name[0] == 'B') && j.name != "BPRB"; // o arco-íris não tem dono
 	int w = 0, h = 0;
 	if (vfs.has(j.name + ".PNG")) {
 		img = decodeImage(vfs.read(j.name + ".PNG"));
 		w = img.w, h = img.h;
 		s->rgba = true;
 	} else if (decodeRle(vfs.read(j.name + ".RLE"), raw)) {
-		if (j.name.size() == 5 && j.name[4] == 'I') trimFringe(raw);
+		if (icon) trimFringe(raw);
 		w = raw.w, h = raw.h;
 	}
 	if (!w || !h) {
@@ -130,15 +131,14 @@ std::unique_ptr<SpriteSheet> Art::build(const Vfs &vfs, const Job &j)
 		for (int k = 0; k < cuts[i].h; k++)
 			memcpy(&s->pixels[(size_t(s->frames[i].y + k) * size_t(tw) + size_t(s->frames[i].x)) * bpp], src + (size_t(cuts[i].sy + k) * size_t(w) + size_t(cuts[i].sx)) * bpp, size_t(cuts[i].w) * bpp);
 	if (!s->rgba) {
-		static const u8 shade[5] = { 120, 96, 70, 44, 22 };
 		static const int from[3] = { 0, 6, 7 };
 		for (int p = 0; p < 3; p++) {
 			for (int i = 0; i < 256; i++) {
 				s->pal[size_t(p)][size_t(i)] = rgb565(raw.pal[size_t(from[p])][size_t(i)]);
-				if (p == 0 && raw.shadowed && (j.name[0] == 'A' || j.name[0] == 'B') && isTeamSlot(size_t(i), s->pal[0][size_t(i)])) s->team = true;
+				if (p == 0 && owned && isTeamSlot(size_t(i), s->pal[0][size_t(i)])) s->team = true;
 			}
-			if (raw.shadowed)
-				for (int i = 0; i < 5; i++) s->pal[size_t(p)][size_t(kPixShadow + i)] = u32(shade[i]) << 24;
+			for (size_t i = 0; i < 256; i++)
+				if (raw.veil[i]) s->pal[size_t(p)][i] = raw.veil[i];
 			s->pal[size_t(p)][kPixClear] = 0;
 		}
 	}

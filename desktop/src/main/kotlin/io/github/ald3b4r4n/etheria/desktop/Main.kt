@@ -1,5 +1,6 @@
 package io.github.ald3b4r4n.etheria.desktop
 
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.res.painterResource
@@ -13,6 +14,7 @@ import io.github.ald3b4r4n.etheria.ui.AppState
 import io.github.ald3b4r4n.etheria.ui.EtheriaApp
 import java.awt.Dimension
 import java.awt.Frame
+import java.awt.event.WindowStateListener
 
 /** `Etheria.exe [--game PASTA]`: com a pasta do jogo já escolhida (RecompLauncher, atalhos). */
 fun main(args: Array<String>) {
@@ -28,6 +30,11 @@ fun main(args: Array<String>) {
         ) {
             frame = window
             window.minimumSize = Dimension(420, 560)
+            DisposableEffect(window) {
+                val watch = WindowStateListener { e -> platform.hidden = e.newState and Frame.ICONIFIED != 0 }
+                window.addWindowStateListener(watch)
+                onDispose { window.removeWindowStateListener(watch) }
+            }
             val scope = rememberCoroutineScope()
             val state = remember { AppState(platform, scope) }
             EtheriaApp(state)

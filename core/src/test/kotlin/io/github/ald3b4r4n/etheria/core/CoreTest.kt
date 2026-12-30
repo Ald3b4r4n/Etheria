@@ -70,6 +70,13 @@ class CoreTest {
     }
 
     @Test
+    fun themeIsFoundInAnyCase() = temp { dir ->
+        assertEquals(null, GameFolder.theme(dir))
+        val song = File(dir, "music/wbc3_theme.MP3").apply { parentFile.mkdirs(); writeText("x") }
+        assertEquals(song.canonicalFile, GameFolder.theme(dir)?.canonicalFile)
+    }
+
+    @Test
     fun zipCannotEscape() = temp { dir ->
         assertFailsWith<java.io.IOException> { Mods(File(dir, "mods")).install("mau.zip", ByteArrayInputStream(zip("../../fora.txt" to "x"))) }
         assertFalse(File(dir.parentFile, "fora.txt").exists())

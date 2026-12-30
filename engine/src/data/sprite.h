@@ -8,8 +8,8 @@ constexpr u8 kPixClear = 0xFF;
 /// Uma folha de quadros: colunas = quadros, linhas = direções.
 struct Sheet {
 	int w = 0, h = 0;
-	bool shadowed = false; // "RS": 0xFA..0xFE são sombra
 	std::array<std::array<u16, 256>, 8> pal {}; // 8 estados (normal, escuro, ..., pedra, gelo)
+	std::array<u32, 256> veil {}; // cor pronta (ABGR) dos índices translúcidos: sombra e brilho; 0 = opaco
 	Bytes pix;
 };
 bool decodeRle(const Bytes &d, Sheet &out);

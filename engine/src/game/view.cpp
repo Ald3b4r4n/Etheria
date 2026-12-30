@@ -7,13 +7,47 @@ namespace {
 constexpr Color kWhite {};
 } // namespace
 
+float Game::baseZoom() const
+{
+	const float H = float(r_.height());
+	if (s_.video.height > 0) return H / float(s_.video.height); // como no original: mais linhas, mais mapa à vista
+	if (s_.video.zoom > 0) return s_.video.zoom;
+	// Automático: a altura mostra perto de 760 pixels de arte (600 no toque, com a tela menor).
+	return std::clamp(H / (s_.touch ? 600.f : 760.f), 1.f, 4.f);
+}
+
+float Game::farthest() const
+{
+	const float W = float(r_.width()), H = float(r_.height());
+	const float map = std::max(W / float(std::max(1, world.w * kCellW)), H / float(std::max(1, world.h * kCellH)));
+	return std::max(map, std::max(W, H) / float(r_.maxView()));
+}
+
 float Game::zoom() const
 {
-	if (zoomUser_ > 0) return zoomUser_;
-	if (s_.video.zoom > 0) return s_.video.zoom;
-	// Automático: a altura mostra perto de 620 pixels de arte (760 no toque deitado, com menos tela útil).
-	float rows = s_.touch ? 600.f : 760.f;
-	return std::clamp(float(r_.height()) / rows, 1.f, 4.f);
+	const float low = farthest();
+	return std::clamp(zoomUser_ > 0 ? zoomUser_ : baseZoom(), low, std::max({ low, 4.f, float(r_.height()) / 270 }));
+}
+
+void Game::zoomTo(float z, float sx, float sy)
+{
+	float wx, wy;
+	screenToWorld(sx, sy, wx, wy);
+	zoomUser_ = std::max(z, std::max(farthest(), std::min(0.5f, baseZoom())));
+	zoomUser_ = zoom();
+	camX_ = wx - sx / zoom(), camY_ = wy - sy / zoom();
+	clampCamera();
+}
+
+void Game::setLines(int lines)
+{
+	const float sx = float(r_.width()) / 2, sy = float(r_.height()) / 2;
+	float wx, wy;
+	screenToWorld(sx, sy, wx, wy);
+	s_.video.height = lines, s_.video.zoom = 0, zoomUser_ = 0;
+	camX_ = wx - sx / zoom(), camY_ = wy - sy / zoom();
+	clampCamera();
+	if (onResolution) onResolution();
 }
 
 void Game::clampCamera()
@@ -23,7 +57,7 @@ void Game::clampCamera()
 	float pad = 60 * S / zoom();
 	float bottom = 210 * S / zoom();
 	camX_ = vw >= mw ? (mw - vw) / 2 : std::clamp(camX_, -pad, mw - vw + pad);
-	camY_ = vh >= mh ? (mh - vh) / 2 : std::clamp(camY_, -pad, mh - vh + bottom);
+	camY_ = vh >= mh + bottom ? (mh - vh) / 2 : std::clamp(camY_, -pad, std::max(-pad, mh - vh + bottom));
 }
 
 void Game::centerOn(float px, float py)
