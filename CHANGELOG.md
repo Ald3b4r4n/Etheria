@@ -1,5 +1,12 @@
 # Mudanças
 
+## [0.9.1]
+
+- Windows: herói, partidas salvas, mods e opções passam para `%APPDATA%\Etheria`. Na 0.9.0 eles ficavam
+  na pasta padrão do instalador, que é apagada ao atualizar ou desinstalar. Os dados são copiados na
+  primeira abertura; **quem instalou a 0.9.0 pelo instalador deve abrir antes esta versão pelo `.zip`**.
+- Windows: a atualização mantém a pasta escolhida na instalação.
+
 ## [0.9.0]
 
 Primeira versão pública, para Android e Windows.

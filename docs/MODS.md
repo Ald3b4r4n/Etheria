@@ -6,7 +6,7 @@ Um mod é uma pasta com arquivos de texto e imagens. Não é preciso compilar na
 
 | Sistema | Pasta |
 | --- | --- |
-| Windows | `%LOCALAPPDATA%\Etheria\user\mods\` |
+| Windows | `%APPDATA%\Etheria\user\mods\` |
 | Android | importe pelo aplicativo, em **Ajustes → Mods** (um `.zip` com a pasta dentro) |
 
 Cada mod tem a própria pasta, com um `mod.ini`:

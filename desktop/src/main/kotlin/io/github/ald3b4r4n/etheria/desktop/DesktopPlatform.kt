@@ -38,13 +38,16 @@ import kotlinx.coroutines.launch
 
 /**
  * O aplicativo no Windows. O motor lê o jogo direto da pasta instalada; herói,
- * saves, mods e opções ficam em %LOCALAPPDATA%\Etheria (ou em RECOMPLAUNCHER_DATA,
+ * saves, mods e opções ficam em %APPDATA%\Etheria (ou em RECOMPLAUNCHER_DATA,
  * quando é o RecompLauncher que abre).
+ *
+ * Nunca em %LOCALAPPDATA%\Etheria: é a pasta padrão do instalador, que a apaga inteira ao
+ * atualizar ou desinstalar.
  */
 class DesktopPlatform(gameArgument: String?, private val window: () -> Frame?) : Platform {
     private val managed = System.getenv("RECOMPLAUNCHER") == "1"
     private val home = System.getenv("RECOMPLAUNCHER_DATA")?.takeIf { it.isNotBlank() }?.let(::File)
-        ?: File(System.getenv("LOCALAPPDATA") ?: System.getProperty("user.home"), "Etheria")
+        ?: File(System.getenv("APPDATA") ?: System.getProperty("user.home"), "Etheria").also(::bringOldData)
     private val catalogDir = File(home, "cache/catalog")
     private val catalogStamp = File(catalogDir, "versao.txt")
 
@@ -76,6 +79,17 @@ class DesktopPlatform(gameArgument: String?, private val window: () -> Frame?) :
         gameArgument?.let(::File)?.let(GameFolder::find)?.let { folder = it.absolutePath }
         if (folder.isEmpty()) installed()?.let { folder = it.absolutePath }
         rebuildCatalog()
+    }
+
+    /** A versão 0.9.0 guardava tudo em %LOCALAPPDATA%\Etheria: copia para o lugar novo, uma vez só. */
+    private fun bringOldData(to: File) {
+        val old = File(System.getenv("LOCALAPPDATA") ?: return, "Etheria")
+        if (to.exists() || !File(old, "launcher.properties").isFile) return
+        runCatching {
+            to.mkdirs()
+            File(old, "launcher.properties").copyTo(File(to, "launcher.properties"))
+            File(old, "user").takeIf { it.isDirectory }?.copyRecursively(File(to, "user"))
+        }
     }
 
     /** Lugares comuns da instalação (GOG e Steam), só para poupar um passo. */
@@ -186,7 +200,10 @@ class DesktopPlatform(gameArgument: String?, private val window: () -> Frame?) :
     override fun pickUpdateAsset(release: ReleaseInfo): ReleaseAsset? = release.asset { it.endsWith("-windows-setup.exe") }
 
     override fun installUpdate(file: File) {
-        ProcessBuilder(file.absolutePath).start()
+        // Atualiza na mesma pasta em que o programa está. O instalador não aceita espaços aqui; nesse
+        // caso ele pergunta a pasta, como na primeira vez.
+        val here = System.getProperty("jpackage.app-path")?.let { File(it).parent }?.takeIf { ' ' !in it }
+        ProcessBuilder(listOfNotNull(file.absolutePath, here?.let { "INSTALLDIR=$it" })).start()
         exitProcess(0)
     }
 }

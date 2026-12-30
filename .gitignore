@@ -33,3 +33,4 @@ keystore.properties
 .claude/
 Thumbs.db
 .DS_Store
+__pycache__/
