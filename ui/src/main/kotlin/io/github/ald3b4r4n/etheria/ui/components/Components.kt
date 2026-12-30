@@ -6,6 +6,8 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -39,6 +41,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -55,11 +58,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import io.github.ald3b4r4n.etheria.core.tr
 import io.github.ald3b4r4n.etheria.ui.Platform
 import io.github.ald3b4r4n.etheria.ui.theme.Brand
@@ -291,6 +299,30 @@ private object ImageCache {
         val key = "${file.path}:${file.lastModified()}"
         synchronized(map) { map[key] }?.let { return it }
         return load(file)?.also { synchronized(map) { map[key] = it } }
+    }
+}
+
+/** Um pedaço de uma folha de imagens, com a moldura fina das outras. As medidas são as da folha. */
+@Composable
+fun SheetImage(file: File?, x: Int, y: Int, w: Int, h: Int, height: Dp, modifier: Modifier = Modifier, border: Color = Brand.GoldDark) {
+    val image = rememberImage(file)
+    Canvas(
+        modifier.size(height * w / h, height).clip(CutCornerShape(5.dp)).background(Color.Black).border(1.dp, border, CutCornerShape(5.dp)),
+    ) {
+        if (image != null && x >= 0 && y >= 0 && x + w <= image.width && y + h <= image.height) {
+            drawImage(image, IntOffset(x, y), IntSize(w, h), dstSize = IntSize(size.width.toInt(), size.height.toInt()), filterQuality = FilterQuality.Medium)
+        }
+    }
+}
+
+/** Janela que ocupa quase a tela toda no celular e fica no meio no PC. */
+@Composable
+fun FullDialog(onDismiss: () -> Unit, maxWidth: Dp = 860.dp, content: @Composable () -> Unit) {
+    Dialog(onDismiss, DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(
+            Modifier.padding(12.dp).widthIn(max = maxWidth).fillMaxWidth().heightIn(max = 760.dp),
+            shape = CardShape, color = MaterialTheme.colorScheme.surfaceContainer, border = BorderStroke(1.dp, Brand.gold), content = content,
+        )
     }
 }
 

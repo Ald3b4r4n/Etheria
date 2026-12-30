@@ -24,6 +24,8 @@ import java.awt.datatransfer.StringSelection
 import java.io.File
 import java.io.IOException
 import javax.imageio.ImageIO
+import javax.sound.sampled.AudioSystem
+import javax.sound.sampled.Clip
 import javax.swing.JFileChooser
 import javax.swing.SwingUtilities
 import javax.swing.UIManager
@@ -123,7 +125,7 @@ class DesktopPlatform(gameArgument: String?, private val window: () -> Frame?) :
             }
             catalogStamp.writeText(stamp)
         }
-        return DataState.Ready(catalog, GameFolder.size(game), folder)
+        return DataState.Ready(catalog, GameFolder.size(game), folder, game)
     }
 
     private fun engine(vararg args: String) = ProcessBuilder(engine.absolutePath, *args).directory(engine.absoluteFile.parentFile).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD)
@@ -188,6 +190,16 @@ class DesktopPlatform(gameArgument: String?, private val window: () -> Frame?) :
     override fun image(file: File): ImageBitmap? = runCatching { ImageIO.read(file)?.toComposeImageBitmap() }.getOrNull()
 
     override fun copyText(text: String) = Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(text), null)
+
+    private var voice: Clip? = null
+
+    override fun playVoice(file: File?) {
+        voice?.close()
+        voice = null
+        if (file == null) return
+        // Sem placa de som ou com um formato estranho, a cena segue só com o texto.
+        voice = runCatching { AudioSystem.getAudioInputStream(file).use { sound -> AudioSystem.getClip().apply { open(sound); start() } } }.getOrNull()
+    }
 
     override val canOpenFolders = true
 

@@ -1,0 +1,131 @@
+package io.github.ald3b4r4n.etheria.ui.screens
+
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Chat
+import androidx.compose.material.icons.rounded.FitnessCenter
+import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.LocalBar
+import androidx.compose.material.icons.rounded.QuestionAnswer
+import androidx.compose.material.icons.rounded.Storefront
+import androidx.compose.material.icons.rounded.Whatshot
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import io.github.ald3b4r4n.etheria.core.Catalog
+import io.github.ald3b4r4n.etheria.core.campaign.Attitude
+import io.github.ald3b4r4n.etheria.core.campaign.BattleMap
+import io.github.ald3b4r4n.etheria.core.campaign.Bonus
+import io.github.ald3b4r4n.etheria.core.campaign.CampaignState
+import io.github.ald3b4r4n.etheria.core.campaign.DeedKind
+import io.github.ald3b4r4n.etheria.core.campaign.Gear
+import io.github.ald3b4r4n.etheria.core.campaign.ItemSlot
+import io.github.ald3b4r4n.etheria.core.campaign.Power
+import io.github.ald3b4r4n.etheria.core.campaign.Relations
+import io.github.ald3b4r4n.etheria.core.raceTitle
+import io.github.ald3b4r4n.etheria.core.tr
+import io.github.ald3b4r4n.etheria.ui.theme.Brand
+
+// Os textos do aplicativo sobre a campanha. Os da história vêm da cópia do jogador, no idioma dela.
+
+fun raceLetter(race: Int) = Relations.LETTERS.getOrElse(race) { 'H' }.toString()
+
+fun raceName(catalog: Catalog?, race: Int): String = raceLetter(race).let { raceTitle(it, catalog?.race(it)?.name.orEmpty()) }
+
+fun Attitude.label(): String = when (this) {
+    Attitude.ALLY -> tr("Aliados", "Aliados", "Allies")
+    Attitude.FRIEND -> tr("Amigos", "Amigos", "Friendly")
+    Attitude.NEUTRAL -> tr("Neutros", "Neutrales", "Neutral")
+    Attitude.ENEMY -> tr("Inimigos", "Enemigos", "Enemies")
+}
+
+fun Attitude.color(): Color = when (this) {
+    Attitude.ALLY -> Brand.Ether
+    Attitude.FRIEND -> Brand.Green
+    Attitude.NEUTRAL -> Color(0xFFD9C48F)
+    Attitude.ENEMY -> Brand.Red
+}
+
+fun DeedKind.icon(): ImageVector = when (this) {
+    DeedKind.BATTLE -> Icons.Rounded.Whatshot
+    DeedKind.MESSAGE -> Icons.AutoMirrored.Rounded.Chat
+    DeedKind.MERCENARY -> Icons.Rounded.LocalBar
+    DeedKind.RETINUE -> Icons.Rounded.Groups
+    DeedKind.ITEM -> Icons.Rounded.Storefront
+    DeedKind.CHOICE -> Icons.Rounded.QuestionAnswer
+    DeedKind.XP -> Icons.Rounded.FitnessCenter
+}
+
+fun DeedKind.color(): Color = when (this) {
+    DeedKind.BATTLE -> Brand.Ember
+    DeedKind.MESSAGE, DeedKind.CHOICE -> Brand.Ether
+    else -> Brand.Gold
+}
+
+fun goalText(m: BattleMap): String = when (m.victory.lowercase()) {
+    "pitched battle" -> tr("Elimine todas as tropas inimigas", "Elimina todas las tropas enemigas", "Eliminate every enemy troop")
+    "assassins" -> tr("Mate os heróis inimigos e proteja o seu", "Mata a los héroes enemigos y protege al tuyo", "Kill the enemy heroes and protect yours")
+    "kill armies" -> tr("Depois do prazo, perde quem ficar sem tropas", "Tras el plazo, pierde quien se quede sin tropas", "After the deadline, whoever has no troops loses")
+    "fortress" -> tr("Depois do prazo, perde quem ficar sem castelo", "Tras el plazo, pierde quien se quede sin castillo", "After the deadline, whoever has no keep loses")
+    "razefest" -> tr("Destrua mais construções que os outros até o fim do tempo", "Destruye más construcciones que los demás antes de que acabe el tiempo", "Raze more buildings than anyone before time runs out")
+    "slugfest" -> tr("Mate mais tropas que os outros até o fim do tempo", "Mata más tropas que los demás antes de que acabe el tiempo", "Kill more troops than anyone before time runs out")
+    "king of the castle" -> tr("Tenha primeiro um castelo de nível 5", "Ten antes que nadie un castillo de nivel 5", "Be the first to own a level 5 keep")
+    else -> if (m.castles) tr("Destrua as construções de todos os inimigos", "Destruye las construcciones de todos los enemigos", "Destroy every enemy's buildings") else tr("Derrote todas as tropas inimigas", "Derrota a todas las tropas enemigas", "Defeat every enemy troop")
+}
+
+fun ItemSlot.label(): String = when (this) {
+    ItemSlot.WEAPON -> tr("Arma", "Arma", "Weapon")
+    ItemSlot.ARMOR -> tr("Armadura", "Armadura", "Armour")
+    ItemSlot.CLOAK -> tr("Manto", "Manto", "Cloak")
+    ItemSlot.SHIELD -> tr("Escudo", "Escudo", "Shield")
+    ItemSlot.RING -> tr("Anel", "Anillo", "Ring")
+    ItemSlot.HEAD -> tr("Cabeça", "Cabeza", "Head")
+    ItemSlot.BANNER -> tr("Estandarte", "Estandarte", "Banner")
+    ItemSlot.BOOTS -> tr("Botas", "Botas", "Boots")
+    ItemSlot.TRINKET -> tr("Amuleto", "Amuleto", "Trinket")
+}
+
+private fun bonusText(b: Bonus, v: Int): String {
+    val n = if (v > 0) "+$v" else "$v"
+    return when (b) {
+        Bonus.COMBAT -> tr("$n de combate", "$n de combate", "$n combat")
+        Bonus.DAMAGE -> tr("$n de dano", "$n de daño", "$n damage")
+        Bonus.ARMOR -> tr("$n de armadura", "$n de armadura", "$n armour")
+        Bonus.LIFE -> tr("$n de vida", "$n de vida", "$n life")
+        Bonus.MANA -> tr("$n de mana", "$n de maná", "$n mana")
+        Bonus.SPEED -> tr("$n de velocidade", "$n de velocidad", "$n speed")
+        Bonus.LIFE_REGEN -> tr("$n% de regeneração de vida", "$n% de regeneración de vida", "$n% life regeneration")
+        Bonus.MANA_REGEN -> tr("$n% de regeneração de mana", "$n% de regeneración de maná", "$n% mana regeneration")
+        Bonus.RESIST -> tr("$n de resistência", "$n de resistencia", "$n resistance")
+        Bonus.MORALE -> tr("$n de moral das tropas", "$n de moral de las tropas", "$n troop morale")
+        Bonus.COMMAND -> tr("$n no limite do exército", "$n al límite del ejército", "$n army limit")
+        Bonus.ATTACK_SPEED -> tr("${n}0% de rapidez no ataque", "${n}0% de rapidez de ataque", "${n}0% attack speed")
+        Bonus.SPELL -> tr("$n de força das magias", "$n de poder de hechizos", "$n spell power")
+        Bonus.VAMPIRE -> tr("Vida roubada a cada golpe ($n)", "Roba vida en cada golpe ($n)", "Steals life with each hit ($n)")
+        Bonus.CRIT -> tr("$n% de golpe forte", "$n% de golpe fuerte", "$n% strong hit")
+        Bonus.VIEW -> tr("$n de visão para todos", "$n de visión para todos", "$n vision for everyone")
+        Bonus.SPELL_RANGE -> tr("$n% de alcance das magias", "$n% de alcance de hechizos", "$n% spell range")
+        Bonus.THRIFT -> tr("−$v% no custo das magias", "−$v% en el coste de hechizos", "−$v% spell cost")
+        Bonus.NO_POISON -> tr("Imune a veneno", "Inmune al veneno", "Immune to poison")
+        Bonus.NO_DISEASE -> tr("Imune a doença", "Inmune a la enfermedad", "Immune to disease")
+        Bonus.GUARD_PIERCE -> tr("$n% contra perfuração", "$n% contra perforación", "$n% against piercing")
+        Bonus.GUARD_ICE -> tr("$n% contra gelo", "$n% contra hielo", "$n% against cold")
+        Bonus.GUARD_ELECTRIC -> tr("$n% contra raios", "$n% contra rayos", "$n% against electricity")
+        Bonus.GUARD_FIRE -> tr("$n% contra fogo", "$n% contra fuego", "$n% against fire")
+        Bonus.GUARD_MAGIC -> tr("$n% contra magia", "$n% contra magia", "$n% against magic")
+        Bonus.GUARD_CRUSH -> tr("$n% contra esmagamento", "$n% contra aplastamiento", "$n% against crushing")
+        Bonus.GUARD_SLASH -> tr("$n% contra corte", "$n% contra corte", "$n% against slashing")
+    }
+}
+
+/** O que os poderes fazem de verdade no Etheria, que nem sempre é o que o original fazia. */
+fun powersText(powers: List<Power>): String = bonusList(Gear.bonus(powers)).joinToString(" · ")
+
+fun bonusList(all: IntArray): List<String> = Bonus.entries.filter { all[it.ordinal] != 0 }.map { bonusText(it, all[it.ordinal]) }
+
+/** "DARK INFANTRY" -> "Dark Infantry". */
+fun unitName(catalog: Catalog?, code: String): String =
+    (catalog?.unit(code)?.name ?: code).lowercase().split(' ').joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } }
+
+fun crowns(n: Int): String = tr(if (n == 1) "1 coroa" else "$n coroas", if (n == 1) "1 corona" else "$n coronas", if (n == 1) "1 crown" else "$n crowns")
+fun days(n: Int): String = tr(if (n == 1) "1 dia" else "$n dias", if (n == 1) "1 día" else "$n días", if (n == 1) "1 day" else "$n days")
+fun date(time: Int): String = tr("Dia ${time % 365 + 1} de ${3800 + time / 365}", "Día ${time % 365 + 1} de ${3800 + time / 365}", "Day ${time % 365 + 1}, ${3800 + time / 365}")
+fun episodeText(s: CampaignState): String = (s.vars["global_episode"] ?: 0).let { if (it >= 8) tr("História concluída", "Historia completada", "Story complete") else tr("Episódio ${it + 1} de 8", "Episodio ${it + 1} de 8", "Episode ${it + 1} of 8") }

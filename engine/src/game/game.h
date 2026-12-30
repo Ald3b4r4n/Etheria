@@ -60,6 +60,8 @@ public:
 	// Usados pelos testes.
 	void select(const std::vector<EntId> &ids) { selection_ = ids; }
 	void openPanel(int p) { panel_ = p; }
+	bool over() const { return resultShown_; }
+	void issue(Cmd c);
 	void centerOn(float px, float py);
 	void setSpeed(float s) { speed_ = s; }
 	void preload(const std::function<void(float)> &progress);
@@ -108,7 +110,6 @@ private:
 	void say(const std::string &s, Color c = {}, i32 x = -1, i32 y = -1);
 
 	// Comandos
-	void issue(Cmd c);
 	void smart(float sx, float sy, bool queued);
 	void aimAt(float sx, float sy, bool queued);
 	void setMode(Mode m) { mode_ = m, wallFrom_ = -1; }

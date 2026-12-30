@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
+import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -114,6 +115,16 @@ class MainActivity : ComponentActivity() {
         override fun image(file: File): ImageBitmap? = runCatching { BitmapFactory.decodeFile(file.path)?.asImageBitmap() }.getOrNull()
         override fun copyText(text: String) = getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Etheria", text))
 
+        private var voice: MediaPlayer? = null
+
+        override fun playVoice(file: File?) {
+            voice?.release()
+            voice = null
+            if (file == null) return
+            // Com um formato que o aparelho não toca, a cena segue só com o texto.
+            voice = runCatching { MediaPlayer().apply { setDataSource(file.path); prepare(); start() } }.getOrNull()
+        }
+
         override val updateDir: File get() = File(cacheDir, "updates").apply { mkdirs() }
         override fun pickUpdateAsset(release: ReleaseInfo): ReleaseAsset? = release.asset { it.endsWith(".apk") }
         override fun verifyUpdate(file: File) = verifyApk(file)
@@ -143,6 +154,11 @@ class MainActivity : ComponentActivity() {
             BackHandler(screen != Screen.HOME) { state.go(Screen.HOME) }
             EtheriaApp(state)
         }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        platform.playVoice(null)
     }
 
     override fun onResume() {

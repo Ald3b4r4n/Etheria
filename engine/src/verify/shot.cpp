@@ -20,6 +20,11 @@ int main(int argc, char **argv)
 		if (e != std::string::npos) a.set(s.substr(0, e), s.substr(e + 1));
 	}
 	const std::string data = a.str("data", "original_game/game"), user = a.str("user", "_local/user"), out = a.str("out", "_local/shot.png");
+	if (std::string f = a.str("match"); !f.empty()) { // uma partida escrita pelo aplicativo
+		Ini m;
+		if (!m.load(f)) return puts("match"), 1;
+		for (auto &[k, v] : m.kv) a.set(k, v);
+	}
 	Vfs vfs;
 	Rules rules;
 	if (!openData(vfs, data, user) || !rules.load(vfs)) return printf("dados: %s %s\n", vfs.error.c_str(), rules.error.c_str()), 1;
@@ -36,7 +41,7 @@ int main(int argc, char **argv)
 	hero.set("points", 3);
 	MatchConfig m = readMatch(a, hero);
 	if (m.map.empty()) m.map = "THE HILL.SCN";
-	if (a.str("p0.ctl").empty()) {
+	if (a.str("p0.ctl").empty() && m.load.empty()) {
 		std::string all = a.str("races", "HODU");
 		for (size_t i = 0; i < all.size() && i < 8; i++) {
 			PlayerSetup &p = m.setup.players[i];
@@ -48,7 +53,7 @@ int main(int argc, char **argv)
 	Game g(vfs, rules, r, t, audio, set, user);
 	auto clock = [] { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count(); };
 	double t0 = clock();
-	if (!g.startMatch(m)) return puts("mapa"), 1;
+	if (m.load.empty() ? !g.startMatch(m) : !g.loadSlot(m.load)) return puts("mapa"), 1;
 	g.demo = a.num("demo", 0);
 	double t1 = clock();
 	g.preload([](float) {});
@@ -111,6 +116,14 @@ int main(int argc, char **argv)
 	for (int i = 0; i < 60; i++) g.frame(0.016);
 	printf("quadro %.2f ms, %d chamadas, %d quads\n", (clock() - f0) / 60, r.drawCalls, r.quads);
 	shoot(out);
+	if (a.num("keep", 0)) g.keep();
+	if (std::string end = a.str("end"); !end.empty()) { // termina a partida e grava o result.ini
+		Cmd c;
+		c.type = CmdType::Cheat, c.arg = end == "win" ? chWin : chLose, g.issue(c);
+		SDL_Event e {};
+		e.type = SDL_KEYDOWN, e.key.keysym.sym = SDLK_ESCAPE; // passa as cenas; na tela do resultado não há mais o que passar
+		for (int i = 0; i < 400 && !g.over(); i++) g.event(e), g.frame(0.05);
+	}
 	r.shutdown();
 	return 0;
 }

@@ -14,7 +14,8 @@ import kotlinx.coroutines.flow.StateFlow
 sealed interface DataState {
     data object Missing : DataState
     data class Working(val title: String, val detail: String, val progress: Float?) : DataState
-    data class Ready(val catalog: Catalog, val sizeBytes: Long, val location: String) : DataState
+    /** [game] é a pasta de onde o motor lê; a campanha também sai dela. */
+    data class Ready(val catalog: Catalog, val sizeBytes: Long, val location: String, val game: File) : DataState
     data class Failed(val message: String) : DataState
 }
 
@@ -51,6 +52,9 @@ interface Platform {
     fun imageResource(name: String): ImageBitmap?
     fun image(file: File): ImageBitmap?
     fun copyText(text: String)
+
+    /** Toca uma narração (.wav da cópia do jogador); nulo para a que estiver tocando. */
+    fun playVoice(file: File?)
     val canOpenFolders: Boolean get() = false
     fun openFolder(dir: File) {}
 

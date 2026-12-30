@@ -55,7 +55,7 @@ class GameData(private val app: Application) {
             catalog = Catalog.load(store.catalogDir) ?: return DataState.Failed(tr("Nenhum mapa encontrado", "No se encontró ningún mapa", "No maps found"))
             store.catalogStamp.writeText(stamp)
         }
-        return DataState.Ready(catalog, store.marker.readText().trim().toLongOrNull() ?: 0, tr("Memória interna do aplicativo", "Memoria interna de la aplicación", "App internal storage"))
+        return DataState.Ready(catalog, store.marker.readText().trim().toLongOrNull() ?: 0, tr("Memória interna do aplicativo", "Memoria interna de la aplicación", "App internal storage"), store.gameDir)
     }
 
     fun cancel() {

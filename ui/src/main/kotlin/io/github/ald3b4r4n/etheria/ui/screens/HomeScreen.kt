@@ -22,6 +22,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.HeartBroken
 import androidx.compose.material.icons.rounded.History
@@ -105,6 +106,8 @@ fun HomeScreen(state: AppState, wide: Boolean) {
 @Composable
 private fun Banner(state: AppState, data: DataState, wide: Boolean) {
     val saves by state.saves.collectAsState()
+    val journeys by state.campaign.slots.collectAsState()
+    val journey = journeys.filterNotNull().maxByOrNull { it.stamp }
     val ready = data as? DataState.Ready
     // A pintura vem da cópia do jogador; antes de importá-la fica só o fundo da marca.
     val art = rememberImage(ready?.catalog?.art("newloadingscreen"))
@@ -144,8 +147,10 @@ private fun Banner(state: AppState, data: DataState, wide: Boolean) {
             )
             Spacer(Modifier.height(20.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-                GoldButton(tr("Batalha", "Batalla", "Battle"), { state.go(Screen.BATTLE) }, if (wide) Modifier else Modifier.fillMaxWidth(), enabled = ready != null, icon = Icons.Rounded.Map,
-                    subtitle = tr("Escolha mapa, raças e times", "Elige mapa, razas y equipos", "Pick map, races and teams"))
+                GoldButton(tr("Campanha", "Campaña", "Campaign"), { state.go(Screen.CAMPAIGN) }, if (wide) Modifier else Modifier.fillMaxWidth(), enabled = ready != null, icon = Icons.Rounded.Explore,
+                    subtitle = journey?.let { tr("Seguir com ${it.hero.name}, dia ${it.day}", "Seguir con ${it.hero.name}, día ${it.day}", "Go on with ${it.hero.name}, day ${it.day}") }
+                        ?: tr("A história do Quinto Cavaleiro", "La historia del Quinto Jinete", "The tale of the Fifth Horseman"))
+                OutlineButton(tr("Batalha avulsa", "Batalla suelta", "Skirmish"), { state.go(Screen.BATTLE) }, if (wide) Modifier.height(56.dp) else Modifier.fillMaxWidth(), enabled = ready != null, icon = Icons.Rounded.Map, onDark = true)
                 saves.firstOrNull()?.let { s ->
                     OutlineButton(tr("Continuar: ${s.map} (${s.time})", "Continuar: ${s.map} (${s.time})", "Continue: ${s.map} (${s.time})"), { state.load(s) }, if (wide) Modifier.height(56.dp) else Modifier.fillMaxWidth(),
                         enabled = ready != null, icon = Icons.Rounded.History, onDark = true)

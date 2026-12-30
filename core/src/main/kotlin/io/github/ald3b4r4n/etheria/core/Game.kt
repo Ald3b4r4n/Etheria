@@ -198,6 +198,7 @@ data class Catalog(val dir: File, val races: List<Race>, val maps: List<GameMap>
     fun keepImage(id: String) = File(dir, "races/${id}_keep.png")
     fun unitImage(code: String) = File(dir, "units/$code.png")
     fun art(name: String) = File(dir, "art/$name.png")
+    fun campaignArt(name: String) = File(dir, "campaign/$name.png")
     fun unit(code: String) = byCode[code]
     fun race(id: String) = races.firstOrNull { it.id == id }
     fun map(file: String) = maps.firstOrNull { it.file.equals(file, ignoreCase = true) }

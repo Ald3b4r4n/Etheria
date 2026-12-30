@@ -47,6 +47,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.ald3b4r4n.etheria.ui.components.CutShape
@@ -55,6 +56,7 @@ import io.github.ald3b4r4n.etheria.ui.components.LocalPlatform
 import io.github.ald3b4r4n.etheria.ui.screens.AboutScreen
 import io.github.ald3b4r4n.etheria.ui.screens.BattleScreen
 import io.github.ald3b4r4n.etheria.ui.screens.HeroScreen
+import io.github.ald3b4r4n.etheria.ui.screens.CampaignScreen
 import io.github.ald3b4r4n.etheria.ui.screens.HomeScreen
 import io.github.ald3b4r4n.etheria.ui.screens.SavesScreen
 import io.github.ald3b4r4n.etheria.ui.screens.SettingsScreen
@@ -103,6 +105,7 @@ private fun Frame(state: AppState) {
                 AnimatedContent(screen, Modifier.weight(1f).fillMaxHeight(), transitionSpec = { fadeIn() togetherWith fadeOut() }) { s ->
                     when (s) {
                         Screen.HOME -> HomeScreen(state, wide)
+                        Screen.CAMPAIGN -> CampaignScreen(state, wide)
                         Screen.BATTLE -> BattleScreen(state, wide)
                         Screen.HERO -> HeroScreen(state, wide)
                         Screen.SAVES -> SavesScreen(state)
@@ -123,7 +126,8 @@ private fun BottomBar(state: AppState, screen: Screen) {
                 selected = s == screen,
                 onClick = { state.go(s) },
                 icon = { Icon(s.icon, s.label) },
-                label = { Text(s.label, maxLines = 1, style = MaterialTheme.typography.labelSmall) },
+                // Sete telas numa barra estreita: letra um pouco menor, para nenhum nome sair cortado.
+                label = { Text(s.label, maxLines = 1, softWrap = false, overflow = TextOverflow.Visible, style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, letterSpacing = 0.sp)) },
                 colors = NavigationBarItemDefaults.colors(
                     indicatorColor = MaterialTheme.colorScheme.primaryContainer,
                     selectedIconColor = MaterialTheme.colorScheme.primary,

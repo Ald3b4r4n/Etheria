@@ -2,6 +2,7 @@ package io.github.ald3b4r4n.etheria.ui
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Castle
+import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.Save
@@ -22,6 +23,7 @@ import kotlinx.coroutines.flow.asStateFlow
 
 enum class Screen(private val pt: String, private val es: String, private val en: String, val icon: ImageVector) {
     HOME("Início", "Inicio", "Home", Icons.Rounded.Castle),
+    CAMPAIGN("Campanha", "Campaña", "Campaign", Icons.Rounded.Explore),
     BATTLE("Batalha", "Batalla", "Battle", Icons.Rounded.Map),
     HERO("Herói", "Héroe", "Hero", Icons.Rounded.Shield),
     SAVES("Saves", "Partidas", "Saves", Icons.Rounded.Save),
@@ -37,6 +39,7 @@ data class LastResult(val won: Boolean, val map: String, val seconds: Int, val k
 class AppState(val platform: Platform, scope: CoroutineScope) {
     val updater = Updater(platform, scope)
     private val work = platform.workspace
+    val campaign = CampaignHost(this, scope)
 
     private val _screen = MutableStateFlow(Screen.HOME)
     val screen: StateFlow<Screen> = _screen.asStateFlow()
@@ -83,8 +86,10 @@ class AppState(val platform: Platform, scope: CoroutineScope) {
         _config.value = configFile.values.toMap()
         _hero.value = Hero.load(work.hero)
         _saves.value = work.saves.list()
+        campaign.reload()
         val r = IniFile(work.result)
-        _result.value = if (r.string("map").isEmpty()) null else
+        // O resultado de uma batalha da campanha é dela, não da tela inicial.
+        _result.value = if (r.string("map").isEmpty() || r.string("campaign").isNotEmpty()) null else
             LastResult(r.bool("won"), r.string("map"), r.int("seconds"), r.int("kills"), r.int("lost"))
         r.string("error").takeIf { it.isNotEmpty() }?.let {
             work.result.delete()
@@ -124,7 +129,8 @@ class AppState(val platform: Platform, scope: CoroutineScope) {
 
     fun load(s: SavedGame) = launch { work.writeLoad(s.slot) }
 
-    private fun launch(prepare: () -> Unit) {
+    /** Abre o motor com o que [prepare] gravar no match.ini. */
+    internal fun launch(prepare: () -> Unit) {
         if (platform.dataState.value !is DataState.Ready) {
             toast(tr("Traga os arquivos do jogo primeiro, na tela Início.", "Trae primero los archivos del juego, en la pantalla Inicio.", "Bring the game files first, on the Home screen."))
             go(Screen.HOME)
