@@ -48,9 +48,8 @@ Copy-Item android\build\outputs\apk\release\*.apk "dist\Etheria-v$Version-androi
 Copy-Item "desktop\build\compose\binaries\main\exe\Etheria-$Version.exe" "dist\Etheria-v$Version-windows-setup.exe"
 Copy-Item "desktop\build\portable\Etheria-v$Version-Windows-x64.zip" dist\
 
-Get-ChildItem dist | ForEach-Object {
-    "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)"
-} | Set-Content dist\SHA256SUMS.txt -Encoding ascii
+$sums = Get-ChildItem dist | ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)`n" }
+[IO.File]::WriteAllText((Join-Path $root 'dist\SHA256SUMS.txt'), -join $sums)
 
 if (-not $KeepBuild) {
     & .\gradlew.bat --stop | Out-Null
