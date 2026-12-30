@@ -42,6 +42,7 @@ void Ai::think()
 	if (level == 3)
 		for (i32 &r : p.res) r = std::min(w.stockLimit(me), r + 2);
 
+	if (p.mind == Mind::Still) return; // só se defende, e isso as tropas fazem sozinhas
 	std::vector<Ent *> builders, army;
 	for (int i : w.alive) {
 		Ent &e = w.ents[size_t(i)];
@@ -49,6 +50,10 @@ void Ai::think()
 		const UnitDef &u = w.unit(e);
 		if ((u.abilities & kBuilder) && u.buildSkill >= 8 && u.life < 200) builders.push_back(&e);
 		else army.push_back(&e);
+	}
+	if (p.mind == Mind::March) {
+		march(army);
+		return;
 	}
 	if (w.hasTech(me, "PTRA")) {
 		auto lo = std::min_element(p.res.begin(), p.res.end()), hi = std::max_element(p.res.begin(), p.res.end());
@@ -65,6 +70,19 @@ void Ai::think()
 	if (w.rng.chance(level == 0 ? 20 : 50)) research();
 	if (Ent *hero = w.get(p.hero)) heroWork(*hero, int(army.size()));
 	war(army);
+}
+
+/// Sem castelo não há o que construir: o exército e o herói vão atrás do inimigo mais próximo.
+void Ai::march(std::vector<Ent *> &army)
+{
+	Player &p = w.players[size_t(me)];
+	if (Ent *hero = w.get(p.hero)) army.push_back(hero);
+	if (w.now < secs(w.script.castles ? 120 : 20)) return; // com castelo, o jogador tem tempo de se arrumar
+	for (Ent *e : army) {
+		if (e->order.act != Act::Idle || e->foe) continue;
+		Ent *goal = nearest(e->cx, e->cy, [&](const Ent &t) { return w.hostile(me, t.owner) && t.owner != kWild && !t.hidden; });
+		if (goal) order(*e, { Act::AttackMove, 0, goal->cx, goal->cy, {}, 0 });
+	}
 }
 
 bool Ai::place(Ent &builder, Code c)
@@ -282,7 +300,7 @@ void Ai::heroWork(Ent &hero, int army)
 {
 	Player &p = w.players[size_t(me)];
 	auto cast = [&](int spell, EntId target, int x, int y) {
-		if (hero.mana < kSpellInfo[spell].mana || hero.ready[size_t(spell)] > w.now) return false;
+		if (hero.mana < w.manaCost(hero, spell) || hero.ready[size_t(spell)] > w.now) return false;
 		order(hero, { Act::Cast, target, i16(x), i16(y), {}, u8(spell) });
 		return true;
 	};

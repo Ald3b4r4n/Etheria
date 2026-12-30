@@ -12,14 +12,49 @@
 
 namespace fs = std::filesystem;
 
-MatchConfig readMatch(const Ini &m, const Ini &hero)
+Goal goalOf(const std::string &name)
+{
+	static const std::pair<const char *, Goal> all[] = { { "pitched battle", Goal::Pitched }, { "assassins", Goal::Assassins }, { "raze buildings", Goal::Raze },
+		{ "kill armies", Goal::KillArmies }, { "fortress", Goal::Fortress }, { "razefest", Goal::RazeFest }, { "slugfest", Goal::SlugFest }, { "king of the castle", Goal::King } };
+	for (auto &[n, g] : all)
+		if (lower(name) == n) return g;
+	return Goal::Standard;
+}
+
+namespace {
+/// "CÓDIGO:nível:experiência:marca:nome|CÓDIGO:..."
+std::vector<Troop> readTroops(const std::string &s)
+{
+	std::vector<Troop> out;
+	for (const std::string &part : split(s, "|")) {
+		Troop t;
+		size_t at = 0;
+		std::string f[4];
+		for (std::string &v : f) {
+			size_t e = part.find(':', at);
+			v = part.substr(std::min(at, part.size()), e == std::string::npos ? std::string::npos : e - at);
+			at = e == std::string::npos ? part.size() : e + 1;
+		}
+		t.code = Code(f[0]), t.level = std::clamp(atoi(f[1].c_str()), 0, 20), t.xp = std::max(0, atoi(f[2].c_str())), t.tag = std::clamp(atoi(f[3].c_str()), 0, 999), t.name = part.substr(at);
+		if (out.size() < 200) out.push_back(t);
+	}
+	return out;
+}
+} // namespace
+
+MatchConfig readMatch(const Ini &m, const Ini &own)
 {
 	MatchConfig c;
+	c.quest = { m.str("campaign"), m.str("slot"), m.str("title"), m.str("text") };
+	const Ini &hero = c.quest.on() ? m : own; // na campanha o herói vem junto com a batalha
+	const std::string h = c.quest.on() ? "hero." : "";
 	c.map = m.str("map"), c.load = m.str("load");
 	GameSetup &g = c.setup;
 	g.resources = std::clamp(m.num("resources", 500), 0, 20000);
 	g.heroes = m.num("heroes", 1), g.explored = m.num("explored", 0);
 	g.seed = u32(m.num("seed", 1));
+	g.wild = m.num("wild", 1), g.scripted = m.num("scripted", 0), g.castles = m.num("castles", 1), g.fog = m.num("fog", 1);
+	g.goal = goalOf(m.str("victory"));
 	for (int i = 0; i < kMaxPlayers; i++) {
 		PlayerSetup &p = g.players[size_t(i)];
 		const std::string k = "p" + std::to_string(i) + ".";
@@ -29,14 +64,21 @@ MatchConfig readMatch(const Ini &m, const Ini &hero)
 		p.race = std::max(0, raceOf(char(toupper(u8(race.empty() ? 'H' : race[0])))));
 		p.team = m.num(k + "team", i), p.color = std::clamp(m.num(k + "color", i), 0, 7), p.level = std::clamp(m.num(k + "level", 1), 0, 3);
 		p.name = m.str(k + "name", raceTitle(races()[size_t(p.race)].letter, races()[size_t(p.race)].name));
-		if (p.ctl == Ctl::Ai) p.hero.level = 1 + p.level * 2;
+		const std::string mind = m.str(k + "mind");
+		p.mind = mind == "still" ? Mind::Still : mind == "march" ? Mind::March : Mind::Normal;
+		p.noHero = m.num(k + "nohero", 0), p.resources = std::clamp(m.num(k + "resources", -1), -1, 20000), p.points = std::clamp(m.num(k + "points", 0), 0, 200);
+		p.troops = readTroops(m.str(k + "troops"));
+		if (p.ctl == Ctl::Ai) p.hero.level = std::clamp(m.num(k + "hero", 1 + p.level * 2), 1, kMaxHeroLevel), p.hero.name = m.str(k + "heroname");
 		if (p.ctl != Ctl::Human) continue;
 		c.me = i;
-		p.hero.name = hero.str("name");
-		p.hero.level = std::clamp(hero.num("level", 1), 1, kMaxHeroLevel);
-		p.hero.xp = std::max(0, hero.num("xp", 0));
-		p.hero.points = std::clamp(hero.num("points", 0), 0, 250);
-		for (int a = 0; a < kAttrs; a++) p.hero.attr[size_t(a)] = u8(std::clamp(hero.num("attr" + std::to_string(a), 3), 1, 99));
+		p.hero.name = hero.str(h + "name");
+		p.hero.level = std::clamp(hero.num(h + "level", 1), 1, kMaxHeroLevel);
+		p.hero.xp = std::max(0, hero.num(h + "xp", 0));
+		p.hero.points = std::clamp(hero.num(h + "points", 0), 0, 250);
+		for (int a = 0; a < kAttrs; a++) p.hero.attr[size_t(a)] = u8(std::clamp(hero.num(h + "attr" + std::to_string(a), 3), 1, 99));
+		size_t b = 0;
+		for (const std::string &v : split(hero.str(h + "bonus"), ","))
+			if (b < size_t(kHeroBonuses)) p.hero.bonus[b++] = i16(std::clamp(atoi(v.c_str()), -500, 500));
 	}
 	return c;
 }

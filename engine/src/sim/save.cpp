@@ -3,7 +3,7 @@
 
 namespace {
 constexpr u32 kMagic = 0x53485445; // "ETHS"
-constexpr u32 kVersion = 1;
+constexpr u32 kVersion = 2;
 
 struct Writer {
 	Bytes &out;
@@ -92,14 +92,28 @@ template <class A> void visit(A &a, Ent &e)
 	a(e.xp), a(e.level), a(e.kills), a(e.order), a(e.queue), a(e.path), a(e.moving), a(e.hidden), a(e.stuck), a(e.waitUntil), a(e.goalX), a(e.goalY);
 	a(e.foe), a(e.nextAttack), a(e.strikeAt), a(e.strikeTarget), a(e.anim), a(e.animStart), a(e.until), a(e.inside), a(e.hurtBy), a(e.hurtAt), a(e.bornAt);
 	a(e.progress), a(e.work), a(e.built), a(e.items), a(e.guests), a(e.rally), a(e.convert), a(e.convertBy), a(e.bank);
-	a(e.hero), a(e.attr), a(e.points), a(e.mana), a(e.maxMana), a(e.ready);
+	a(e.tag), a(e.title), a(e.hero), a(e.attr), a(e.points), a(e.mana), a(e.maxMana), a(e.ready);
 }
 
 template <class A> void visit(A &a, Player &p)
 {
 	a(p.ctl), a(p.race), a(p.team), a(p.color), a(p.level), a(p.name), a(p.heroSetup.name), a(p.heroSetup.level), a(p.heroSetup.xp), a(p.heroSetup.attr), a(p.heroSetup.points);
 	a(p.res), a(p.techs), a(p.hero), a(p.heroBack), a(p.startX), a(p.startY), a(p.armies), a(p.limit), a(p.keepLevel), a(p.defeated);
+	a(p.heroSetup.bonus), a(p.heroFell), a(p.asleep), a(p.mind);
 	a(p.kills), a(p.lost), a(p.made), a(p.razed), a(p.built), a(p.gathered), a(p.cheats), a(p.ai), a(p.lastAlarm);
+}
+
+template <class A> void visit(A &a, MapTrigger &t)
+{
+	a(t.side), a(t.cond), a(t.amount), a(t.radius), a(t.arg), a(t.code), a(t.needs), a(t.repeat), a(t.x), a(t.y);
+	for (MapEffect &e : t.effects) a(e.on), a(e.who), a(e.side), a(e.type), a(e.p1), a(e.p2), a(e.p3), a(e.code), a(e.text), a(e.x), a(e.y);
+}
+
+template <class A> void visit(A &a, std::string &s) { a(s); }
+
+template <class A> void visit(A &a, Script &s)
+{
+	a(s.triggers), a(s.state), a(s.tally), a(s.flags), a(s.counter), a(s.clockEnd), a(s.clockFlag), a(s.rain), a(s.night), a(s.counterOn), a(s.goal), a(s.castles), a(s.fog), a(s.deadline);
 }
 } // namespace
 
@@ -112,6 +126,7 @@ void World::save(Bytes &out) const
 	a(me.w), a(me.h), a(me.now), a(me.rng), a(me.winner), a(me.passiveAi);
 	a(me.ents), a(me.alive), a(me.gen_), a(me.free_), a(me.shots);
 	for (Player &p : me.players) visit(a, p);
+	visit(a, me.script), a(me.titles);
 	a(me.ground), a(me.building), a(me.onGround), a(me.onAir), a(me.visible), a(me.explored);
 }
 
@@ -127,9 +142,10 @@ bool World::load(const Rules &r, const Bytes &in)
 	n.ents.reserve(kMaxEnts);
 	a(n.ents), a(n.alive), a(n.gen_), a(n.free_), a(n.shots);
 	for (Player &p : n.players) visit(a, p);
+	visit(a, n.script), a(n.titles);
 	a(n.ground), a(n.building), a(n.onGround), a(n.onAir), a(n.visible), a(n.explored);
 	size_t cells = size_t(n.w) * size_t(n.h);
-	if (!a.ok || n.w <= 0 || n.h <= 0 || n.ents.size() > kMaxEnts || n.gen_.size() != n.ents.size()) return false;
+	if (!a.ok || n.w <= 0 || n.h <= 0 || n.ents.size() > kMaxEnts || n.gen_.size() != n.ents.size() || n.script.state.size() != n.script.triggers.size()) return false;
 	for (size_t s : { n.ground.size(), n.building.size(), n.onGround.size(), n.onAir.size(), n.visible.size(), n.explored.size() })
 		if (s != cells) return false;
 	for (int i : n.alive)
@@ -137,7 +153,7 @@ bool World::load(const Rules &r, const Bytes &in)
 	for (const Ent &e : n.ents) {
 		if (e.kind == Kind::None) continue;
 		size_t limit = e.kind == Kind::Unit ? r.units.size() : r.builds.size();
-		if (e.def < 0 || size_t(e.def) >= limit || e.owner > kNeutral || !n.in(e.cx, e.cy)) return false;
+		if (e.def < 0 || size_t(e.def) >= limit || e.owner >= kOwners || !n.in(e.cx, e.cy)) return false;
 	}
 	n.started_ = true;
 	*this = std::move(n);
@@ -158,5 +174,6 @@ u32 World::checksum() const
 	}
 	for (const Player &p : players)
 		for (i32 r : p.res) add(u32(r));
+	add(script.flags), add(u32(script.counter));
 	return c;
 }

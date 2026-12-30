@@ -135,7 +135,7 @@ void Game::preload(const std::function<void(float)> &progress)
 void Game::drawEntity(const Ent &e, float alpha)
 {
 	float x = std::floor((float(e.px) + float(e.x - e.px) * alpha) / 256 + 0.5f), y = std::floor((float(e.py) + float(e.y - e.py) * alpha) / 256 + 0.5f);
-	int team = e.owner == kNeutral ? 8 : world.players[e.owner].color;
+	int team = e.owner >= kNeutral ? 8 : world.players[e.owner].color;
 	double t = (world.now - e.animStart + alpha) / double(kTicksPerSecond);
 	if (e.kind == Kind::Unit) {
 		const UnitDef &u = world.unit(e);
@@ -636,7 +636,7 @@ void Game::consumeEvents()
 			break;
 		}
 		case Ev::Summon:
-			if (seen) addFx("EZ66", e.x, e.y, false, 2, 0, 10);
+			if (seen) addFx("EZ66", e.x, e.y, true, 2, 0, 14);
 			break;
 		case Ev::UnderAttack:
 			if (mine) {
@@ -663,12 +663,28 @@ void Game::consumeEvents()
 			if (seen) soundAt("Clank.wav", e.x, e.y, 0.35f);
 			break;
 		case Ev::Win:
-			if (mine && !resultShown_) finish(true);
+			if (mine && !resultShown_ && !ending_) ending_ = 1;
 			break;
 		case Ev::Lose:
-			if (mine && !resultShown_) finish(false);
+			if (mine && !resultShown_ && !ending_) ending_ = 2;
 			else if (!mine && e.player >= 0) say(fmt(tr("%s foi derrotado", "%s has been defeated", "%s ha sido derrotado"), world.players[size_t(e.player)].name.c_str()), rgb(0xFFE080));
 			break;
+		case Ev::Scene: openScene(world.script.triggers[size_t(e.arg / 4)].effects[size_t(e.arg % 4)].text); break;
+		case Ev::Sound: {
+			std::string n = world.script.triggers[size_t(e.arg / 4)].effects[size_t(e.arg % 4)].text;
+			n = n.substr(n.find_last_of("\\/") + 1);
+			a_.play(a_.has(n) ? n : lower(n).rfind("lightning", 0) == 0 ? "LightningH1.wav" : n, 0.9f);
+			break;
+		}
+		case Ev::Blast: {
+			static const char *const fx[] = { "EX02", "EZ60", "EZ61" };
+			static const char *const snd[] = { "Boom.wav", "IceCrit.wav", "LightningM1.wav" };
+			const int k = std::clamp(e.arg, 0, 2);
+			if (k == 2 && seen) flash_ = 0.3;
+			for (int i = 0; i < 4; i++) addFx(fx[k], e.x + ((i * 53 % 70 - 35) << 8), e.y + ((i * 37 % 50 - 25) << 8), false, 2, 0, float(11 + i * 2));
+			soundAt(snd[k], e.x, e.y, 1);
+			break;
+		}
 		default: break;
 		}
 	}

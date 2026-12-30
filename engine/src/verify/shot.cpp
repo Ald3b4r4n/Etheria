@@ -48,7 +48,7 @@ int main(int argc, char **argv)
 	Game g(vfs, rules, r, t, audio, set, user);
 	auto clock = [] { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count(); };
 	double t0 = clock();
-	if (!g.startMatch(m.setup, m.map, 0)) return puts("mapa"), 1;
+	if (!g.startMatch(m)) return puts("mapa"), 1;
 	g.demo = a.num("demo", 0);
 	double t1 = clock();
 	g.preload([](float) {});
@@ -97,8 +97,8 @@ int main(int argc, char **argv)
 	for (int i = 0; i < a.num("settle", 40); i++) g.frame(0.05), SDL_Delay(4); // névoa e folhas que faltam
 	for (std::string s : split(a.str("keys"), ",")) {
 		SDL_Event e {};
-		e.type = SDL_KEYDOWN, e.key.keysym.sym = s == "esc" ? SDLK_ESCAPE : s[0];
-		g.event(e), g.frame(0.01);
+		e.type = SDL_KEYDOWN, e.key.keysym.sym = s == "esc" ? SDLK_ESCAPE : s == "sp" ? SDLK_SPACE : s[0];
+		g.event(e), g.frame(0.2);
 	}
 	if (a.num("mx", -1) >= 0) {
 		SDL_Event e {};

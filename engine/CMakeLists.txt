@@ -61,13 +61,13 @@ endforeach()
 
 add_library(rules_core STATIC
 	src/core/base.cpp src/data/vfs.cpp src/data/sprite.cpp src/data/rules.cpp src/data/scenario.cpp
-	src/sim/world.cpp src/sim/path.cpp src/sim/combat.cpp src/sim/ai.cpp src/sim/save.cpp)
+	src/sim/world.cpp src/sim/path.cpp src/sim/combat.cpp src/sim/ai.cpp src/sim/script.cpp src/sim/save.cpp)
 target_include_directories(rules_core PUBLIC src PRIVATE third_party)
 set_target_properties(rules_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 add_library(game_core STATIC
 	src/gfx/renderer.cpp src/hal/text.cpp src/hal/audio.cpp
-	src/game/art.cpp src/game/view.cpp src/game/game.cpp src/game/hud.cpp src/game/panels.cpp src/game/match.cpp ${SHADER_FILES})
+	src/game/art.cpp src/game/view.cpp src/game/game.cpp src/game/hud.cpp src/game/panels.cpp src/game/scene.cpp src/game/match.cpp ${SHADER_FILES})
 target_include_directories(game_core PUBLIC src third_party third_party/vulkan PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
 target_compile_definitions(game_core PRIVATE FONT_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets/fonts")
 target_link_libraries(game_core PUBLIC rules_core ${ETHERIA_SDL})
@@ -100,10 +100,12 @@ if(ETHERIA_TESTS)
 	target_link_libraries(rules_test PRIVATE rules_core)
 	add_executable(sim_test src/verify/sim_test.cpp)
 	target_link_libraries(sim_test PRIVATE rules_core)
+	add_executable(camp_test src/verify/camp_test.cpp)
+	target_link_libraries(camp_test PRIVATE rules_core)
 	add_executable(shot src/verify/shot.cpp)
 	target_link_libraries(shot PRIVATE game_core)
 	if(WIN32)
-		foreach(t rules_test sim_test shot)
+		foreach(t rules_test sim_test camp_test shot)
 			target_link_options(${t} PRIVATE -static)
 		endforeach()
 	endif()

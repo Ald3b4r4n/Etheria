@@ -4,7 +4,7 @@ enum ButtonId {
 	bNone, bMenu, bPause, bFaster, bSlower, bCheatPanel, bArmy, bIdle, bHeroKey, bBox, bCancel, bConfirm, bAdd,
 	bMove, bAttack, bStop, bHold, bPatrol, bConvertCmd, bRepair, bEnterCmd, bBuildMenu, bSpellMenu, bBack, bDemolish, bHeroPanel,
 	bRally, bEject, bProduce, bBuildItem, bSpell, bQueue, bOne, bTrade, bAllyTip,
-	bClose, bPanel, bSaveSlot, bLoadSlot, bRestart, bResign, bQuit, bTab, bPage, bToggle, bChoice, bCheat, bSpawnUnit, bSpawnRace, bSpawnCount, bSpend, bKeep,
+	bClose, bPanel, bSaveSlot, bLoadSlot, bRestart, bResign, bQuit, bTab, bPage, bToggle, bChoice, bCheat, bSpawnUnit, bSpawnRace, bSpawnCount, bSpend, bKeep, bNext, bSkip, bGoals, bQuickSave, bQuickLoad,
 	bSliderBase = 1000,
 };
 enum SliderId {

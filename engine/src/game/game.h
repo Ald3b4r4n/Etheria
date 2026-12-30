@@ -2,6 +2,7 @@
 #pragma once
 #include "game/art.h"
 #include "game/lang.h"
+#include "game/match.h"
 #include "hal/audio.h"
 #include "hal/text.h"
 #include "sim/world.h"
@@ -37,15 +38,16 @@ struct Button {
 };
 
 enum class Exit { None, Quit, Restart };
-enum Panel { kNoPanel, kMenu, kOptions, kCheats, kResult, kSpawn, kHero, kHelp, kSave, kLoad, kTrade };
+enum Panel { kNoPanel, kMenu, kOptions, kCheats, kResult, kSpawn, kHero, kHelp, kSave, kLoad, kTrade, kScene, kGoals };
 
 class Game {
 public:
 	Game(const Vfs &vfs, const Rules &rules, Renderer &r, Text &text, Audio &audio, Settings &settings, const std::string &userDir);
 	~Game();
-	bool startMatch(const GameSetup &setup, const std::string &mapFile, int me);
+	bool startMatch(const MatchConfig &m);
 	bool loadSlot(const std::string &slot);
 	bool saveSlot(const std::string &slot);
+	void keep() { saveSlot(slotName("auto")); } // o aplicativo vai fechar ou sair da frente
 	void event(const SDL_Event &e);
 	void frame(double dt); // simula e desenha
 	Exit exit = Exit::None;
@@ -53,6 +55,7 @@ public:
 	bool demo = false;
 	World world;
 	int me = 0; // jogador desta tela
+	Quest quest; // vazia fora da campanha
 
 	// Usados pelos testes.
 	void select(const std::vector<EntId> &ids) { selection_ = ids; }
@@ -169,6 +172,25 @@ private:
 	void saveHero(bool won);
 	void adjust(int id, float t); // controle deslizante
 	void quickSave();
+	void quickLoad();
+	std::string slotName(const std::string &slot) const { return quest.on() ? quest.slot + "-" + slot : slot; }
+
+	// Cenas e objetivos do cenário
+	struct Line {
+		std::string text, name;
+		int portrait = -1; // -1: o herói do jogador
+	};
+	struct Scene {
+		std::vector<Line> lines;
+	};
+	void openScene(const std::string &file);
+	void nextLine(bool skip);
+	void panelScene();
+	void panelGoals(Rect r);
+	void drawWeather(double dt);
+	void drawClock();
+	std::string goalText() const;
+	std::string titleName(const Ent &e) const;
 
 	const Vfs &vfs_;
 	const Rules &rules_;
@@ -240,6 +262,10 @@ private:
 	Code lastTapCode_;
 	bool pressed_ = false; // dedo em cima de um botão
 	Button candidate_;
+	std::vector<Scene> scenes_; // a primeira está na tela
+	size_t line_ = 0;
+	double lineAt_ = 0, flash_ = 0, thunder_ = 4, rainAt_ = 0;
+	int ending_ = 0; // 1 venceu, 2 perdeu: o resultado espera as cenas acabarem
 	int lastGroup_ = -1;
 	double lastGroupAt_ = -10;
 };

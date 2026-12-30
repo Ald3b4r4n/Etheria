@@ -146,12 +146,48 @@ Ent *World::spawnBuilding(Code c, int player, int cx, int cy, bool done)
 
 // ---------------------------------------------------------------- partida
 
+int World::pointsOf(const UnitDef &u)
+{
+	int sum = u.cost[0] + u.cost[1] + u.cost[2] + u.cost[3];
+	return std::clamp((sum + 30) / 60, 1, 12);
+}
+
+void World::deploy(int i, const PlayerSetup &s)
+{
+	Player &p = players[size_t(i)];
+	auto spread = [&](Code c) { return spawnUnit(c, i, p.startX + rng.range(-3, 3), p.startY + rng.range(0, 3)); };
+	for (const Troop &t : s.troops) {
+		Ent *e = spread(t.code);
+		if (!e) continue;
+		e->xp = std::max({ e->xp, t.xp, t.level > 0 ? levelXp(t.level) : 0 });
+		while (e->level < 20 && e->xp >= levelXp(e->level + 1)) e->level++;
+		e->tag = i16(t.tag);
+		if (!t.name.empty()) titles.push_back(t.name), e->title = i16(titles.size());
+		refresh(*e, true);
+	}
+	// O computador gasta os pontos em tropas da raça, das simples às fortes.
+	std::vector<std::pair<int, Code>> menu;
+	for (const UnitDef &u : rules->units)
+		if (u.race == p.race && !u.hero && !u.titan && u.damage > 0 && !(u.abilities & kBuilder && u.buildSkill >= 8) && u.anims[kStand].present) menu.emplace_back(pointsOf(u), u.code);
+	std::sort(menu.begin(), menu.end());
+	int left = std::min(s.points, 100);
+	while (left > 0 && !menu.empty()) {
+		std::vector<Code> can;
+		for (auto &[cost, code] : menu)
+			if (cost <= left && cost <= 8) can.push_back(code);
+		if (can.empty()) break;
+		Code c = can[size_t(rng.range(0, int(can.size()) - 1))];
+		if (!spread(c)) break;
+		left -= pointsOf(rules->units[size_t(rules->unit(c))]);
+	}
+}
+
 bool World::start(const Rules &r, const Scenario &map, const GameSetup &setup)
 {
 	rules = &r;
 	w = map.w, h = map.h, now = 0;
 	ents.clear(), ents.reserve(kMaxEnts);
-	alive.clear(), shots.clear(), events.clear(), free_.clear(), gen_.clear();
+	alive.clear(), shots.clear(), events.clear(), free_.clear(), gen_.clear(), titles.clear();
 	ground = map.cells;
 	size_t n = size_t(w * h);
 	building.assign(n, 0), onGround.assign(n, 0), onAir.assign(n, 0);
@@ -160,44 +196,76 @@ bool World::start(const Rules &r, const Scenario &map, const GameSetup &setup)
 	winner = -1;
 	rng.seed(setup.seed * 2654435761u + 77);
 	pathBudget_ = 1 << 30;
+	script = {};
+	script.goal = setup.goal, script.castles = setup.castles, script.fog = setup.fog;
+	const Goal g = setup.goal;
+	if (g == Goal::RazeFest || g == Goal::SlugFest) script.deadline = secs(1800);
+	else if (g == Goal::Raze || g == Goal::KillArmies || g == Goal::Fortress) script.deadline = secs(300);
+	if (setup.scripted) {
+		script.triggers = map.triggers;
+		for (const MapTrigger &t : script.triggers) script.state.push_back({ t.cond == 0 ? secs(t.amount) : 0 });
+	}
+	players[kNeutral] = {}, players[kWild] = {};
+	players[kNeutral].defeated = players[kWild].defeated = true;
 
-	for (const MapObject &m : map.buildings) spawnBuilding(m.code, kNeutral, m.cx, m.cy, true);
+	std::vector<std::pair<EntId, int>> owned;
+	for (const MapObject &m : map.buildings)
+		if (Ent *b = spawnBuilding(m.code, kNeutral, m.cx, m.cy, true); b && setup.scripted && m.side >= 0 && m.side < kNoSide) owned.emplace_back(b->id, m.side);
 
 	std::vector<int> spots;
 	for (size_t i = 0; i < map.starts.size(); i++)
 		if (map.starts[i].active && in(map.starts[i].cx, map.starts[i].cy)) spots.push_back(int(i));
-	// As posições iniciais são sorteadas, como no original.
-	for (size_t i = spots.size(); i > 1; i--) std::swap(spots[i - 1], spots[size_t(rng.range(0, int(i) - 1))]);
+	// Na escaramuça as posições iniciais são sorteadas, como no original.
+	if (!setup.scripted)
+		for (size_t i = spots.size(); i > 1; i--) std::swap(spots[i - 1], spots[size_t(rng.range(0, int(i) - 1))]);
 	size_t next = 0;
 	for (int i = 0; i < kMaxPlayers; i++) {
 		Player &p = players[size_t(i)];
 		const PlayerSetup &s = setup.players[size_t(i)];
 		p = Player {};
 		p.ctl = s.ctl;
-		if (s.ctl == Ctl::Closed || next >= spots.size()) {
+		int spot = -1;
+		if (setup.scripted) {
+			if (std::find(spots.begin(), spots.end(), i) != spots.end()) spot = i;
+		} else if (s.ctl != Ctl::Closed && next < spots.size()) spot = spots[next];
+		if (s.ctl == Ctl::Closed || spot < 0) {
 			p.ctl = Ctl::Closed;
 			p.defeated = true;
 			continue;
 		}
+		next++;
 		p.race = std::clamp(s.race, 0, int(races().size()) - 1);
-		p.team = s.team, p.color = s.color, p.level = s.level, p.name = s.name, p.heroSetup = s.hero;
-		p.res.fill(setup.resources);
+		p.team = s.team, p.color = s.color, p.level = s.level, p.name = s.name, p.heroSetup = s.hero, p.mind = s.mind;
+		p.res.fill(s.resources >= 0 ? s.resources : setup.resources);
 		p.techs.assign(r.techs.size(), false);
 		rebuildBonus(i);
-		const MapStart &at0 = map.starts[size_t(spots[next++])];
-		Code keep = r.keepOf(p.race);
-		const BuildDef &b = r.builds[size_t(r.build(keep))];
-		int kx = std::clamp(at0.cx, b.w, w - b.w - 1), ky = std::clamp(at0.cy - b.h / 2, 1, h - b.h - 3);
-		// Procura o encaixe mais próximo do ponto marcado no mapa.
-		int best = 1 << 30, bx = kx, by = ky;
-		for (int y = -14; y <= 14; y++)
-			for (int x = -14; x <= 14; x++)
-				if (x * x + y * y < best && fits(keep, kx + x, ky + y, -1)) best = x * x + y * y, bx = kx + x, by = ky + y;
-		spawnBuilding(keep, i, bx, by, true);
-		p.startX = bx, p.startY = std::min(h - 2, by + b.h + 1);
-		p.keepLevel = 0;
-		for (int k = 0; k < 2; k++) spawnUnit(r.builderOf(p.race), i, bx - 2 + k * 2, p.startY);
-		if (setup.heroes) reviveHero(i);
+		for (auto &[id, side] : owned)
+			if (Ent *b = side == i ? get(id) : nullptr) changeOwner(*b, i), refresh(*b, true);
+		const MapStart &at0 = map.starts[size_t(spot)];
+		if (setup.castles) {
+			Code keep = r.keepOf(p.race);
+			const BuildDef &b = r.builds[size_t(r.build(keep))];
+			int kx = std::clamp(at0.cx, b.w, w - b.w - 1), ky = std::clamp(at0.cy - b.h / 2, 1, h - b.h - 3);
+			// Procura o encaixe mais próximo do ponto marcado no mapa.
+			int best = 1 << 30, bx = kx, by = ky;
+			for (int y = -14; y <= 14; y++)
+				for (int x = -14; x <= 14; x++)
+					if (x * x + y * y < best && fits(keep, kx + x, ky + y, -1)) best = x * x + y * y, bx = kx + x, by = ky + y;
+			spawnBuilding(keep, i, bx, by, true);
+			p.startX = bx, p.startY = std::min(h - 2, by + b.h + 1);
+			p.keepLevel = 0;
+			if (p.mind != Mind::Still)
+				for (int k = 0; k < 2; k++) spawnUnit(r.builderOf(p.race), i, bx - 2 + k * 2, p.startY);
+		} else p.startX = at0.cx, p.startY = at0.cy;
+		if (setup.heroes && !s.noHero) reviveHero(i);
+		deploy(i, s);
+	}
+	static const char *const beasts[] = { "ACSH", "ACGO", "ACPE", "ACTU", "ACSE", "ACCA", "ACCO", "AAIX" };
+	for (const MapObject &m : map.armies) {
+		const bool sided = setup.scripted && m.side >= 0 && m.side < kNoSide;
+		if (sided ? players[size_t(m.side)].ctl == Ctl::Closed : !setup.wild) continue;
+		Code c = m.code == Code("AXXX") ? Code(beasts[rng.range(0, 7)]) : m.code; // AXXX: o cenário deixa a fera à sorte
+		if (r.unit(c) >= 0 && in(m.cx, m.cy)) spawnUnit(c, sided ? m.side : kWild, m.cx, m.cy);
 	}
 	// O que não coube no mapa fica fora; minas vizinhas continuam neutras até alguém converter.
 	if (setup.explored) std::fill(explored.begin(), explored.end(), u16(0xFFFF));
@@ -205,25 +273,29 @@ bool World::start(const Rules &r, const Scenario &map, const GameSetup &setup)
 	updateFog();
 	events.clear();
 	started_ = true;
+	std::array<bool, kOwners> any {};
+	for (int k : alive) any[ents[size_t(k)].owner] = true;
+	for (int i = 0; i < kMaxPlayers; i++) players[size_t(i)].asleep = !players[size_t(i)].defeated && !any[size_t(i)];
 	return next > 0;
 }
 
-void World::reviveHero(int i)
+Ent *World::reviveHero(int i)
 {
 	Player &p = players[size_t(i)];
 	Ent *e = spawnUnit(rules->heroOf(p.race), i, p.startX, p.startY);
-	if (!e) return;
+	if (!e) return nullptr;
 	e->hero = true;
 	e->level = i16(std::clamp(p.heroSetup.level, 1, kMaxHeroLevel));
 	e->xp = std::max(p.heroSetup.xp, e->level > 1 ? heroXp(e->level - 1) : 0);
 	e->attr = p.heroSetup.attr;
 	e->points = u8(std::clamp(p.heroSetup.points, 0, 250));
+	p.hero = e->id;
+	p.heroBack = 0;
 	setHeroStats(*e);
 	e->hp = e->maxHp;
 	e->mana = e->maxMana;
-	p.hero = e->id;
-	p.heroBack = 0;
 	emit(Ev::UnitReady, e, i, codeOf(*e));
+	return e;
 }
 
 void World::tick()
@@ -253,6 +325,7 @@ void World::tick()
 		if (p.heroBack && now >= p.heroBack && p.keepLevel >= 0) reviveHero(i);
 		if (p.ctl == Ctl::Ai && now >= p.ai.nextThink && !passiveAi) Ai { *this, i }.think();
 	}
+	if (now % 10 == 0 && !script.triggers.empty()) runScript();
 	if (now % kTicksPerSecond == 0) checkVictory();
 }
 
@@ -280,7 +353,7 @@ void World::recount()
 		p.keepLevel = best[size_t(i)];
 		p.limit = extra[size_t(i)] + p.common[kStLimit];
 		if (p.keepLevel >= 0) p.limit += 3 + 5 * p.keepLevel + (p.keepLevel >= 4 ? 5 : 0);
-		if (const Ent *hero = get(p.hero)) p.limit += hero->attr[kCharisma] / 2;
+		if (const Ent *hero = get(p.hero)) p.limit += hero->attr[kCharisma] / 2 + heroBonus(*hero, hbCommand);
 		for (i32 &r : p.res) r = std::min(r, std::max(stockLimit(i), 1000));
 	}
 }
@@ -288,13 +361,14 @@ void World::recount()
 void World::updateFog()
 {
 	std::fill(visible.begin(), visible.end(), u16(0));
-	std::array<u16, kMaxPlayers> share {};
+	std::array<u16, kOwners> share {};
+	share[kWild] = 1 << kWild;
 	for (int a = 0; a < kMaxPlayers; a++)
 		for (int b = 0; b < kMaxPlayers; b++)
 			if (allied(a, b)) share[size_t(a)] |= u16(1 << b);
 	for (int i : alive) {
 		const Ent &e = ents[size_t(i)];
-		if (e.owner >= kNeutral || (e.hidden && e.kind == Kind::Unit)) continue;
+		if (e.owner == kNeutral || (e.hidden && e.kind == Kind::Unit)) continue;
 		int r = viewOf(e), cx = e.cx, cy = e.cy;
 		if (e.kind == Kind::Building) cy += build(e).h / 2;
 		u16 bits = share[e.owner];
@@ -315,9 +389,13 @@ void World::updateFog()
 	u16 all = 0;
 	for (int i = 0; i < kMaxPlayers; i++)
 		if (players[size_t(i)].cheats.reveal || (players[size_t(i)].techs.size() && hasTech(i, "PFAR"))) all |= u16(1 << i);
+	u16 clear = 0;
+	for (int i = 0; i < kMaxPlayers && !script.fog; i++)
+		if (players[size_t(i)].ctl == Ctl::Human) clear |= u16(1 << i);
 	for (size_t k = 0; k < visible.size(); k++) {
 		visible[k] |= all;
 		explored[k] |= visible[k];
+		visible[k] |= explored[k] & clear;
 	}
 }
 
@@ -332,47 +410,6 @@ bool World::sees(int player, const Ent &e) const
 		for (int x = x0; x <= x1; x++)
 			if (sees(player, x, y)) return true;
 	return false;
-}
-
-void World::checkVictory()
-{
-	if (winner >= 0) return;
-	std::array<bool, kMaxPlayers> has {};
-	for (int i : alive) {
-		const Ent &e = ents[size_t(i)];
-		if (e.owner >= kNeutral || e.kind != Kind::Building) continue;
-		const BuildDef &b = build(e);
-		if (b.mine < 0 && !b.wall && !b.tower) has[e.owner] = true;
-	}
-	bool someone = false;
-	for (int i = 0; i < kMaxPlayers; i++) {
-		Player &p = players[size_t(i)];
-		if (p.defeated || has[size_t(i)]) continue;
-		p.defeated = true;
-		someone = true;
-		emit(Ev::Lose, nullptr, i);
-		for (int k : std::vector<int>(alive)) {
-			Ent &e = ents[size_t(k)];
-			if (e.owner != i || e.kind == Kind::None) continue;
-			if (e.kind == Kind::Building && build(e).mine >= 0) changeOwner(e, kNeutral);
-			else kill(e, 0, kNeutral);
-		}
-		p.heroBack = 0;
-	}
-	int team = -1;
-	bool over = true;
-	for (const Player &p : players) {
-		if (&p == &players[kNeutral] || p.defeated) continue;
-		if (team >= 0 && p.team != team) over = false;
-		team = p.team;
-	}
-	int count = 0;
-	for (int i = 0; i < kMaxPlayers; i++) count += players[size_t(i)].ctl != Ctl::Closed;
-	if (over && team >= 0 && count > 1 && (someone || now > secs(5))) {
-		winner = team;
-		for (int i = 0; i < kMaxPlayers; i++)
-			if (!players[size_t(i)].defeated) emit(Ev::Win, nullptr, i);
-	}
 }
 
 // ---------------------------------------------------------------- economia e regras
@@ -736,7 +773,9 @@ void World::command(const Cmd &c)
 			Ent &e = ents[size_t(k)];
 			if (e.owner == c.player && e.kind == Kind::Building && build(e).mine < 0) kill(e, 0, kNeutral);
 		}
+		defeat(c.player);
 		return;
+	case CmdType::Flag: script.flags |= 1u << (c.arg & 31); return;
 	case CmdType::Cheat: cheat(c); return;
 	}
 }
@@ -788,6 +827,7 @@ void World::cheat(const Cmd &c)
 	case chWin:
 		for (int i : std::vector<int>(alive))
 			if (Ent &e = ents[size_t(i)]; e.kind == Kind::Building && hostile(e.owner, c.player)) kill(e, 0, c.player);
+		triumph(c.player);
 		break;
 	case chLose: {
 		Cmd r;
@@ -1121,7 +1161,7 @@ void World::think(Ent &e)
 		const SpellInfo &s = kSpellInfo[e.order.arg];
 		Order o = e.order;
 		if (const Ent *t = get(o.target)) o.x = t->cx, o.y = t->cy;
-		if (!s.needsPoint || goTo(e, o.x, o.y, o.x, o.y, s.range)) {
+		if (!s.needsPoint || goTo(e, o.x, o.y, o.x, o.y, spellReach(e, e.order.arg))) {
 			nextOrder(e);
 			castSpell(e, o);
 		} else if (e.stuck > 60) nextOrder(e);
@@ -1227,6 +1267,7 @@ void World::finishBuilding(Ent &b)
 	b.guests.clear();
 	Player &p = players[b.owner];
 	p.built++;
+	count(b.owner, 3, build(b).code.v);
 	emit(Ev::BuildDone, &b, b.owner, build(b).code);
 	for (EntId g : guests)
 		if (Ent *u = get(g)) placeOut(*u, b);
@@ -1285,6 +1326,7 @@ void World::finishItem(Ent &b, QueueItem q)
 		return;
 	}
 	p.made++;
+	count(owner, 4, q.code.v);
 	if (b.rally.act != Act::Idle) {
 		Order o = b.rally;
 		if (const Ent *t = get(o.target); o.target && t) {

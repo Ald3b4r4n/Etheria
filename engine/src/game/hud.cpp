@@ -285,6 +285,7 @@ void Game::drawTop()
 		Rect c = small3(bCheatPanel, "", panel_ == kCheats, bs, tr("Trapaças (F10)", "Cheats (F10)", "Trucos (F10)"));
 		drawActionIcon(53, c, true);
 	}
+	if (quest.on()) small3(bGoals, "!", panel_ == kGoals, bs, tr("Objetivos (F4)", "Objectives (F4)", "Objetivos (F4)"));
 	Rect q = small3(bPause, "", paused_, bs, tr("Pausar (P)", "Pause (P)", "Pausar (P)"));
 	if (paused_) {
 		for (int i = 0; i < 9; i++) r_.rect(q.x + q.w * (0.36f + 0.035f * float(i)), q.y + q.h * (0.27f + 0.0255f * float(i)), q.w * 0.04f, q.h * (0.46f - 0.051f * float(i)), kPale);
@@ -315,7 +316,7 @@ void Game::drawMinimap()
 			bool house = e.kind == Kind::Building;
 			if (house != (pass == 0) || e.hidden) continue;
 			if (!demo && !world.sees(me, e) && !(house && size_t(i) < looks_.size() && looks_[size_t(i)].id == e.id && looks_[size_t(i)].seen)) continue;
-			Color c = e.owner == kNeutral ? (house && world.build(e).mine >= 0 ? rgb(0xFFE9A0) : rgb(0xB0A890)) : rgb(kTeamRgb[world.players[e.owner].color]);
+			Color c = e.owner == kWild ? rgb(0xC87850) : e.owner == kNeutral ? (house && world.build(e).mine >= 0 ? rgb(0xFFE9A0) : rgb(0xB0A890)) : rgb(kTeamRgb[world.players[e.owner].color]);
 			float d = (house ? world.build(e).keep ? 9.f : world.build(e).wall ? 2.5f : 6.f : e.hero ? 7.f : 4.f) * S * (s_.touch ? 1.15f : 1.f);
 			float x = mini_.x + float(e.x) / 256 * kx, y = mini_.y + float(e.y) / 256 * ky;
 			if (house || e.hero) r_.rect(x - d / 2 - S, y - d / 2 - S, d + 2 * S, d + 2 * S, rgb(0, 200));
@@ -394,13 +395,13 @@ void Game::drawSelection()
 	r_.rect(pr.x - S, pr.y - S, pr.w + 2 * S, pr.h + 2 * S, kEdge), r_.gradient(pr.x, pr.y, pr.w, pr.h, rgb(0x3A3228), rgb(0x14100C));
 	r_.clip(pr.x, pr.y, pr.w, pr.h);
 	Code art = e.kind == Kind::Unit ? world.unit(e).art : world.build(e).art;
-	art_->portrait(art, pr.x, pr.y, pr.w, e.owner == kNeutral ? 8 : world.players[e.owner].color);
+	art_->portrait(art, pr.x, pr.y, pr.w, e.owner >= kNeutral ? 8 : world.players[e.owner].color);
 	r_.noClip();
 	x += ps + 16 * S;
 	const float w = r.x + r.w - pad - x;
-	std::string name = e.hero && e.owner < kNeutral && !world.players[e.owner].heroSetup.name.empty() ? world.players[e.owner].heroSetup.name : rules_.nameOf(code);
-	std::string who = e.owner == kNeutral ? tr("Neutro", "Neutral", "Neutral") : mine ? "" : world.players[e.owner].name;
-	float ww = who.empty() ? 0 : t_.draw(Font::Body, mid, x + w, y + 4 * S, who, e.owner == kNeutral ? kDim : rgb(kTeamRgb[world.players[e.owner].color]), Align::Right);
+	std::string name = titleName(e);
+	std::string who = e.owner == kNeutral ? tr("Neutro", "Neutral", "Neutral") : e.owner == kWild ? tr("Selvagem", "Wild", "Salvaje") : mine ? "" : world.players[e.owner].name;
+	float ww = who.empty() ? 0 : t_.draw(Font::Body, mid, x + w, y + 4 * S, who, e.owner >= kNeutral ? kDim : rgb(kTeamRgb[world.players[e.owner].color]), Align::Right);
 	if (e.kind == Kind::Unit) name += fmt(tr("  nível %d", "  level %d", "  nivel %d"), e.level);
 	t_.draw(Font::Title, big, x, y - 2 * S, t_.fit(Font::Title, big, name, w - ww - 10 * S), kAmber);
 	y += big * 1.3f;
@@ -743,10 +744,16 @@ void Game::drawTooltip()
 
 void Game::drawHud(double dt)
 {
+	drawWeather(dt);
+	if (panel_ == kScene) { // a conversa ocupa a tela
+		drawPanels();
+		return;
+	}
 	drawCommands();
 	drawSelection();
 	drawMinimap();
 	drawTop();
+	drawClock();
 	drawTouchKeys();
 	if (dragging_ || gesture_ == gBox) {
 		float x0 = gesture_ == gBox && !fingers_.empty() ? fingers_[0].x0 : downX_, y0 = gesture_ == gBox && !fingers_.empty() ? fingers_[0].y0 : downY_;

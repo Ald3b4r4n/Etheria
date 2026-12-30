@@ -14,6 +14,7 @@ private:
 	void produce();
 	void research();
 	void heroWork(Ent &hero, int army);
+	void march(std::vector<Ent *> &army);
 	void war(std::vector<Ent *> &army);
 	void order(Ent &e, Order o);
 	Ent *nearest(int cx, int cy, const std::function<bool(const Ent &)> &ok);

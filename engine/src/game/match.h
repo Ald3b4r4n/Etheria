@@ -2,11 +2,20 @@
 #pragma once
 #include "sim/world.h"
 
+/// Batalha da campanha: quem cuida da campanha é o aplicativo; aqui fica o que volta para ele.
+struct Quest {
+	std::string token; // devolvido no result.ini
+	std::string slot;  // começo do nome dos jogos salvos desta batalha
+	std::string title, text; // nome da batalha e arquivo com os objetivos
+	bool on() const { return !token.empty(); }
+};
 struct MatchConfig {
 	std::string map, load;
 	GameSetup setup;
+	Quest quest;
 	int me = 0;
 };
+Goal goalOf(const std::string &name);
 MatchConfig readMatch(const Ini &match, const Ini &hero);
 /// Abre a pasta do jogo mais os mods de <user>/mods.
 bool openData(Vfs &vfs, const std::string &data, const std::string &user);

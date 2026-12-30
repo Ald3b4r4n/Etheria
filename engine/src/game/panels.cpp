@@ -146,6 +146,11 @@ void Game::press(const Button &b)
 	case bLoadSlot:
 		if (!loadSlot(kSlots[b.arg])) say(tr("Não foi possível carregar", "Could not load", "No se pudo cargar"), rgb(0xFF7A5A));
 		break;
+	case bNext: nextLine(false); break;
+	case bSkip: nextLine(true); break;
+	case bGoals: panel_ = panel_ == kGoals ? kNoPanel : kGoals; break;
+	case bQuickSave: panel_ = kNoPanel, quickSave(); break;
+	case bQuickLoad: panel_ = kNoPanel, quickLoad(); break;
 	case bRestart: exit = Exit::Restart; break;
 	case bResign: {
 		panel_ = kNoPanel;
@@ -155,7 +160,7 @@ void Game::press(const Button &b)
 		break;
 	}
 	case bQuit:
-		if (!resultShown_ && !demo) saveSlot("auto"), saveHero(false);
+		if (!resultShown_ && !demo) keep(), saveHero(false);
 		exit = Exit::Quit;
 		break;
 	case bTab: tab_ = b.arg; break;
@@ -274,12 +279,14 @@ void Game::drawPanels()
 	case kHero: z = { 900, 640, tr("Herói", "Hero", "Héroe") }; break;
 	case kHelp: z = { 1080, 800, tr("Controles", "Controls", "Controles") }; break;
 	case kSave: z = { 900, 720, tr("Salvar partida", "Save game", "Guardar partida") }; break;
+	case kGoals: z = { 900, 620, tr("Objetivos", "Objectives", "Objetivos") }; break;
 	case kLoad: z = { 900, 720, tr("Carregar partida", "Load game", "Cargar partida") }; break;
 	default: z = { 900, 560, tr("Comércio", "Trade", "Comercio") }; break;
 	}
 	r_.rect(0, 0, W, H, rgb(0x000000, 130));
 	solid_.push_back({ 0, 0, W, H });
 	buttons_.clear();
+	if (panel_ == kScene) return panelScene();
 	// As medidas das janelas usam S; no toque elas crescem até onde couber.
 	const float keep = S;
 	S = std::min({ keep * (s_.touch ? 1.32f : 1.f), H * 0.97f / z.h, (W - float(s_.inset) * 2) * 0.97f / z.w });
@@ -289,7 +296,7 @@ void Game::drawPanels()
 	r_.gradient(r.x + 30 * S, r.y + 74 * S, r.w - 60 * S, 2 * S, rgb(0x7D6538), rgb(0x7D6538));
 	if (panel_ != kResult) {
 		Rect x { r.x + r.w - 62 * S, r.y + 14 * S, 48 * S, 48 * S };
-		bool back = panel_ != kMenu && panel_ != kCheats && panel_ != kHero && panel_ != kTrade;
+		bool back = panel_ != kMenu && panel_ != kCheats && panel_ != kHero && panel_ != kTrade && panel_ != kGoals;
 		button(x, back ? bPanel : bClose, "X", false, true, panel_ == kSpawn ? kCheats : kMenu);
 	}
 	Rect in { r.x + 30 * S, r.y + 90 * S, r.w - 60 * S, r.h - 112 * S };
@@ -301,6 +308,7 @@ void Game::drawPanels()
 	case kSpawn: panelSpawn(in); break;
 	case kHero: panelHero(in); break;
 	case kHelp: panelHelp(in); break;
+	case kGoals: panelGoals(in); break;
 	case kSave: panelSlots(in, true); break;
 	case kLoad: panelSlots(in, false); break;
 	default: panelTrade(in); break;
@@ -317,8 +325,11 @@ void Game::panelMenu(Rect r)
 	};
 	const Row rows[] = {
 		{ bClose, 0, tr("Voltar ao jogo", "Back to game", "Volver al juego"), true },
-		{ bPanel, kSave, tr("Salvar", "Save", "Guardar"), !resultShown_ },
-		{ bPanel, kLoad, tr("Carregar", "Load", "Cargar"), true },
+		{ bPanel, kGoals, tr("Objetivos", "Objectives", "Objetivos"), quest.on() },
+		{ bPanel, kSave, tr("Salvar", "Save", "Guardar"), !resultShown_ && !quest.on() },
+		{ bPanel, kLoad, tr("Carregar", "Load", "Cargar"), !quest.on() },
+		{ bQuickSave, 0, tr("Salvar", "Save", "Guardar"), !resultShown_ && quest.on() },
+		{ bQuickLoad, 0, tr("Voltar ao salvo", "Load last save", "Volver a lo guardado"), !resultShown_ && quest.on() },
 		{ bPanel, kOptions, tr("Opções", "Options", "Opciones"), true },
 		{ bPanel, kCheats, tr("Trapaças", "Cheats", "Trucos"), s_.cheatsAllowed },
 		{ bPanel, kHelp, tr("Controles", "Controls", "Controles"), true },
@@ -326,7 +337,9 @@ void Game::panelMenu(Rect r)
 		{ bResign, 0, tr("Desistir", "Resign", "Rendirse"), !resultShown_ },
 		{ bQuit, 0, tr("Salvar e sair", "Save and quit", "Guardar y salir"), true },
 	};
-	const float h = 58 * S, g = 9 * S;
+	int shown = 0;
+	for (const Row &w : rows) shown += w.show;
+	const float g = 9 * S, h = std::min(58 * S, (r.h + g) / float(shown) - g);
 	float y = r.y;
 	for (const Row &w : rows) {
 		if (!w.show) continue;
@@ -519,8 +532,8 @@ void Game::panelResult(Rect r)
 	}
 	const float w = (r.w - 40 * S) / 3, by = r.y + r.h - 62 * S;
 	button({ r.x, by, w, 60 * S }, bClose, tr("Ver o mapa", "View the map", "Ver el mapa"));
-	button({ r.x + w + 20 * S, by, w, 60 * S }, bRestart, tr("Jogar de novo", "Play again", "Jugar de nuevo"), false, canRestart);
-	button({ r.x + (w + 20 * S) * 2, by, w, 60 * S }, bQuit, tr("Voltar ao início", "Back to menu", "Volver al inicio"), true);
+	button({ r.x + w + 20 * S, by, w, 60 * S }, bRestart, quest.on() ? tr("Tentar de novo", "Try again", "Intentar de nuevo") : tr("Jogar de novo", "Play again", "Jugar de nuevo"), false, canRestart && !(quest.on() && won_));
+	button({ r.x + (w + 20 * S) * 2, by, w, 60 * S }, bQuit, quest.on() ? tr("Continuar a campanha", "Continue the campaign", "Continuar la campaña") : tr("Voltar ao início", "Back to menu", "Volver al inicio"), true);
 }
 
 void Game::panelSlots(Rect r, bool save)

@@ -84,6 +84,7 @@ void Game::bindMap()
 		if (*t) r_.release(*t);
 		*t = 0;
 	}
+	scenes_.clear(), line_ = 0, ending_ = 0, flash_ = 0, rainAt_ = 0;
 	resultShown_ = false, panel_ = kNoPanel, paused_ = false, acc_ = 0, autoSave_ = 0;
 	exit = Exit::None;
 	if (tileSize_.empty()) tileSize_.resize(1);
@@ -112,12 +113,14 @@ void Game::bindMap()
 	centerOn(float(p.startX * kCellW), float(p.startY * kCellH));
 }
 
-bool Game::startMatch(const GameSetup &setup, const std::string &mapFile, int who)
+bool Game::startMatch(const MatchConfig &m)
 {
-	if (!loadScenario(vfs_, mapFile, map_)) return false;
-	mapFile_ = mapFile, me = who;
-	if (!world.start(rules_, map_, setup)) return false;
+	if (!loadScenario(vfs_, m.map, map_)) return false;
+	mapFile_ = m.map, me = m.me, quest = m.quest;
+	if (!quest.title.empty()) map_.name = quest.title;
+	if (!world.start(rules_, map_, m.setup)) return false;
 	bindMap();
+	if (quest.on()) say(goalText(), rgb(0xFFE080));
 	return true;
 }
 
@@ -135,10 +138,13 @@ std::string clockText(i64 seconds)
 
 bool Game::saveSlot(const std::string &slot)
 {
-	if (resultShown_) return false;
+	if (resultShown_ || ending_) return false;
 	Bytes out;
-	put32(out, kSlotMagic), put32(out, 1), put32(out, u32(me)), put32(out, u32(mapFile_.size()));
-	out.insert(out.end(), mapFile_.begin(), mapFile_.end());
+	put32(out, kSlotMagic), put32(out, 2), put32(out, u32(me));
+	for (const std::string *s : { &mapFile_, &quest.token, &quest.slot, &quest.title, &quest.text }) {
+		put32(out, u32(s->size()));
+		out.insert(out.end(), s->begin(), s->end());
+	}
 	world.save(out);
 	if (!writeFile(user_ + "/saves/" + slot + ".sav", out.data(), out.size())) return false;
 	Ini meta;
@@ -157,28 +163,44 @@ bool Game::saveSlot(const std::string &slot)
 bool Game::loadSlot(const std::string &slot)
 {
 	Bytes in = readFile(user_ + "/saves/" + slot + ".sav");
-	if (in.size() < 16 || rd32(&in[0]) != kSlotMagic || rd32(&in[4]) != 1) return false;
-	u32 who = rd32(&in[8]), n = rd32(&in[12]);
-	if (who >= kMaxPlayers || n > 260 || in.size() < 16 + n) return false;
-	std::string file(in.begin() + 16, in.begin() + 16 + n);
+	if (in.size() < 16 || rd32(&in[0]) != kSlotMagic || rd32(&in[4]) != 2) return false;
+	u32 who = rd32(&in[8]);
+	if (who >= kMaxPlayers) return false;
+	size_t at = 12;
+	std::string file;
+	Quest q;
+	for (std::string *s : { &file, &q.token, &q.slot, &q.title, &q.text }) {
+		if (at + 4 > in.size()) return false;
+		const size_t n = rd32(&in[at]);
+		at += 4;
+		if (n > 4096 || at + n > in.size()) return false;
+		s->assign(reinterpret_cast<const char *>(in.data()) + at, n);
+		at += n;
+	}
 	Scenario map;
 	if (!loadScenario(vfs_, file, map)) return false;
+	if (!q.title.empty()) map.name = q.title;
 	World w;
-	if (!w.load(rules_, Bytes(in.begin() + 16 + n, in.end())) || w.w != map.w || w.h != map.h) return false;
+	if (!w.load(rules_, Bytes(in.begin() + long(at), in.end())) || w.w != map.w || w.h != map.h) return false;
 	world = std::move(w);
-	map_ = std::move(map), mapFile_ = file, me = int(who);
+	map_ = std::move(map), mapFile_ = file, me = int(who), quest = q;
 	bindMap();
 	return true;
 }
 
 void Game::quickSave()
 {
-	if (saveSlot("rapido")) say(tr("Partida salva", "Game saved", "Partida guardada"), rgb(0xB8F090));
+	if (saveSlot(slotName("rapido"))) say(tr("Partida salva", "Game saved", "Partida guardada"), rgb(0xB8F090));
+}
+
+void Game::quickLoad()
+{
+	if (!loadSlot(slotName("rapido"))) say(tr("Não há jogo rápido salvo", "No quick save found", "No hay guardado rápido"), rgb(0xFFC060));
 }
 
 void Game::saveHero(bool won)
 {
-	if (heroSaved_ || demo) return;
+	if (heroSaved_ || demo || quest.on()) return; // na campanha o herói volta pelo result.ini
 	const Player &p = world.players[size_t(me)];
 	Ini h;
 	h.load(user_ + "/hero.ini");
@@ -198,7 +220,7 @@ void Game::saveHero(bool won)
 
 void Game::finish(bool won)
 {
-	resultShown_ = true, won_ = won;
+	resultShown_ = true, won_ = won, ending_ = 0;
 	panel_ = kResult;
 	setMode(kNormal);
 	a_.stopMusic();
@@ -207,6 +229,19 @@ void Game::finish(bool won)
 	Ini r;
 	const Player &p = world.players[size_t(me)];
 	r.set("won", int(won)), r.set("map", map_.name), r.set("seconds", world.now / kTicksPerSecond), r.set("kills", p.kills), r.set("lost", p.lost);
+	if (quest.on()) {
+		r.set("campaign", quest.token);
+		const Ent *e = world.get(p.hero);
+		r.set("hero.level", e ? int(e->level) : p.heroSetup.level), r.set("hero.xp", e ? e->xp : p.heroSetup.xp), r.set("hero.points", e ? int(e->points) : p.heroSetup.points);
+		for (int i = 0; i < kAttrs; i++) r.set("hero.attr" + std::to_string(i), e ? e->attr[size_t(i)] : p.heroSetup.attr[size_t(i)]);
+		auto list = [&](const std::vector<Troop> &all, size_t most) {
+			std::string s;
+			for (size_t i = 0; i < all.size() && i < most; i++) s += fmt("%s%s:%d:%d:%d:", i ? "|" : "", all[i].code.str().c_str(), all[i].level, all[i].xp, all[i].tag) + all[i].name;
+			return s;
+		};
+		r.set("retinue", list(won ? world.troopsOf(me, true) : p.survivors, 99));
+		if (won) r.set("veterans", list(world.troopsOf(me, false), 12));
+	}
 	r.save(user_ + "/result.ini");
 }
 
@@ -249,10 +284,13 @@ void Game::frame(double dt)
 			acc_ -= 1.0 / kTicksPerSecond;
 			world.tick();
 			consumeEvents();
+			if (!scenes_.empty() || ending_) break;
 		}
 		autoSave_ += dt;
-		if (autoSave_ > 300 && !demo) autoSave_ = 0, saveSlot("auto");
+		if (autoSave_ > 300 && !demo) autoSave_ = 0, saveSlot(slotName("auto"));
 	}
+	if (panel_ == kNoPanel && !scenes_.empty()) panel_ = kScene, lineAt_ = real_;
+	if (panel_ == kNoPanel && ending_) finish(ending_ == 1);
 	if (panel_ == kNoPanel) scrollStep(dt);
 	cleanSelection();
 	// Segurar o dedo: caixa de seleção no mapa, explicação em cima de um botão.
@@ -888,6 +926,11 @@ void Game::event(const SDL_Event &e)
 void Game::key(int sym, int mods)
 {
 	const bool ctrl = mods & KMOD_CTRL, shift = mods & KMOD_SHIFT;
+	if (panel_ == kScene) {
+		if (sym == SDLK_ESCAPE || sym == SDLK_AC_BACK) nextLine(true);
+		else if (sym == SDLK_SPACE || sym == SDLK_RETURN || sym == SDLK_KP_ENTER) nextLine(false);
+		return;
+	}
 	if (sym == SDLK_ESCAPE || sym == SDLK_AC_BACK) {
 		if (panel_ == kResult) return;
 		if (panel_ == kNoPanel && mode_ != kNormal) setMode(kNormal);
@@ -905,11 +948,14 @@ void Game::key(int sym, int mods)
 	if (panel_ != kNoPanel) return;
 	switch (sym) {
 	case SDLK_F1: selectHero(false); return;
+	case SDLK_F4:
+		if (quest.on()) panel_ = kGoals;
+		return;
 	case SDLK_F2: selectIdleBuilder(); return;
 	case SDLK_F3: selectArmy(); return;
 	case SDLK_F5: quickSave(); return;
 	case SDLK_F9:
-		if (!loadSlot("rapido")) say(tr("Não há jogo rápido salvo", "No quick save found", "No hay guardado rápido"), rgb(0xFFC060));
+		quickLoad();
 		return;
 	case SDLK_PAUSE:
 	case SDLK_p: paused_ = !paused_; return;

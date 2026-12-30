@@ -56,7 +56,7 @@ struct App {
 		switch (e.type) {
 		case SDL_QUIT: quit = true; return;
 		case SDL_APP_WILLENTERBACKGROUND:
-			if (game && game->exit == Exit::None && !game->demo) game->saveSlot("auto");
+			if (game && game->exit == Exit::None && !game->demo) game->keep();
 			if (game) game->onSettings();
 			audio.pause(true);
 			r.suspend();
@@ -147,7 +147,7 @@ struct App {
 				c.save(config);
 			};
 			loading(0.1f, tr("Preparando o mapa", "Preparing the map", "Preparando el mapa"));
-			bool ok = slot.empty() ? g.startMatch(mc.setup, mc.map, mc.me) : g.loadSlot(slot);
+			bool ok = slot.empty() ? g.startMatch(mc) : g.loadSlot(slot);
 			if (!ok) return fail(slot.empty() ? tr("Não foi possível abrir o mapa", "Could not open the map", "No se pudo abrir el mapa") : tr("Não foi possível abrir a partida salva", "Could not open the saved game", "No se pudo abrir la partida guardada"));
 			slot.clear();
 			g.preload([&](float k) { loading(0.15f + 0.85f * k, tr("Reunindo os exércitos", "Gathering the armies", "Reuniendo los ejércitos")); });
@@ -157,6 +157,7 @@ struct App {
 			g.onSettings();
 			if (g.exit != Exit::Restart) break;
 			m.set("seed", m.num("seed", 1) + 1);
+			remove((user + "/result.ini").c_str()); // tentar de novo desfaz o resultado
 		}
 		return true;
 	}
@@ -182,7 +183,7 @@ struct App {
 				if (left > 0.001) SDL_Delay(u32(left * 1000));
 			}
 		}
-		if (quit && g.exit == Exit::None && !g.demo) g.saveSlot("auto");
+		if (quit && g.exit == Exit::None && !g.demo) g.keep();
 	}
 
 	void close()
