@@ -96,7 +96,7 @@ private fun bonusText(b: Bonus, v: Int): String {
         Bonus.MANA_REGEN -> tr("$n% de regeneração de mana", "$n% de regeneración de maná", "$n% mana regeneration")
         Bonus.RESIST -> tr("$n de resistência", "$n de resistencia", "$n resistance")
         Bonus.MORALE -> tr("$n de moral das tropas", "$n de moral de las tropas", "$n troop morale")
-        Bonus.COMMAND -> tr("$n no limite do exército", "$n al límite del ejército", "$n army limit")
+        Bonus.COMMAND -> tr("$n no raio de comando", "$n al radio de mando", "$n command radius")
         Bonus.ATTACK_SPEED -> tr("${n}0% de rapidez no ataque", "${n}0% de rapidez de ataque", "${n}0% attack speed")
         Bonus.SPELL -> tr("$n de força das magias", "$n de poder de hechizos", "$n spell power")
         Bonus.VAMPIRE -> tr("Vida roubada a cada golpe ($n)", "Roba vida en cada golpe ($n)", "Steals life with each hit ($n)")

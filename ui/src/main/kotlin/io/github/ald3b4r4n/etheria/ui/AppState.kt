@@ -4,6 +4,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Castle
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Shield
@@ -27,6 +28,7 @@ enum class Screen(private val pt: String, private val es: String, private val en
     BATTLE("Batalha", "Batalla", "Battle", Icons.Rounded.Map),
     HERO("Herói", "Héroe", "Hero", Icons.Rounded.Shield),
     SAVES("Saves", "Partidas", "Saves", Icons.Rounded.Save),
+    KEYS("Atalhos", "Atajos", "Shortcuts", Icons.Rounded.Keyboard),
     SETTINGS("Ajustes", "Ajustes", "Settings", Icons.Rounded.Tune),
     ABOUT("Sobre", "Info", "About", Icons.Rounded.Info);
 

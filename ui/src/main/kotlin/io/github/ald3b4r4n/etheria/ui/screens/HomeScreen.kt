@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.HeartBroken
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Inventory2
+import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material3.Icon
@@ -44,7 +45,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.ald3b4r4n.etheria.core.Format
@@ -97,7 +97,8 @@ fun HomeScreen(state: AppState, wide: Boolean) {
             }
         }
         SectionTitle(tr("Comandos", "Controles", "Controls"))
-        Controls(state.platform.isDesktop)
+        HintCard(firstHints(state.platform.isDesktop))
+        OutlineButton(tr("Ver todos os atalhos", "Ver todos los atajos", "See every shortcut"), { state.go(Screen.KEYS) }, icon = Icons.Rounded.Keyboard)
         if (data is DataState.Ready) DataCard(state, data)
     }
 }
@@ -170,12 +171,13 @@ fun DataCard(state: AppState, data: DataState) {
             when (data) {
                 DataState.Missing -> {
                     CardHeader(Icons.Rounded.Inventory2, tr("Traga a sua cópia do jogo", "Trae tu copia del juego", "Bring your copy of the game"),
-                        tr("Warlords Battlecry III, versão 1.03, instalado", "Warlords Battlecry III, versión 1.03, instalado", "Warlords Battlecry III, version 1.03, installed"))
+                        tr("Warlords Battlecry III, versão 1.03 em inglês, instalado", "Warlords Battlecry III, versión 1.03 en inglés, instalado", "Warlords Battlecry III, version 1.03 in English, installed"))
                     Text(
                         if (platform.isDesktop) tr("Escolha a pasta onde o jogo está instalado, a que tem Assets, English e Scenario dentro. O Etheria só lê: nada é copiado nem alterado.", "Elige la carpeta donde está instalado el juego, la que tiene Assets, English y Scenario dentro. Etheria solo lee: no copia ni cambia nada.", "Pick the folder where the game is installed, the one with Assets, English and Scenario inside. Etheria only reads it: nothing is copied or changed.")
                         else tr("Copie a pasta do jogo instalado do PC para o celular (ou um .zip dela) e escolha aqui. O Etheria guarda uma cópia própria, sem os vídeos: depois você pode apagar a original do celular. Precisa de 1 GB livre.", "Copia la carpeta del juego instalado del PC al móvil (o un .zip de ella) y elígela aquí. Etheria guarda su propia copia, sin los videos: luego puedes borrar la original del móvil. Necesita 1 GB libre.", "Copy the installed game folder from your PC to the phone (or a .zip of it) and pick it here. Etheria keeps its own copy, without the videos, so you can delete the original from the phone afterwards. It needs 1 GB free."),
                         style = MaterialTheme.typography.bodyMedium,
                     )
+                    Muted(tr("Não servem o instalador (.exe), imagem de CD (.iso), .rar ou .7z. Para conferir a versão: Battlecry III.exe, Propriedades, Detalhes: 1.0.3.0.", "No sirven el instalador (.exe), una imagen de CD (.iso), .rar ni .7z. Para comprobar la versión: Battlecry III.exe, Propiedades, Detalles: 1.0.3.0.", "The installer (.exe), a CD image (.iso), .rar or .7z won't work. To check the version: Battlecry III.exe, Properties, Details: 1.0.3.0."))
                     Sources(state)
                 }
                 is DataState.Working -> {
@@ -202,34 +204,5 @@ fun DataCard(state: AppState, data: DataState) {
 fun Sources(state: AppState) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         state.platform.importSources.forEach { s -> OutlineButton(s.title, { state.platform.startImport(s.id) }, icon = Icons.Rounded.FolderOpen) }
-    }
-}
-
-@Composable
-private fun Controls(desktop: Boolean) {
-    val rows = if (desktop) listOf(
-        tr("Botão esquerdo", "Botón izquierdo", "Left button") to tr("seleciona; arrastando, seleciona a área", "selecciona; arrastrando, selecciona el área", "selects; dragging selects an area"),
-        tr("Botão direito", "Botón derecho", "Right button") to tr("move, ataca, constrói ou converte", "mueve, ataca, construye o convierte", "moves, attacks, builds or converts"),
-        tr("Roda do mouse", "Rueda del ratón", "Mouse wheel") to tr("aproxima e afasta", "acerca y aleja", "zooms in and out"),
-        "F1 · F2 · F3" to tr("herói, construtor parado, exército", "héroe, constructor libre, ejército", "hero, idle builder, army"),
-        "F5 · F9 · F10" to tr("salvar, carregar, trapaças", "guardar, cargar, trucos", "save, load, cheats"),
-        tr("Ctrl + número", "Ctrl + número", "Ctrl + number") to tr("cria um grupo; o número chama de volta", "crea un grupo; el número lo llama", "makes a group; the number calls it back"),
-    ) else listOf(
-        tr("Tocar", "Tocar", "Tap") to tr("seleciona; com tropas escolhidas, dá a ordem", "selecciona; con tropas elegidas, da la orden", "selects; with troops chosen, gives the order"),
-        tr("Arrastar com um dedo", "Arrastrar con un dedo", "Drag with one finger") to tr("move a câmera", "mueve la cámara", "moves the camera"),
-        tr("Segurar e arrastar", "Mantener y arrastrar", "Hold and drag") to tr("seleciona a área", "selecciona el área", "selects an area"),
-        tr("Pinça com dois dedos", "Pellizcar con dos dedos", "Two-finger pinch") to tr("aproxima e afasta", "acerca y aleja", "zooms in and out"),
-        tr("Segurar um botão", "Mantener un botón", "Hold a button") to tr("mostra o que ele faz e quanto custa", "muestra qué hace y cuánto cuesta", "shows what it does and its cost"),
-        tr("Botões da esquerda", "Botones de la izquierda", "Left-side buttons") to tr("herói, construtor parado, exército e seleção", "héroe, constructor libre, ejército y selección", "hero, idle builder, army and selection"),
-    )
-    EtheriaCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            rows.forEach { (key, what) ->
-                Row {
-                    Text(key, Modifier.weight(0.42f), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                    Text(what, Modifier.weight(0.58f), style = MaterialTheme.typography.bodyMedium)
-                }
-            }
-        }
     }
 }

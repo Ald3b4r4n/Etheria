@@ -54,6 +54,10 @@ import io.github.ald3b4r4n.etheria.ui.components.SectionTitle
 import io.github.ald3b4r4n.etheria.ui.components.SliderRow
 import io.github.ald3b4r4n.etheria.ui.components.SwitchRow
 
+/** As mesmas alturas da tela de opções do jogo (kLines, em game.h). */
+private val kResolutions: List<Pair<Int, String>>
+    get() = listOf(0 to tr("Da tela", "De la pantalla", "Screen"), 360 to "360p", 480 to "480p", 540 to "540p", 720 to "720p", 900 to "900p", 1080 to "Full HD", 1440 to "1440p", 2160 to "4K", 4320 to "8K")
+
 @Composable
 fun SettingsScreen(state: AppState) {
     val config by state.config.collectAsState()
@@ -69,6 +73,15 @@ fun SettingsScreen(state: AppState) {
             Column(Modifier.padding(vertical = 8.dp)) {
                 ChoiceChips(tr("Estilo", "Estilo", "Style"), ImagePreset.entries.map<ImagePreset, Pair<ImagePreset?, String>> { it to it.label }, ImagePreset.of(config)) { p -> if (p != null) state.setConfig(p.values) }
                 Muted((ImagePreset.of(config))?.hint ?: tr("Ajustes seus, diferentes dos estilos prontos.", "Ajustes tuyos, distintos de los estilos listos.", "Your own settings, different from the ready-made styles."), Modifier.padding(horizontal = 18.dp))
+                val lines = num("video.height", 0f).toInt()
+                ChoiceChips(tr("Resolução", "Resolución", "Resolution"), kResolutions, lines) { state.setConfig("video.height", it) }
+                Muted(
+                    if (lines == 0) tr("A da tela do aparelho: a melhor escolha na maioria dos casos.", "La de la pantalla del aparato: la mejor opción en la mayoría de los casos.", "The one your screen uses: the best choice in most cases.")
+                    else if (lines < 1080) tr("Mais leve e mais simples. A interface continua nítida.", "Más ligera y más simple. La interfaz sigue nítida.", "Lighter and simpler. The interface stays sharp.")
+                    else if (lines <= 1440) tr("Se passar da resolução da tela, a imagem é desenhada maior e reduzida, com contornos mais limpos.", "Si supera la resolución de la pantalla, la imagen se dibuja más grande y se reduce, con contornos más limpios.", "Above your screen's own resolution, the picture is drawn larger and scaled down, with cleaner outlines.")
+                    else tr("Pesada: exige uma boa placa de vídeo. Se ela não aguentar, o jogo volta para a resolução da tela.", "Pesada: exige una buena tarjeta gráfica. Si no la soporta, el juego vuelve a la resolución de la pantalla.", "Heavy: needs a good graphics card. If it can't handle it, the game goes back to the screen's resolution."),
+                    Modifier.padding(horizontal = 18.dp),
+                )
                 ChoiceChips(
                     tr("Ampliação", "Ampliación", "Upscaling"),
                     listOf("fsr" to "AMD FSR 1.0", "bicubic" to tr("Bicúbica", "Bicúbica", "Bicubic"), "sharp" to tr("Pixels nítidos", "Píxeles nítidos", "Sharp pixels"), "nearest" to tr("Original", "Original", "Original")),
@@ -83,6 +96,7 @@ fun SettingsScreen(state: AppState) {
                 ) { state.setConfig("video.fps", it) }
                 if (desktop) {
                     ChoiceChips(tr("Janela", "Ventana", "Window"), listOf("full" to tr("Tela cheia", "Pantalla completa", "Full screen"), "window" to tr("Em janela", "En ventana", "Windowed")), config["window.mode"] ?: "full") { state.setConfig("window.mode", it) }
+                    if (config["window.mode"] == "window") Muted(tr("Em janela, a resolução também é o tamanho dela, até onde a tela deixar.", "En ventana, la resolución también es su tamaño, hasta donde la pantalla lo permita.", "In a window, the resolution is also its size, as far as the screen allows."), Modifier.padding(horizontal = 18.dp))
                     SwitchRow(tr("Sincronizar com a tela", "Sincronizar con la pantalla", "Vertical sync"), tr("Evita cortes na imagem", "Evita cortes en la imagen", "Prevents tearing"), on("video.vsync", true)) { state.setConfig("video.vsync", it) }
                 }
                 Row(Modifier.fillMaxWidth().clickable { details = !details }.padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {

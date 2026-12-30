@@ -58,6 +58,7 @@ import io.github.ald3b4r4n.etheria.ui.screens.BattleScreen
 import io.github.ald3b4r4n.etheria.ui.screens.HeroScreen
 import io.github.ald3b4r4n.etheria.ui.screens.CampaignScreen
 import io.github.ald3b4r4n.etheria.ui.screens.HomeScreen
+import io.github.ald3b4r4n.etheria.ui.screens.KeysScreen
 import io.github.ald3b4r4n.etheria.ui.screens.SavesScreen
 import io.github.ald3b4r4n.etheria.ui.screens.SettingsScreen
 import io.github.ald3b4r4n.etheria.ui.theme.Brand
@@ -109,6 +110,7 @@ private fun Frame(state: AppState) {
                         Screen.BATTLE -> BattleScreen(state, wide)
                         Screen.HERO -> HeroScreen(state, wide)
                         Screen.SAVES -> SavesScreen(state)
+                        Screen.KEYS -> KeysScreen(state)
                         Screen.SETTINGS -> SettingsScreen(state)
                         Screen.ABOUT -> AboutScreen(state)
                     }
@@ -121,9 +123,10 @@ private fun Frame(state: AppState) {
 @Composable
 private fun BottomBar(state: AppState, screen: Screen) {
     NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
-        Screen.entries.forEach { s ->
+        // Os atalhos não cabem aqui: no celular em pé, abrem pelo Início.
+        Screen.entries.filter { it != Screen.KEYS }.forEach { s ->
             NavigationBarItem(
-                selected = s == screen,
+                selected = s == screen || (s == Screen.HOME && screen == Screen.KEYS),
                 onClick = { state.go(s) },
                 icon = { Icon(s.icon, s.label) },
                 // Sete telas numa barra estreita: letra um pouco menor, para nenhum nome sair cortado.
@@ -152,8 +155,9 @@ private fun SideBar(state: AppState, screen: Screen, full: Boolean, low: Boolean
         if (!low) Emblem(if (full) 124.dp else 54.dp)
         if (full) Text("ETHERIA", style = MaterialTheme.typography.titleLarge.copy(letterSpacing = 4.sp), color = Brand.Gold)
         if (!low) Spacer(Modifier.height(if (full) 14.dp else 4.dp))
-        Screen.entries.forEach { s ->
-            val selected = s == screen
+        // Com o celular deitado, os atalhos também abrem pelo Início: as outras telas já enchem a altura.
+        Screen.entries.filter { !low || it != Screen.KEYS }.forEach { s ->
+            val selected = s == screen || (low && s == Screen.HOME && screen == Screen.KEYS)
             val item = Modifier.fillMaxWidth().clip(CutShape)
                 .then(if (selected) Modifier.background(Brand.Gold.copy(alpha = 0.14f)).border(1.dp, Brand.gold, CutShape) else Modifier)
                 .clickable { state.go(s) }
