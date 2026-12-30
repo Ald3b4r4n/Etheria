@@ -73,7 +73,7 @@ fun HeroScreen(state: AppState, wide: Boolean) {
                 tr("Força", "Fuerza", "Strength") to tr("vida e dano", "vida y daño", "life and damage"),
                 tr("Destreza", "Destreza", "Dexterity") to tr("combate e velocidade", "combate y velocidad", "combat and speed"),
                 tr("Inteligência", "Inteligencia", "Intelligence") to tr("mana e poder das magias", "maná y poder de los hechizos", "mana and spell power"),
-                tr("Carisma", "Carisma", "Charisma") to tr("limite do exército e conversão", "límite del ejército y conversión", "army limit and conversion"),
+                tr("Carisma", "Carisma", "Charisma") to tr("exército, raio de comando e conversão", "ejército, radio de mando y conversión", "army, command radius and conversion"),
             )
             Column(Modifier.padding(vertical = 10.dp)) {
                 names.forEachIndexed { i, (name, what) ->
