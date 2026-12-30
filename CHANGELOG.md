@@ -13,4 +13,5 @@ Primeira versão pública, para Android e Windows.
 - Atualização automática pelo GitHub, com verificação SHA-256.
 - Português, inglês e espanhol.
 
-Ainda não há campanha nem jogo em rede.
+Ainda não há campanha nem jogo em rede. No Windows o jogo foi conferido em execução; no Android, esta é
+a primeira versão a ir para um aparelho. Se algo falhar, **Ajustes → Copiar o registro** ajuda a relatar.
