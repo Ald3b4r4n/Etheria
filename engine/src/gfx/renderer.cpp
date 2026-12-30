@@ -32,6 +32,9 @@ const u32 kBlurFrag[] = {
 const u32 kFinalFrag[] = {
 #include "shaders/final.frag.inc"
 };
+const u32 kPresentFrag[] = {
+#include "shaders/present.frag.inc"
+};
 
 constexpr int kFrames = 2, kPaletteRows = 4096;
 constexpr VkFormat kTargetFormat = VK_FORMAT_R8G8B8A8_UNORM;
@@ -110,6 +113,7 @@ struct Renderer::Impl {
 	VkPipelineLayout layout = VK_NULL_HANDLE;
 	VkRenderPass passTarget = VK_NULL_HANDLE, passSwap = VK_NULL_HANDLE;
 	VkPipeline spriteWorld = VK_NULL_HANDLE, spriteUi = VK_NULL_HANDLE, easu = VK_NULL_HANDLE, smooth = VK_NULL_HANDLE, blur = VK_NULL_HANDLE, final_ = VK_NULL_HANDLE;
+	VkPipeline finalCanvas = VK_NULL_HANDLE, present = VK_NULL_HANDLE; // quando a resolução escolhida não é a da tela
 	Frame frames[kFrames];
 	int frame = 0;
 	Buffer indices;
@@ -118,7 +122,8 @@ struct Renderer::Impl {
 	std::vector<Memory> matchMem;
 	TexId palette = 0;
 	std::unordered_map<u64, int> rowCache;
-	Target world, smoothed, upscaled, glowA, glowB;
+	Target world, smoothed, upscaled, glowA, glowB, canvas;
+	int refused = 0; // resolução que não coube na memória da placa
 
 	enum Pass { None, World, Ui } pass = None;
 	bool worldDrawn = false;
@@ -507,19 +512,21 @@ struct Renderer::Impl {
 
 	bool createPipelines(VkRenderPass screenPass)
 	{
-		VkShaderModule sv = module(kSpriteVert), sf = module(kSpriteFrag), qv = module(kScreenVert), ef = module(kEasuFrag), mf = module(kSmoothFrag), bf = module(kBlurFrag), ff = module(kFinalFrag);
+		VkShaderModule sv = module(kSpriteVert), sf = module(kSpriteFrag), qv = module(kScreenVert), ef = module(kEasuFrag), mf = module(kSmoothFrag), bf = module(kBlurFrag), ff = module(kFinalFrag), pf = module(kPresentFrag);
 		if (!spriteWorld) {
 			spriteWorld = pipeline(sv, sf, passTarget, true);
 			easu = pipeline(qv, ef, passTarget, false);
 			smooth = pipeline(qv, mf, passTarget, false);
 			blur = pipeline(qv, bf, passTarget, false);
+			finalCanvas = pipeline(qv, ff, passTarget, false);
 		}
 		if (!spriteUi) {
 			spriteUi = pipeline(sv, sf, screenPass, true);
 			final_ = pipeline(qv, ff, screenPass, false);
+			present = pipeline(qv, pf, screenPass, false);
 		}
-		for (VkShaderModule m : { sv, sf, qv, ef, mf, bf, ff }) vkDestroyShaderModule(dev, m, nullptr);
-		return spriteWorld && easu && smooth && blur && spriteUi && final_ ? true : fail("a placa recusou os sombreadores");
+		for (VkShaderModule m : { sv, sf, qv, ef, mf, bf, ff, pf }) vkDestroyShaderModule(dev, m, nullptr);
+		return spriteWorld && easu && smooth && blur && spriteUi && final_ && finalCanvas && present ? true : fail("a placa recusou os sombreadores");
 	}
 
 	void destroySwapchain()
@@ -582,7 +589,7 @@ struct Renderer::Impl {
 		if (VkResult v = vkCreateSwapchainKHR(dev, &ci, nullptr, &swap); v != VK_SUCCESS) return fail("nao foi possivel usar a tela", v);
 		if (!passSwap || swapFormat != pick.format) {
 			if (passSwap) vkDestroyRenderPass(dev, passSwap, nullptr);
-			for (VkPipeline *p : { &spriteUi, &final_ }) {
+			for (VkPipeline *p : { &spriteUi, &final_, &present }) {
 				if (*p) vkDestroyPipeline(dev, *p, nullptr);
 				*p = VK_NULL_HANDLE;
 			}
@@ -752,7 +759,7 @@ void Renderer::shutdown()
 		}
 		v.freeBuffer(v.indices);
 		v.destroySwapchain();
-		for (VkPipeline p : { v.spriteWorld, v.spriteUi, v.easu, v.smooth, v.blur, v.final_ })
+		for (VkPipeline p : { v.spriteWorld, v.spriteUi, v.easu, v.smooth, v.blur, v.final_, v.finalCanvas, v.present })
 			if (p) vkDestroyPipeline(v.dev, p, nullptr);
 		for (VkRenderPass p : { v.passTarget, v.passSwap })
 			if (p) vkDestroyRenderPass(v.dev, p, nullptr);
@@ -1006,14 +1013,24 @@ void Renderer::beginUi()
 	VkDescriptorSet blank = v.tex[0].set, src = blank, glow = blank;
 	const VideoOptions &o = v.opt;
 	PushData fin {};
+	int outW = width_, outH = height_;
 	if (world) {
 		noClip();
+		if (o.height > 0 && o.height != height_ && o.height != v.refused) {
+			const double most = v.props.limits.maxImageDimension2D, k = std::min(double(o.height) / height_, most / std::max(width_, height_));
+			outW = std::max(16, int(std::lround(width_ * k))), outH = std::max(16, int(std::lround(height_ * k)));
+			if (!v.makeTarget(v.canvas, outW, outH) || (o.upscale == Upscale::Fsr && !v.makeTarget(v.upscaled, outW, outH))) {
+				logf("video: %dx%d nao cabe na placa, fica a resolucao da tela", outW, outH);
+				v.freeTarget(v.canvas), v.freeTarget(v.upscaled);
+				v.refused = o.height, outW = width_, outH = height_;
+			}
+		} else if (v.canvas.image) v.freeTarget(v.canvas);
 		v.makeTarget(v.world, v.viewW, v.viewH);
 		v.beginPass(cb, v.passTarget, v.world.fb, v.viewW, v.viewH);
 		flush(true);
 		vkCmdEndRenderPass(cb);
 		Impl::Target *cur = &v.world;
-		if (o.smooth && v.viewW * 2 <= int(v.props.limits.maxImageDimension2D) && float(width_) / float(v.viewW) >= 1.4f) {
+		if (o.smooth && v.viewW * 2 <= int(v.props.limits.maxImageDimension2D) && float(outW) / float(v.viewW) >= 1.4f) {
 			v.makeTarget(v.smoothed, v.viewW * 2, v.viewH * 2);
 			v.beginPass(cb, v.passTarget, v.smoothed.fb, v.smoothed.w, v.smoothed.h);
 			PushData p {};
@@ -1038,25 +1055,35 @@ void Renderer::beginUi()
 			glow = v.glowB.linear;
 		}
 		int kind = 0;
-		if (o.upscale == Upscale::Fsr) {
-			v.makeTarget(v.upscaled, width_, height_);
+		if (o.upscale == Upscale::Fsr && outW >= v.viewW) {
+			v.makeTarget(v.upscaled, outW, outH);
 			PushData p {};
 			float k = float(cur->w) / float(v.viewW);
 			p.v[0] = float(cur->w), p.v[1] = float(cur->h), p.v[2] = float(cur->w) - k, p.v[3] = float(cur->h) - k;
-			p.v[4] = float(width_), p.v[5] = float(height_), p.v[6] = v.fracX * k, p.v[7] = v.fracY * k;
-			v.beginPass(cb, v.passTarget, v.upscaled.fb, width_, height_);
+			p.v[4] = float(outW), p.v[5] = float(outH), p.v[6] = v.fracX * k, p.v[7] = v.fracY * k;
+			v.beginPass(cb, v.passTarget, v.upscaled.fb, outW, outH);
 			v.screenQuad(cb, v.easu, cur->linear, blank, p);
 			vkCmdEndRenderPass(cb);
 			cur = &v.upscaled;
 		} else kind = o.upscale == Upscale::Nearest ? 1 : o.upscale == Upscale::Sharp ? 2 : 3;
 		src = kind == 1 ? cur->nearest : cur->linear;
-		float f[20] = { float(cur->w), float(cur->h), float(kind), o.sharpness, float(width_), float(height_), o.glow, v.time,
+		float f[20] = { float(cur->w), float(cur->h), float(kind), o.sharpness, float(outW), float(outH), o.glow, v.time,
 			o.vibrance, o.contrast, o.gamma, o.brightness, o.crt, o.vignette, o.deband, o.warmth,
 			v.fracX / float(v.viewW), v.fracY / float(v.viewH), float(v.viewW - 1) / float(v.viewW), float(v.viewH - 1) / float(v.viewH) };
 		memcpy(fin.v, f, sizeof f);
 	}
+	const bool other = outW != width_ || outH != height_;
+	if (other) {
+		v.beginPass(cb, v.passTarget, v.canvas.fb, outW, outH);
+		v.screenQuad(cb, v.finalCanvas, src, glow, fin);
+		vkCmdEndRenderPass(cb);
+	}
 	v.beginPass(cb, v.screenPass(), v.screenFb(), width_, height_);
-	if (world) v.screenQuad(cb, v.final_, src, glow, fin);
+	if (other) {
+		PushData p {};
+		p.v[0] = float(outW), p.v[1] = float(outH), p.v[2] = o.upscale == Upscale::Nearest, p.v[4] = float(width_), p.v[5] = float(height_);
+		v.screenQuad(cb, v.present, v.canvas.linear, blank, p);
+	} else if (world) v.screenQuad(cb, v.final_, src, glow, fin);
 	v.pass = Impl::Ui;
 }
 

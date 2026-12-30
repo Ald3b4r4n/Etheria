@@ -52,7 +52,12 @@ void Game::press(const Button &b)
 	case bAttack: mode(kAimAttack); break;
 	case bPatrol: mode(kAimPatrol); break;
 	case bRepair: mode(kAimRepair); break;
-	case bConvertCmd: mode(kAimConvert); break;
+	case bConvertCmd:
+		if (mode_ == kAimConvert) setMode(kNormal);
+		else convertHere();
+		break;
+	case bRadius: radius_ = !radius_; break;
+	case bTurn: turn(); break;
 	case bEnterCmd: mode(kAimEnter); break;
 	case bRally: mode(kAimRally); break;
 	case bHold:
@@ -167,6 +172,7 @@ void Game::press(const Button &b)
 	case bPage: page_ = std::max(0, page_ + b.arg); break;
 	case bChoice:
 		if (b.arg < 10) s_.video.upscale = Upscale(b.arg);
+		else if (b.arg >= 20) s_.video.height = kLines[std::clamp(b.arg - 20, 0, int(std::size(kLines)) - 1)];
 		else {
 			static const int fps[] = { 0, 30, 60, 90, 120 };
 			s_.video.fps = fps[std::clamp(b.arg - 10, 0, 4)];
@@ -277,7 +283,7 @@ void Game::drawPanels()
 	case kResult: z = { 1080, 700, won_ ? tr("Vitória", "Victory", "Victoria") : tr("Derrota", "Defeat", "Derrota") }; break;
 	case kSpawn: z = { 1180, 800, tr("Criar tropas", "Create troops", "Crear tropas") }; break;
 	case kHero: z = { 900, 640, tr("Herói", "Hero", "Héroe") }; break;
-	case kHelp: z = { 1080, 800, tr("Controles", "Controls", "Controles") }; break;
+	case kHelp: z = { 1080, 800, tr("Atalhos", "Shortcuts", "Atajos") }; break;
 	case kSave: z = { 900, 720, tr("Salvar partida", "Save game", "Guardar partida") }; break;
 	case kGoals: z = { 900, 620, tr("Objetivos", "Objectives", "Objetivos") }; break;
 	case kLoad: z = { 900, 720, tr("Carregar partida", "Load game", "Cargar partida") }; break;
@@ -307,7 +313,7 @@ void Game::drawPanels()
 	case kResult: panelResult(in); break;
 	case kSpawn: panelSpawn(in); break;
 	case kHero: panelHero(in); break;
-	case kHelp: panelHelp(in); break;
+	case kHelp: panelKeys(in); break;
 	case kGoals: panelGoals(in); break;
 	case kSave: panelSlots(in, true); break;
 	case kLoad: panelSlots(in, false); break;
@@ -332,7 +338,7 @@ void Game::panelMenu(Rect r)
 		{ bQuickLoad, 0, tr("Voltar ao salvo", "Load last save", "Volver a lo guardado"), !resultShown_ && quest.on() },
 		{ bPanel, kOptions, tr("Opções", "Options", "Opciones"), true },
 		{ bPanel, kCheats, tr("Trapaças", "Cheats", "Trucos"), s_.cheatsAllowed },
-		{ bPanel, kHelp, tr("Controles", "Controls", "Controles"), true },
+		{ bPanel, kHelp, tr("Atalhos", "Shortcuts", "Atajos"), true },
 		{ bRestart, 0, tr("Recomeçar", "Restart", "Reiniciar"), canRestart },
 		{ bResign, 0, tr("Desistir", "Resign", "Rendirse"), !resultShown_ },
 		{ bQuit, 0, tr("Salvar e sair", "Save and quit", "Guardar y salir"), true },
@@ -350,9 +356,9 @@ void Game::panelMenu(Rect r)
 
 void Game::panelOptions(Rect r)
 {
-	const char *tabs[] = { tr("Imagem", "Image", "Imagen"), tr("Som", "Sound", "Sonido"), tr("Interface", "Interface", "Interfaz") };
-	const float tw = (r.w - 20 * S) / 3;
-	for (int i = 0; i < 3; i++) button({ r.x + float(i) * (tw + 10 * S), r.y, tw, 50 * S }, bTab, tabs[i], tab_ == i, true, i);
+	const char *tabs[] = { tr("Imagem", "Image", "Imagen"), tr("Som", "Sound", "Sonido"), tr("Interface", "Interface", "Interfaz"), tr("Atalhos", "Shortcuts", "Atajos") };
+	const float tw = (r.w - 30 * S) / 4;
+	for (int i = 0; i < 4; i++) button({ r.x + float(i) * (tw + 10 * S), r.y, tw, 50 * S }, bTab, tabs[i], tab_ == i, true, i);
 	const float half = (r.w - 40 * S) / 2, top = r.y + 68 * S;
 	auto line = [&](int col, float row, int id, const char *label, const std::string &shown) {
 		float lo, hi;
@@ -361,6 +367,7 @@ void Game::panelOptions(Rect r)
 	};
 	auto pct = [](float v) { return fmt("%d%%", int(std::lround(v * 100))); };
 	auto flip = [&](int col, float row, int id, const char *label, bool on) { toggle({ r.x + float(col) * (half + 40 * S), top + row * 62 * S, half, 48 * S }, id, label, on); };
+	if (tab_ == 3) return panelKeys({ r.x, top, r.w, r.y + r.h - top });
 	if (tab_ == 0) {
 		const VideoOptions &v = s_.video;
 		t_.draw(Font::Body, 23 * S, r.x, top + 8 * S, tr("Ampliação", "Upscaling", "Escalado"), kPale);
@@ -386,6 +393,12 @@ void Game::panelOptions(Rect r)
 		const int val[] = { 0, 30, 60, 90, 120 };
 		float x = r.x + half + 40 * S, w = (half - 24 * S) / 5;
 		for (int i = 0; i < 5; i++) button({ x + float(i) * (w + 6 * S), top + 7.9f * 62 * S, w, 46 * S }, bChoice, fps[i], v.fps == val[i], true, 10 + i);
+		const float ly = top + 8.8f * 62 * S, n = float(std::size(kLines)), lw = (r.w - 170 * S) / n;
+		t_.draw(Font::Body, 23 * S, r.x, ly + 8 * S, tr("Resolução", "Resolution", "Resolución"), kPale);
+		for (size_t i = 0; i < std::size(kLines); i++) {
+			const int l = kLines[i];
+			button({ r.x + 170 * S + float(i) * lw, ly, lw - 6 * S, 46 * S }, bChoice, !l ? std::string(tr("Tela", "Screen", "Pantalla")) : l == 2160 ? "4K" : l == 4320 ? "8K" : fmt("%dp", l), v.height == l, true, 20 + int(i));
+		}
 		return;
 	}
 	if (tab_ == 1) {
@@ -574,7 +587,7 @@ void Game::panelTrade(Rect r)
 	}
 }
 
-void Game::panelHelp(Rect r)
+void Game::panelKeys(Rect r)
 {
 	struct Row {
 		const char *key, *text;
@@ -589,6 +602,9 @@ void Game::panelHelp(Rect r)
 			{ tr("Tocar no chão", "Tap the ground", "Tocar el suelo"), tr("manda as tropas selecionadas para lá", "sends the selected troops there", "envía allí las tropas seleccionadas") },
 			{ tr("Tocar num inimigo", "Tap an enemy", "Tocar un enemigo"), tr("ataca", "attacks it", "lo ataca") },
 			{ tr("Tocar numa mina", "Tap a mine", "Tocar una mina"), tr("o herói converte; construtores entram e rendem mais", "the hero converts it; builders go inside and raise income", "el héroe la convierte; los constructores entran y aumentan la renta") },
+			{ tr("Botão Converter", "Convert button", "Botón Convertir"), tr("o herói converte tudo o que está no raio de comando", "the hero converts everything inside the command radius", "el héroe convierte todo lo que está en el radio de mando") },
+			{ tr("Botão do anel", "Ring button", "Botón del anillo"), tr("mostra o raio de comando do herói", "shows the hero's command radius", "muestra el radio de mando del héroe") },
+			{ tr("Botão Girar", "Turn button", "Botón Girar"), tr("vira o prédio antes de construir; no muro, troca a peça", "turns the building before placing it; on walls, changes the piece", "gira el edificio antes de construir; en el muro, cambia la pieza") },
 			{ tr("Segurar um botão", "Hold a button", "Mantener un botón"), tr("mostra a explicação e o custo", "shows what it does and the cost", "muestra la explicación y el costo") },
 			{ tr("Botão + à esquerda", "+ button on the left", "Botón + a la izquierda"), tr("soma tropas à seleção e enfileira ordens", "adds troops to the selection and queues orders", "suma tropas a la selección y encola órdenes") },
 		};
@@ -597,22 +613,28 @@ void Game::panelHelp(Rect r)
 			{ tr("Botão esquerdo", "Left button", "Botón izquierdo"), tr("seleciona; arrastar faz a caixa; duplo pega todas do tipo", "selects; drag for a box; double-click takes every one of its kind", "selecciona; arrastrar hace la caja; doble toma todas las del tipo") },
 			{ tr("Botão direito", "Right button", "Botón derecho"), tr("move, ataca, converte, repara ou entra, conforme o alvo", "moves, attacks, converts, repairs or enters, depending on the target", "mueve, ataca, convierte, repara o entra, según el objetivo") },
 			{ "Shift", tr("enfileira ordens, soma à seleção, treina de 5 em 5", "queues orders, adds to selection, trains five at a time", "encola órdenes, suma a la selección, entrena de 5 en 5") },
-			{ tr("Setas, bordas, botão do meio", "Arrows, edges, middle button", "Flechas, bordes, botón central"), tr("movem a câmera; a roda aproxima", "move the camera; the wheel zooms", "mueven la cámara; la rueda acerca") },
-			{ "QWER  ASDF  ZXCV", tr("botões da grade de comandos", "command grid buttons", "botones de la cuadrícula de comandos") },
-			{ "Ctrl+1..9", tr("cria um grupo; o número chama; duas vezes centraliza", "makes a group; the number recalls it; twice centers it", "crea un grupo; el número lo llama; dos veces lo centra") },
+			{ tr("Setas, bordas, meio", "Arrows, edges, middle", "Flechas, bordes, centro"), tr("movem a câmera; a roda aproxima", "move the camera; the wheel zooms", "mueven la cámara; la rueda acerca") },
+			{ "R", tr("mostra o raio de comando do herói; construindo, gira o prédio", "shows the hero's command radius; while building, turns the building", "muestra el radio de mando del héroe; al construir, gira el edificio") },
+			{ "Ctrl+C", tr("o herói converte tudo o que está no raio de comando", "the hero converts everything inside the command radius", "el héroe convierte todo lo que está en el radio de mando") },
+			{ "QWETYUI ASDFGHJ ZXCVBNM", tr("botões da grade de comandos, na ordem em que aparecem", "command grid buttons, in the order they appear", "botones de la cuadrícula, en el orden en que aparecen") },
+			{ "Ctrl+A", tr("seleciona o exército inteiro", "selects the whole army", "selecciona todo el ejército") },
+			{ "Ctrl+0..9", tr("cria um grupo; o número chama; duas vezes centraliza", "makes a group; the number recalls it; twice centers it", "crea un grupo; el número lo llama; dos veces lo centra") },
 			{ "F1  F2  F3", tr("herói, construtor livre, exército inteiro", "hero, idle builder, whole army", "héroe, constructor libre, todo el ejército") },
+			{ "F4", tr("objetivos, nas batalhas da campanha", "objectives, in campaign battles", "objetivos, en las batallas de la campaña") },
 			{ "F5  F9", tr("salvar e carregar rápido", "quick save and quick load", "guardado y carga rápida") },
-			{ "+  -  P", tr("velocidade do jogo e pausa", "game speed and pause", "velocidad del juego y pausa") },
-			{ tr("Espaço", "Space", "Espacio"), tr("vai até o último ataque sofrido", "jumps to the last attack on you", "va al último ataque sufrido") },
+			{ "P  +  -", tr("pausa e velocidade do jogo", "pause and game speed", "pausa y velocidad del juego") },
+			{ tr("Espaço", "Space", "Espacio"), tr("vai até o último ataque sofrido; nas cenas, passa a fala", "jumps to the last attack on you; in scenes, next line", "va al último ataque sufrido; en las escenas, pasa el texto") },
+			{ "Delete", tr("dispensa tropas ou demole o prédio selecionado", "dismisses troops or demolishes the selected building", "despide tropas o demuele el edificio seleccionado") },
+			{ "Esc", tr("cancela a ordem ou abre o menu", "cancels the order or opens the menu", "cancela la orden o abre el menú") },
 			{ "F10  F11", tr("trapaças e tela cheia", "cheats and full screen", "trucos y pantalla completa") },
 		};
 	}
-	const float h = r.h / float(rows.size());
+	const float h = std::min(58 * S, r.h / float(rows.size())), z = std::min(23 * S, h * 0.56f), left = 300 * S;
 	for (size_t i = 0; i < rows.size(); i++) {
-		float y = r.y + float(i) * h, z = 23 * S;
-		t_.draw(Font::Bold, z, r.x, y + h * 0.2f, rows[i].key, kAmber);
-		auto lines = t_.wrap(Font::Body, z, rows[i].text, r.w - 340 * S);
-		float ly = y + h * 0.2f - (lines.size() > 1 ? z * 0.4f : 0);
-		for (auto &l : lines) t_.draw(Font::Body, z, r.x + 340 * S, ly, l, kPale), ly += z * 1.15f;
+		const float y = r.y + float(i) * h;
+		if (i % 2) r_.rect(r.x - 8 * S, y, r.w + 16 * S, h, rgb(0xFFFFFF, 8));
+		const float kz = std::min(z, z * left * 0.95f / std::max(1.f, t_.width(Font::Bold, z, rows[i].key))), tz = std::min(z, z * (r.w - left) / std::max(1.f, t_.width(Font::Body, z, rows[i].text)));
+		t_.draw(Font::Bold, kz, r.x, y + (h - kz * 1.3f) / 2, rows[i].key, kAmber);
+		t_.draw(Font::Body, tz, r.x + left, y + (h - tz * 1.3f) / 2, rows[i].text, kPale);
 	}
 }

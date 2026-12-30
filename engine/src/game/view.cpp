@@ -132,6 +132,13 @@ void Game::preload(const std::function<void(float)> &progress)
 	progress(1);
 }
 
+void Game::drawBuilding(const SpriteSheet &s, const AnimInfo &a, const BuildDef &b, int cx, int cy, int col, int row, int team, Color c, bool turned)
+{
+	float x = float(cx * kCellW + kCellW / 2 - a.hotX);
+	if (turned) x = float(baseLeft(cx, b.w) * 2 + b.w) * kCellW - x - float(a.fw); // espelha em volta do meio da base
+	art_->draw(s, col, row, x, float(cy * kCellH + kCellH / 2 - a.hotY), team, c, 2, 0, turned);
+}
+
 void Game::drawEntity(const Ent &e, float alpha)
 {
 	float x = std::floor((float(e.px) + float(e.x - e.px) * alpha) / 256 + 0.5f), y = std::floor((float(e.py) + float(e.y - e.py) * alpha) / 256 + 0.5f);
@@ -174,7 +181,7 @@ void Game::drawEntity(const Ent &e, float alpha)
 		const AnimInfo &a = b.anims[kBuild];
 		if (const SpriteSheet *s = art_->sheet(sheetName(b.art, kBuild), a.fw, a.fh)) {
 			int stages = std::max(1, s->cols * s->rows), f = std::min(stages - 1, int(i64(e.progress) * stages / std::max(1, e.work)));
-			art_->draw(*s, f % s->cols, f / s->cols, x - float(a.hotX), y - float(a.hotY), team);
+			drawBuilding(*s, a, b, e.cx, e.cy, f % s->cols, f / s->cols, team, kWhite, World::turned(e));
 			return;
 		}
 	}
@@ -182,7 +189,7 @@ void Game::drawEntity(const Ent &e, float alpha)
 	const SpriteSheet *s = art_->sheet(sheetName(b.art, kStand), a.fw, a.fh);
 	if (!s) return;
 	int f = a.frames > 1 ? int(clock_ * 10) % std::min(a.frames, s->cols) : 0;
-	art_->draw(*s, f, 0, x - float(a.hotX), y - float(a.hotY), team, e.built ? kWhite : Color { 255, 255, 255, 190 });
+	drawBuilding(*s, a, b, e.cx, e.cy, f, 0, team, e.built ? kWhite : Color { 255, 255, 255, 190 }, World::turned(e));
 	// Fogo em prédio muito ferido.
 	if (e.built && e.hp < e.maxHp / 2) {
 		static const char *const fire[] = { "EF03", "EF02", "EF04" };
@@ -393,6 +400,22 @@ void Game::drawFog(double dt)
 void Game::drawOverlay()
 {
 	const float alpha = paused_ ? 1.f : std::clamp(float(acc_ * kTicksPerSecond), 0.f, 1.f);
+	// Raio de comando: quem está dentro luta melhor, e o que está dentro pode ser convertido.
+	for (int i : world.alive) {
+		const Ent &e = world.ents[size_t(i)];
+		if (e.kind != Kind::Unit || e.owner != me || e.hidden || !(world.unit(e).abilities & kConverter)) continue;
+		const bool sel = std::find(selection_.begin(), selection_.end(), e.id) != selection_.end();
+		if (!(radius_ && (sel || e.hero)) && !(sel && (mode_ == kAimConvert || e.order.act == Act::Convert))) continue;
+		const float x = (float(e.px) + float(e.x - e.px) * alpha) / 256, y = (float(e.py) + float(e.y - e.py) * alpha) / 256, r = float(world.commandRadius(e)) + 0.5f;
+		r_.disc(x, y, r * kCellW, r * kCellH, rgb(0xFFD870, 16));
+		r_.ring(x, y, r * kCellW, r * kCellH, 3, rgb(0xFFD870, 200));
+		for (int k : world.alive) {
+			const Ent &b = world.ents[size_t(k)];
+			if (!world.convertible(me, b) || !world.commands(e, b) || (!demo && !world.sees(me, b))) continue;
+			const BuildDef &d = world.build(b);
+			r_.ring(float(baseLeft(b.cx, d.w) * kCellW) + float(d.w * kCellW) / 2, float(b.cy * kCellH) + float(d.h * kCellH) / 2, float(d.w * kCellW) / 2 + 8, float(d.h * kCellH) / 2 + 6, 3, rgb(0x90F0FF, 220));
+		}
+	}
 	// Barras de vida
 	for (int i : world.alive) {
 		const Ent &e = world.ents[size_t(i)];
@@ -456,23 +479,22 @@ void Game::drawOverlay()
 		if (def < 0) return;
 		const BuildDef &b = rules_.builds[size_t(def)];
 		int cx = int(std::floor(wx / kCellW)), cy = int(std::floor(wy / kCellH)) - b.h / 2;
-		auto ghost = [&](int gx, int gy) {
-			bool ok = world.fits(placing_, gx, gy, me);
+		auto ghost = [&](Code code, int gx, int gy, bool turned) {
+			const Code art = rules_.builds[size_t(rules_.build(code))].art;
+			bool ok = world.fits(code, gx, gy, me, 0, turned);
 			for (int y = 0; y < b.h; y++)
 				for (int x = 0; x < b.w; x++)
-					if (b.blocks(x, y)) {
+					if (b.blocks(x, y, turned)) {
 						int px = baseLeft(gx, b.w) + x, py = gy + y;
 						bool cell = world.in(px, py) && world.ground[world.at(px, py)] == kFree && !world.building[world.at(px, py)] && world.knows(me, px, py);
 						r_.rect(float(px * kCellW) + 1, float(py * kCellH) + 1, kCellW - 2, kCellH - 2, cell && ok ? rgb(0x40FF60, 70) : cell ? rgb(0xFFD040, 80) : rgb(0xFF3020, 110));
 					}
-			const AnimInfo &a = b.anims[kStand];
-			if (const SpriteSheet *s = art_->sheet(sheetName(b.art, kStand), a.fw, a.fh))
-				art_->draw(*s, 0, 0, float(gx * kCellW + 16 - a.hotX), float(gy * kCellH + 12 - a.hotY), world.players[size_t(me)].color, { 255, 255, 255, 170 });
+			const AnimInfo &a = rules_.builds[size_t(rules_.build(code))].anims[kStand];
+			if (const SpriteSheet *s = art_->sheet(sheetName(art, kStand), a.fw, a.fh)) drawBuilding(*s, a, b, gx, gy, 0, 0, world.players[size_t(me)].color, { 255, 255, 255, 170 }, turned);
 		};
-		if (mode_ == kAimWall && wallFrom_ >= 0) {
-			int sx = wallFrom_ % world.w, sy = wallFrom_ / world.w, n = std::max(std::abs(cx - sx) / b.w, std::abs(cy - sy) / b.h);
-			for (int i = 0; i <= std::min(n, 30); i++) ghost(sx + (n ? (cx - sx) * i / n : 0), sy + (n ? (cy - sy) * i / n : 0));
-		} else ghost(cx, cy);
+		if (mode_ == kAimWall)
+			for (const Piece &p : wallLine(cx, cy)) ghost(p.code, p.x, p.y, false);
+		else ghost(placing_, cx, cy, turned_);
 	}
 	if (mode_ == kAimSpell) {
 		float wx, wy;

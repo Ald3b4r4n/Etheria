@@ -62,7 +62,7 @@ struct BuildDef {
 	AnimSet anims {};
 	int mine = -1, mineLevel = 0; // recurso produzido, 0..2
 	bool keep = false, tower = false, wall = false, lair = false, garrison = false;
-	bool blocks(int x, int y) const { return x >= 0 && y >= 0 && x < w && y < h && !(freeMask[size_t(y)] >> x & 1); }
+	bool blocks(int x, int y, bool turned = false) const { return turned ? blocks(w - 1 - x, y) : x >= 0 && y >= 0 && x < w && y < h && !(freeMask[size_t(y)] >> x & 1); }
 };
 
 enum ItemKind : u8 { kItemUnit, kItemUpgrade, kItemResearch };

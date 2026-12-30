@@ -25,6 +25,7 @@ struct VideoOptions {
 	int fps = 0; // 0 = sem limite
 	bool water = true;
 	float zoom = 0; // 0 = automático pelo tamanho da tela
+	int height = 0; // linhas em que o mundo é desenhado; 0 = as da tela. A interface sempre usa as da tela
 };
 
 class Renderer {

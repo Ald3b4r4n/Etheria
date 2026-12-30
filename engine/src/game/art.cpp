@@ -193,13 +193,15 @@ size_t Art::pending()
 	return jobs_.size();
 }
 
-void Art::draw(const SpriteSheet &cs, int col, int row, float x, float y, int team, Color c, int mode, int state)
+void Art::draw(const SpriteSheet &cs, int col, int row, float x, float y, int team, Color c, int mode, int state, bool turned)
 {
 	SpriteSheet &s = const_cast<SpriteSheet &>(cs);
 	col = std::clamp(col, 0, s.cols - 1), row = std::clamp(row, 0, s.rows - 1);
 	const FrameRect &f = s.frames[size_t(row * s.cols + col)];
 	if (!f.w) return;
 	team = std::clamp(team, 0, kTeamColors - 1);
+	x += turned ? float(s.fw - f.ox - f.w) : float(f.ox), y += f.oy;
+	const float left = turned ? float(f.x + f.w) : float(f.x), right = turned ? float(f.x) : float(f.x + f.w);
 	if (s.rgba) {
 		TexId &t = s.tinted[size_t(team)];
 		if (!t) {
@@ -211,7 +213,7 @@ void Art::draw(const SpriteSheet &cs, int col, int row, float x, float y, int te
 			}
 			t = r_.texture(s.tw, s.th, Renderer::RGBA8, px.data(), false, false);
 		}
-		r_.image(t, x + f.ox, y + f.oy, f.w, f.h, c, float(f.x) / float(s.tw), float(f.y) / float(s.th), float(f.x + f.w) / float(s.tw), float(f.y + f.h) / float(s.th));
+		r_.image(t, x, y, f.w, f.h, c, left / float(s.tw), float(f.y) / float(s.th), right / float(s.tw), float(f.y + f.h) / float(s.th));
 		return;
 	}
 	i16 &r = s.row[size_t(s.team ? team : 0)][size_t(state)];
@@ -222,7 +224,7 @@ void Art::draw(const SpriteSheet &cs, int col, int row, float x, float y, int te
 				if (isTeamSlot(i, s.pal[0][i])) p[i] = teamColor(p[i], team);
 		r = i16(r_.paletteRow(p.data()));
 	}
-	r_.quad(s.tex, x + f.ox, y + f.oy, f.w, f.h, f.x, f.y, f.x + f.w, f.y + f.h, c, mode, r);
+	r_.quad(s.tex, x, y, f.w, f.h, left, f.y, right, f.y + f.h, c, mode, r);
 }
 
 bool Art::portrait(Code c, float x, float y, float size, int team, Color tint)

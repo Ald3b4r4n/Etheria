@@ -28,7 +28,7 @@ int World::combatOf(const Ent &e) const
 	if (e.owner < kNeutral && !e.hero) {
 		// Comando do herói: quem luta perto dele luta melhor.
 		const Ent *hero = get(players[e.owner].hero);
-		if (hero && !hero->hidden && distance(e, *hero) <= 7) c += std::min(8, 2 + hero->attr[kCharisma] / 3) + std::clamp(heroBonus(*hero, hbMorale), -6, 12);
+		if (hero && !hero->hidden && commands(*hero, e)) c += std::min(8, 2 + hero->attr[kCharisma] / 3) + std::clamp(heroBonus(*hero, hbMorale), -6, 12);
 	}
 	if (has(e, stFury)) c += 6;
 	if (has(e, stDisease)) c -= 4;
@@ -41,7 +41,7 @@ int World::speedOf(const Ent &e) const
 	if (e.hero) s = 9 + e.attr[kDexterity] / 3 + bonusOf(*this, e, kStSpeed) + heroBonus(e, hbSpeed);
 	if (e.owner < kNeutral && !e.hero) {
 		const Ent *hero = get(players[e.owner].hero);
-		if (hero && !hero->hidden && distance(e, *hero) <= 7) s += 2;
+		if (hero && !hero->hidden && commands(*hero, e)) s += 2;
 	}
 	if (has(e, stFury)) s += 4;
 	if (has(e, stFear)) s -= 4;

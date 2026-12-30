@@ -110,6 +110,7 @@ int main(int argc, char **argv)
 		e.type = SDL_MOUSEMOTION, e.motion.x = a.num("mx"), e.motion.y = a.num("my");
 		g.event(e);
 	}
+	if (a.num("mode", 0)) g.hold(a.num("mode"), Code(a.str("item", "BABA")), a.num("turn", 0), a.num("from", -1) < 0 ? -1 : int(w.at(w.players[0].startX, w.players[0].startY)) + a.num("from"));
 	g.openPanel(a.num("panel", 0));
 	for (int i = 0; i < 12; i++) g.frame(0.02), SDL_Delay(5);
 	double f0 = clock();

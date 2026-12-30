@@ -9,6 +9,9 @@
 
 union SDL_Event;
 
+/// Resoluções oferecidas para desenhar o mundo, em linhas; 0 = a da tela.
+constexpr int kLines[] = { 0, 360, 480, 540, 720, 900, 1080, 1440, 2160, 4320 };
+
 struct Settings {
 	VideoOptions video;
 	float effects = 0.8f, voices = 0.9f, music = 0.45f;
@@ -59,7 +62,9 @@ public:
 
 	// Usados pelos testes.
 	void select(const std::vector<EntId> &ids) { selection_ = ids; }
-	void openPanel(int p) { panel_ = p; }
+	void openPanel(int p) { panel_ = p % 100, tab_ = p / 100; }
+	void hold(int mode, Code item, int turns, int from = -1) { placing_ = item, turned_ = turns & 1, wallPiece_ = turns % 3, setMode(Mode(mode)), wallFrom_ = from; }
+	void showRadius() { radius_ = true; }
 	bool over() const { return resultShown_; }
 	void issue(Cmd c);
 	void centerOn(float px, float py);
@@ -134,7 +139,14 @@ private:
 	float *sliderValue(int id, float &lo, float &hi);
 
 	void key(int sym, int mods);
-	void placeWall(int cx0, int cy0, int cx1, int cy1);
+	struct Piece {
+		Code code;
+		int x, y;
+	};
+	std::vector<Piece> wallLine(int cx, int cy) const; // do começo marcado até (cx, cy)
+	void turn(); // vira a construção que está sendo colocada
+	void convertHere();
+	void drawBuilding(const SpriteSheet &s, const AnimInfo &a, const BuildDef &b, int cx, int cy, int col, int row, int team, Color c, bool turned);
 	Ent *lead(); // quem manda na grade de comandos
 	bool ownUnits() const;
 
@@ -154,7 +166,7 @@ private:
 	void panelResult(Rect r);
 	void panelSpawn(Rect r);
 	void panelHero(Rect r);
-	void panelHelp(Rect r);
+	void panelKeys(Rect r);
 	void panelTrade(Rect r);
 	void panelSlots(Rect r, bool save);
 	void frameBox(Rect r, bool strong = false);
@@ -222,7 +234,8 @@ private:
 	Mode mode_ = kNormal;
 	int aimSpell_ = 0;
 	Code placing_, spawnCode_;
-	int wallFrom_ = -1;
+	int wallFrom_ = -1, wallPiece_ = 0; // peça: 0 canto, 1 deitada, 2 em pé
+	bool turned_ = false, radius_ = false; // construção virada; raio de comando à mostra
 	bool buildMenu_ = false, spellMenu_ = false, addMode_ = false, boxMode_ = false;
 	int panel_ = kNoPanel, tab_ = 0, page_ = 0, spawnCount_ = 1, spawnRace_ = 0;
 	bool resultShown_ = false, won_ = false, heroSaved_ = false;

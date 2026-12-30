@@ -47,6 +47,8 @@ struct QueueItem {
 	bool started = false;
 };
 
+constexpr u8 kTurned = 12; // prédio virado para o outro lado: arte e base espelhadas
+
 struct Ent {
 	EntId id = 0;
 	Kind kind = Kind::None;
@@ -55,7 +57,7 @@ struct Ent {
 	i16 def = -1;
 	i32 x = 0, y = 0, px = 0, py = 0; // pixels x256, agora e no passo anterior
 	i16 cx = 0, cy = 0;               // célula ocupada (o destino, enquanto anda)
-	u8 dir = 4;                       // 0 = norte, no sentido horário
+	u8 dir = 4;                       // 0 = norte, no sentido horário; nos prédios, kTurned ou o normal
 	i32 hp = 1, maxHp = 1;
 	i32 xp = 0;
 	i16 level = 0, kills = 0;
@@ -296,7 +298,12 @@ public:
 	int stockLimit(int player) const { return 500 + 500 * (players[size_t(player)].keepLevel + 1); }
 	Why canMake(int player, const Ent &b, Code item, Code *missing = nullptr) const;
 	Why canBuild(int player, Code building, Code *missing = nullptr) const;
-	bool fits(Code building, int cx, int cy, int player, EntId ignore = 0) const;
+	bool fits(Code building, int cx, int cy, int player, EntId ignore = 0, bool turned = false) const;
+	static bool turned(const Ent &e) { return e.kind == Kind::Building && e.dir == kTurned; }
+	/// Raio de comando de um herói ou general, em células: o que está dentro recebe os bônus e pode ser convertido.
+	int commandRadius(const Ent &e) const;
+	bool commands(const Ent &leader, const Ent &e) const;
+	bool convertible(int player, const Ent &b) const;
 	std::vector<ProductItem> menuOf(const Ent &b) const;
 	std::vector<BuildOption> buildMenu(int player) const;
 	bool canAttack(const Ent &a, const Ent &b) const;
@@ -306,7 +313,7 @@ public:
 	std::vector<Troop> troopsOf(int player, bool retinue) const;
 
 	Ent *spawnUnit(Code c, int player, int cx, int cy);
-	Ent *spawnBuilding(Code c, int player, int cx, int cy, bool done);
+	Ent *spawnBuilding(Code c, int player, int cx, int cy, bool done, bool turned = false);
 	void save(Bytes &out) const;
 	bool load(const Rules &rules, const Bytes &in);
 	u32 checksum() const;

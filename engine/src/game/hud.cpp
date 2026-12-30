@@ -548,7 +548,8 @@ void Game::drawCommands()
 				act(bBuildMenu, 16, tr("Construir", "Build", "Construir"), tr("Abre a lista de prédios da raça.", "Opens the race's buildings.", "Abre los edificios de la raza."));
 				act(bRepair, 24, tr("Reparar", "Repair", "Reparar"), tr("Conserta um prédio ou ajuda numa obra.", "Repairs a building or helps with construction.", "Repara un edificio o ayuda en una obra."), mode_ == kAimRepair);
 			}
-			if (converter) act(bConvertCmd, 5, tr("Converter", "Convert", "Convertir"), tr("Toma uma mina ou um prédio neutro.", "Takes over a mine or a neutral building.", "Toma una mina o un edificio neutral."), mode_ == kAimConvert);
+			if (converter) act(bConvertCmd, 5, tr("Converter", "Convert", "Convertir"), tr("Converte tudo o que estiver no raio de comando; sem nada no raio, escolha um alvo. Torres e muros não se convertem.\nCtrl+C", "Converts everything inside the command radius; with nothing in it, pick a target. Towers and walls can't be converted.\nCtrl+C", "Convierte todo lo que esté en el radio de mando; si no hay nada, elige un objetivo. Torres y muros no se convierten.\nCtrl+C"), mode_ == kAimConvert);
+			if (converter) act(bRadius, -1, tr("Raio de comando", "Command radius", "Radio de mando"), tr("Mostra até onde vai o comando: as tropas dentro dele lutam melhor.\nTecla R", "Shows how far the command reaches: troops inside it fight better.\nR key", "Muestra hasta dónde llega el mando: las tropas dentro luchan mejor.\nTecla R"), radius_);
 			act(bEnterCmd, 14, tr("Entrar", "Enter", "Entrar"), tr("Entra numa mina, torre ou guarnição.", "Enters a mine, tower or garrison.", "Entra en una mina, torre o guarnición."), mode_ == kAimEnter);
 			if (e->hero) {
 				act(bSpellMenu, 7, tr("Magias", "Spells", "Hechizos"), tr("Abre as magias do herói.", "Opens the hero's spells.", "Abre los hechizos del héroe."));
@@ -586,7 +587,8 @@ void Game::drawCommands()
 	cmdBox_ = { float(r_.width()) - float(s_.inset) - 10 * S - w, float(r_.height()) - h - 10 * S, w, h };
 	frameBox(cmdBox_);
 	solid_.push_back(cmdBox_);
-	static const char *const keys[] = { "QWERTYU", "ASDFGHJ", "ZXCVBNM" };
+	// O R fica de fora: mostra o raio de comando e vira a construção.
+	static const char *const keys[] = { "QWETYUI", "ASDFGHJ", "ZXCVBNM" };
 	for (int i = 0; i < rows * cols; i++) {
 		Rect q { cmdBox_.x + pad + float(i % cols) * (c + g), cmdBox_.y + pad + float(i / cols) * (c + g), c, c };
 		if (size_t(i) >= cells.size()) {
@@ -599,7 +601,12 @@ void Game::drawCommands()
 		b.code = cell.b.code, b.tipTitle = cell.b.tipTitle, b.tipText = cell.b.tipText;
 		Rect in { q.x + 3 * S, q.y + 3 * S, c - 6 * S, c - 6 * S };
 		if (cell.item) drawIcon(cell.item, in, cell.b.enabled);
-		else drawActionIcon(cell.icon, in, cell.b.enabled);
+		else if (cell.icon < 0) { // sem desenho no jogo original: o próprio anel
+			const float cx = in.x + in.w / 2, cy = in.y + in.h / 2;
+			r_.disc(cx, cy, in.w * 0.44f, in.h * 0.33f, rgb(0xFFD870, 50));
+			r_.ring(cx, cy, in.w * 0.44f, in.h * 0.33f, 3 * S, rgb(0xFFD870));
+			r_.disc(cx, cy, in.w * 0.1f, in.h * 0.1f, kPale);
+		} else drawActionIcon(cell.icon, in, cell.b.enabled);
 		if (cell.wait > 0) r_.rect(in.x, in.y + in.h * (1 - cell.wait), in.w, in.h * cell.wait, rgb(0x000000, 150));
 		if (cell.wait < 0) r_.rect(in.x, in.y, in.w, in.h, rgb(0x600000, 90));
 		if (cell.item && cell.b.id == bProduce && (rules_.build(cell.item) >= 0)) { // seta: melhoria de nível
@@ -659,9 +666,11 @@ void Game::drawTouchKeys()
 	if (aiming) {
 		float bw = 230 * S, bh = 84 * S, by = float(r_.height()) - 240 * S - bh, cx = float(r_.width()) / 2;
 		bool put = mode_ == kPlace || mode_ == kAimWall;
-		solid_.push_back({ cx - bw - 10 * S, by, bw * 2 + 20 * S, bh });
-		if (put) button({ cx - bw - 8 * S, by, bw, bh }, bConfirm, mode_ == kAimWall && wallFrom_ < 0 ? tr("Começar", "Start", "Empezar") : tr("Construir", "Build", "Construir"), true);
-		button({ put ? cx + 8 * S : cx - bw / 2, by, bw, bh }, bCancel, tr("Cancelar", "Cancel", "Cancelar"));
+		const float all = put ? bw * 3 + 32 * S : bw;
+		solid_.push_back({ cx - all / 2, by, all, bh });
+		if (put) button({ cx - bw / 2, by, bw, bh }, bTurn, mode_ == kAimWall ? tr("Trocar peça", "Next piece", "Cambiar pieza") : tr("Girar", "Turn", "Girar"), mode_ == kPlace && turned_);
+		if (put) button({ cx - all / 2, by, bw, bh }, bConfirm, mode_ == kAimWall && wallFrom_ < 0 ? tr("Começar", "Start", "Empezar") : tr("Construir", "Build", "Construir"), true);
+		button({ cx + all / 2 - bw, by, bw, bh }, bCancel, tr("Cancelar", "Cancel", "Cancelar"));
 	}
 }
 
@@ -692,7 +701,8 @@ void Game::drawMessages(double dt)
 	};
 	if (paused_ && panel_ == kNoPanel) banner(tr("Jogo pausado", "Game paused", "Juego en pausa"));
 	else if (mode_ != kNormal) {
-		const char *s = mode_ == kPlace ? tr("Escolha onde construir", "Choose where to build", "Elige dónde construir")
+		const char *s = mode_ == kPlace && !s_.touch ? tr("Escolha onde construir (R gira)", "Choose where to build (R turns it)", "Elige dónde construir (R gira)")
+			: mode_ == kPlace ? tr("Escolha onde construir", "Choose where to build", "Elige dónde construir")
 			: mode_ == kAimWall ? (wallFrom_ < 0 ? tr("Escolha o começo do muro", "Choose where the wall starts", "Elige el inicio del muro") : tr("Escolha o fim do muro", "Choose where the wall ends", "Elige el final del muro"))
 			: mode_ == kAimSpawn ? tr("Escolha onde criar as tropas", "Choose where to create the troops", "Elige dónde crear las tropas")
 			: tr("Escolha o alvo", "Choose a target", "Elige el objetivo");

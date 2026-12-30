@@ -35,7 +35,7 @@ public:
 	void want(const std::string &name, int fw, int fh) { sheet(name, fw, fh); }
 	size_t pending();
 	/// Desenha um quadro com o canto do quadro original em (x, y).
-	void draw(const SpriteSheet &s, int col, int row, float x, float y, int team, Color c = {}, int mode = 2, int state = 0);
+	void draw(const SpriteSheet &s, int col, int row, float x, float y, int team, Color c = {}, int mode = 2, int state = 0, bool turned = false);
 	/// Retrato de unidade ou prédio, ampliado com suavização.
 	bool portrait(Code c, float x, float y, float size, int team, Color tint = {});
 	/// Imagem BMP/PNG inteira.

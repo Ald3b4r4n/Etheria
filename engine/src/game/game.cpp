@@ -27,6 +27,7 @@ void Settings::load(const Ini &i)
 	video.vsync = i.num("video.vsync", video.vsync);
 	video.fps = std::clamp(i.num("video.fps", video.fps), 0, 240);
 	video.water = i.num("video.water", video.water);
+	video.height = std::clamp(i.num("video.height", video.height), 0, 4320);
 	video.zoom = std::clamp(i.real("video.zoom", video.zoom), 0.f, 4.f);
 	effects = i.real("audio.effects", effects), voices = i.real("audio.voices", voices), music = i.real("audio.music", music);
 	uiScale = std::clamp(i.real("ui.scale", uiScale), 0.6f, 1.6f);
@@ -59,6 +60,7 @@ void Settings::save(Ini &i) const
 	i.set("video.fps", video.fps);
 	i.set("video.water", int(video.water));
 	i.setReal("video.zoom", video.zoom);
+	i.set("video.height", video.height);
 	i.setReal("audio.effects", effects), i.setReal("audio.voices", voices), i.setReal("audio.music", music);
 	i.setReal("ui.scale", uiScale);
 	i.set("touch.drag", dragSelects ? "select" : "pan");
@@ -532,7 +534,7 @@ void Game::smart(float sx, float sy, bool queued)
 				if (t->owner != kNeutral) return unitOrder(Act::Attack, id, cx, cy, queued);
 				say(tr("Só heróis e generais convertem minas", "Only heroes and generals convert mines", "Solo héroes y generales convierten minas"), rgb(0xFFC060));
 			} else if (t->owner == kNeutral) {
-				if (converter && !b.lair) return unitOrder(Act::Convert, id, cx, cy, queued);
+				if (converter && world.convertible(me, *t)) return unitOrder(Act::Convert, id, cx, cy, queued);
 			}
 		}
 		if (!world.allied(me, t->owner) && (t->owner != kNeutral || (t->kind == Kind::Building && world.build(*t).lair))) return unitOrder(Act::Attack, id, cx, cy, queued);
@@ -560,18 +562,30 @@ void Game::place(bool keep)
 			a_.play("Click1.wav", 0.6f);
 			return;
 		}
-		placeWall(wallFrom_ % world.w, wallFrom_ / world.w, cx, cy);
-		if (keep) wallFrom_ = int(world.at(cx, cy));
+		const std::vector<Piece> line = wallLine(cx, cy);
+		Cmd c;
+		for (EntId id : selection_)
+			if (const Ent *e = world.get(id); e && e->owner == me && e->kind == Kind::Unit && (world.unit(*e).abilities & kBuilder)) c.ids.push_back(id);
+		bool first = true;
+		for (const Piece &p : line) {
+			if (!world.fits(p.code, p.x, p.y, me)) continue;
+			c.order.act = Act::Build, c.order.code = p.code, c.order.x = i16(p.x), c.order.y = i16(p.y);
+			c.queued = !first;
+			first = false;
+			issue(c);
+		}
+		a_.play(first ? "Error.wav" : "Build.wav", 0.7f);
+		if (keep) wallFrom_ = int(world.at(line.back().x, line.back().y));
 		else setMode(kNormal);
 		return;
 	}
-	if (!world.fits(placing_, cx, cy, me)) {
+	if (!world.fits(placing_, cx, cy, me, 0, turned_)) {
 		say(tr("Não há espaço para construir ali", "No room to build there", "No hay espacio para construir ahí"), rgb(0xFFC060));
 		a_.play("Error.wav", 0.6f);
 		return;
 	}
 	Cmd c;
-	c.order.act = Act::Build, c.order.code = placing_, c.order.x = i16(cx), c.order.y = i16(cy);
+	c.order.act = Act::Build, c.order.code = placing_, c.order.x = i16(cx), c.order.y = i16(cy), c.order.arg = turned_;
 	c.queued = keep;
 	for (EntId id : selection_)
 		if (const Ent *e = world.get(id); e && e->owner == me && e->kind == Kind::Unit && (world.unit(*e).abilities & kBuilder)) c.ids.push_back(id);
@@ -580,25 +594,61 @@ void Game::place(bool keep)
 	if (!keep) setMode(kNormal), buildMenu_ = false;
 }
 
-void Game::placeWall(int cx0, int cy0, int cx1, int cy1)
+std::vector<Game::Piece> Game::wallLine(int cx, int cy) const
 {
-	int def = rules_.build(placing_);
-	if (def < 0) return;
+	const int def = rules_.build(placing_);
+	if (def < 0) return {};
 	const BuildDef &b = rules_.builds[size_t(def)];
-	int n = std::min(30, std::max(std::abs(cx1 - cx0) / b.w, std::abs(cy1 - cy0) / b.h));
-	Cmd c;
-	for (EntId id : selection_)
-		if (const Ent *e = world.get(id); e && e->owner == me && e->kind == Kind::Unit && (world.unit(*e).abilities & kBuilder)) c.ids.push_back(id);
-	bool first = true;
+	auto piece = [&](int k) {
+		const std::string base = placing_.str();
+		const Code c(base.substr(0, 3) + char('0' + k));
+		const int d = base[3] == '0' ? rules_.build(c) : -1; // há raças com uma peça só
+		return d >= 0 && rules_.builds[size_t(d)].wall ? c : placing_;
+	};
+	if (wallFrom_ < 0) return { { piece(wallPiece_), cx, cy } };
+	const int sx = wallFrom_ % world.w, sy = wallFrom_ / world.w, dx = cx - sx, dy = cy - sy;
+	const bool flat = std::abs(dx) >= std::abs(dy) * 2, tall = std::abs(dy) > std::abs(dx) * 2;
+	const int n = std::min(30, flat ? std::abs(dx) / b.w : tall ? std::abs(dy) / b.h : std::max(std::abs(dx) / b.w, std::abs(dy) / b.h));
+	if (!n) return { { piece(wallPiece_), sx, sy } };
+	std::vector<Piece> out;
 	for (int i = 0; i <= n; i++) {
-		int x = cx0 + (n ? (cx1 - cx0) * i / n : 0), y = cy0 + (n ? (cy1 - cy0) * i / n : 0);
-		if (!world.fits(placing_, x, y, me)) continue;
-		c.order.act = Act::Build, c.order.code = placing_, c.order.x = i16(x), c.order.y = i16(y);
-		c.queued = !first;
-		first = false;
-		issue(c);
+		const int kind = i == 0 || i == n ? 0 : flat ? 1 : tall ? 2 : 0;
+		out.push_back({ piece(kind), tall ? sx : sx + (dx < 0 ? -b.w : b.w) * i, flat ? sy : sy + (dy < 0 ? -b.h : b.h) * i });
 	}
-	a_.play(first ? "Error.wav" : "Build.wav", 0.7f);
+	return out;
+}
+
+void Game::turn()
+{
+	if (mode_ == kAimWall) wallPiece_ = (wallPiece_ + 1) % 3;
+	else turned_ = !turned_;
+	a_.play("Click1.wav", 0.6f);
+}
+
+void Game::convertHere()
+{
+	Cmd c;
+	c.order.act = Act::Convert;
+	std::vector<EntId> able;
+	for (EntId id : selection_)
+		if (const Ent *e = world.get(id); e && e->owner == me && e->kind == Kind::Unit && !e->hidden && (world.unit(*e).abilities & kConverter)) able.push_back(id);
+	if (able.empty())
+		if (const Ent *h = world.get(world.players[size_t(me)].hero); h && !h->hidden) able = selection_ = { h->id };
+	if (able.empty()) return;
+	for (EntId id : able)
+		for (int i : world.alive)
+			if (const Ent &b = world.ents[size_t(i)]; world.convertible(me, b) && world.commands(*world.get(id), b)) {
+				c.ids.push_back(id);
+				break;
+			}
+	if (c.ids.empty()) {
+		say(tr("Nada para converter no raio: escolha um alvo", "Nothing to convert in the radius: pick a target", "Nada que convertir en el radio: elige un objetivo"), rgb(0xFFC060));
+		setMode(kAimConvert);
+		return;
+	}
+	setMode(kNormal);
+	issue(c);
+	a_.play("Click1.wav", 0.6f);
 }
 
 void Game::aimAt(float sx, float sy, bool queued)
@@ -626,7 +676,7 @@ void Game::aimAt(float sx, float sy, bool queued)
 		unitOrder(Act::Repair, id, cx, cy, queued);
 		break;
 	case kAimConvert:
-		if (!t || t->kind != Kind::Building || world.allied(me, t->owner)) return wrong(tr("Escolha uma mina ou prédio que não seja seu", "Pick a mine or building you don't own", "Elige una mina o edificio ajeno"));
+		if (!t || !world.convertible(me, *t)) return wrong(tr("Escolha uma mina ou prédio que não seja seu; torres e muros não se convertem", "Pick a mine or building you don't own; towers and walls can't be converted", "Elige una mina o edificio ajeno; torres y muros no se convierten"));
 		unitOrder(Act::Convert, id, cx, cy, queued);
 		break;
 	case kAimEnter:
@@ -948,6 +998,10 @@ void Game::key(int sym, int mods)
 	if (panel_ != kNoPanel) return;
 	switch (sym) {
 	case SDLK_F1: selectHero(false); return;
+	case SDLK_r: // como no jogo original; com uma construção na mão, vira a construção
+		if (mode_ == kPlace || mode_ == kAimWall) turn();
+		else radius_ = !radius_;
+		return;
 	case SDLK_F4:
 		if (quest.on()) panel_ = kGoals;
 		return;
@@ -992,6 +1046,7 @@ void Game::key(int sym, int mods)
 	}
 	if (ctrl) {
 		if (sym == SDLK_a) selectArmy();
+		if (sym == SDLK_c) convertHere();
 		return;
 	}
 	for (const Button &b : std::vector<Button>(live_))

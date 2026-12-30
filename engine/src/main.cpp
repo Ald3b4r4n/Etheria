@@ -100,6 +100,12 @@ struct App {
 		u32 flags = SDL_WINDOW_VULKAN | SDL_WINDOW_ALLOW_HIGHDPI | SDL_WINDOW_RESIZABLE;
 		int w = std::clamp(c.num("window.w", 1600), 800, 16000), h = std::clamp(c.num("window.h", 900), 480, 16000);
 		if (c.str("window.mode", "full") == "full") flags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
+		else if (settings.video.height > 0) { // em janela, a resolução também é o tamanho dela, até onde a tela deixar
+			SDL_Rect most { 0, 0, w, h };
+			SDL_GetDisplayUsableBounds(0, &most);
+			const int lines = std::min({ settings.video.height, most.h - 40, most.w * 9 / 16 });
+			w = lines * 16 / 9, h = lines;
+		}
 #ifdef __ANDROID__
 		flags = SDL_WINDOW_VULKAN | SDL_WINDOW_FULLSCREEN;
 #endif

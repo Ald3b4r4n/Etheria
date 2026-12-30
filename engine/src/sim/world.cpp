@@ -55,7 +55,7 @@ void World::blockBase(Ent &e, bool on)
 	int left = baseLeft(e.cx, b.w);
 	for (int y = 0; y < b.h; y++)
 		for (int x = 0; x < b.w; x++) {
-			if (!b.blocks(x, y) || !in(left + x, e.cy + y)) continue;
+			if (!b.blocks(x, y, turned(e)) || !in(left + x, e.cy + y)) continue;
 			EntId &c = building[at(left + x, e.cy + y)];
 			if (on) c = e.id;
 			else if (c == e.id) c = 0;
@@ -102,7 +102,7 @@ Ent *World::spawnUnit(Code c, int player, int cx, int cy)
 	return e;
 }
 
-Ent *World::spawnBuilding(Code c, int player, int cx, int cy, bool done)
+Ent *World::spawnBuilding(Code c, int player, int cx, int cy, bool done, bool turned)
 {
 	int def = rules->build(c);
 	if (def < 0) return nullptr;
@@ -112,6 +112,7 @@ Ent *World::spawnBuilding(Code c, int player, int cx, int cy, bool done)
 	e->owner = u8(player);
 	e->race = i8(player < kNeutral ? players[size_t(player)].race : -1);
 	e->cx = i16(cx), e->cy = i16(cy);
+	if (turned) e->dir = kTurned;
 	e->x = e->px = (cx * kCellW + kCellW / 2) << 8;
 	e->y = e->py = (cy * kCellH + kCellH / 2) << 8;
 	e->work = std::max(1, rules->timeOf(std::max(0, int(e->race)), c) * kTicksPerSecond);
@@ -126,7 +127,7 @@ Ent *World::spawnBuilding(Code c, int player, int cx, int cy, bool done)
 	int left = baseLeft(cx, b.w);
 	for (int y = 0; y < b.h; y++)
 		for (int x = 0; x < b.w; x++) {
-			if (!b.blocks(x, y) || !in(left + x, cy + y)) continue;
+			if (!b.blocks(x, y, turned) || !in(left + x, cy + y)) continue;
 			Ent *u = get(onGround[at(left + x, cy + y)]);
 			if (!u) continue;
 			int nx = u->cx, ny = u->cy;
@@ -353,7 +354,7 @@ void World::recount()
 		p.keepLevel = best[size_t(i)];
 		p.limit = extra[size_t(i)] + p.common[kStLimit];
 		if (p.keepLevel >= 0) p.limit += 3 + 5 * p.keepLevel + (p.keepLevel >= 4 ? 5 : 0);
-		if (const Ent *hero = get(p.hero)) p.limit += hero->attr[kCharisma] / 2 + heroBonus(*hero, hbCommand);
+		if (const Ent *hero = get(p.hero)) p.limit += hero->attr[kCharisma] / 2;
 		for (i32 &r : p.res) r = std::min(r, std::max(stockLimit(i), 1000));
 	}
 }
@@ -503,7 +504,7 @@ Why World::canBuild(int player, Code c, Code *missing) const
 	return Why::Ok;
 }
 
-bool World::fits(Code c, int cx, int cy, int player, EntId ignore) const
+bool World::fits(Code c, int cx, int cy, int player, EntId ignore, bool turned) const
 {
 	int def = rules->build(c);
 	if (def < 0) return false;
@@ -511,7 +512,7 @@ bool World::fits(Code c, int cx, int cy, int player, EntId ignore) const
 	int left = baseLeft(cx, b.w);
 	for (int y = 0; y < b.h; y++)
 		for (int x = 0; x < b.w; x++) {
-			if (!b.blocks(x, y)) continue;
+			if (!b.blocks(x, y, turned)) continue;
 			int px = left + x, py = cy + y;
 			if (px < 1 || py < 1 || px >= w - 1 || py >= h - 1) return false;
 			size_t i = at(px, py);
@@ -522,6 +523,27 @@ bool World::fits(Code c, int cx, int cy, int player, EntId ignore) const
 			if (u && u->id != ignore && player >= 0 && !allied(u->owner, player)) return false;
 		}
 	return true;
+}
+
+int World::commandRadius(const Ent &e) const
+{
+	// No original o raio cresce com o carisma; a medida é nossa.
+	return e.hero ? std::clamp(6 + e.attr[kCharisma] / 3 + heroBonus(e, hbCommand), 5, 16) : 6;
+}
+
+bool World::commands(const Ent &leader, const Ent &e) const
+{
+	int x0, y0, x1, y1;
+	base(e, x0, y0, x1, y1);
+	const int dx = std::max({ x0 - leader.cx, leader.cx - x1, 0 }), dy = std::max({ y0 - leader.cy, leader.cy - y1, 0 }), r = commandRadius(leader);
+	return dx * dx + dy * dy <= r * r;
+}
+
+bool World::convertible(int player, const Ent &b) const
+{
+	if (b.kind != Kind::Building || !b.built || allied(b.owner, player)) return false;
+	const BuildDef &d = build(b);
+	return !d.tower && !d.wall && !d.lair && (b.owner == kNeutral || !d.keep);
 }
 
 std::vector<ProductItem> World::menuOf(const Ent &b) const
@@ -665,7 +687,8 @@ void World::command(const Cmd &c)
 					mine = { Act::Move, 0, t->cx, t->cy, {}, 0 };
 				}
 				if ((o.act == Act::Build || o.act == Act::Repair) && !(unit(*e).abilities & kBuilder)) continue;
-				if (o.act == Act::Convert && !(unit(*e).abilities & kConverter)) mine = { Act::AttackMove, 0, i16(t ? t->cx : e->cx), i16(t ? t->cy + build(*t).h : e->cy), {}, 0 };
+				if (o.act == Act::Convert && !t && !(unit(*e).abilities & kConverter)) continue; // só quem converte no raio
+				if (o.act == Act::Convert && !(unit(*e).abilities & kConverter)) mine = { Act::AttackMove, 0, t->cx, i16(t->cy + build(*t).h), {}, 0 };
 				if (o.act == Act::Hold || o.act == Act::Idle) mine.x = e->cx, mine.y = e->cy;
 				giveOrder(*e, mine, c.queued);
 			}
@@ -1038,7 +1061,7 @@ void World::think(Ent &e)
 			break;
 		}
 		if (goTo(e, x0, y0, x0 + b.w - 1, y0 + b.h - 1, 1)) {
-			if (!fits(e.order.code, e.order.x, e.order.y, e.owner, e.id)) {
+			if (!fits(e.order.code, e.order.x, e.order.y, e.owner, e.id, e.order.arg)) {
 				emit(Ev::NoRoom, &e, e.owner, e.order.code);
 				nextOrder(e);
 				break;
@@ -1048,7 +1071,7 @@ void World::think(Ent &e)
 				nextOrder(e);
 				break;
 			}
-			Ent *site = spawnBuilding(e.order.code, e.owner, e.order.x, e.order.y, false);
+			Ent *site = spawnBuilding(e.order.code, e.owner, e.order.x, e.order.y, false, e.order.arg);
 			if (!site) {
 				nextOrder(e);
 				break;
@@ -1128,29 +1151,47 @@ void World::think(Ent &e)
 		break;
 	}
 	case Act::Convert: {
-		Ent *t = get(e.order.target);
-		if (!t || t->kind != Kind::Building || !t->built || allied(t->owner, e.owner) || (t->owner != kNeutral && build(*t).keep)) {
+		// Sem alvo, converte onde está; com alvo, vai até ele caber no raio. Nos dois casos converte
+		// de uma vez tudo o que estiver dentro do raio de comando, como no original.
+		const EntId target = e.order.target;
+		if (target) {
+			const Ent *t = get(target);
+			if (!t || !convertible(e.owner, *t)) {
+				nextOrder(e);
+				break;
+			}
+			int x0, y0, x1, y1;
+			base(*t, x0, y0, x1, y1);
+			if (!goTo(e, x0, y0, x1, y1, std::max(1, commandRadius(e) * 7 / 10))) {
+				if (e.stuck > 90) nextOrder(e);
+				break;
+			}
+		} else if (!goTo(e, e.cx, e.cy, e.cx, e.cy, 0)) break;
+		const Ent *face = nullptr;
+		for (int i : std::vector<int>(alive)) {
+			Ent &t = ents[size_t(i)];
+			if (!convertible(e.owner, t) || !commands(e, t)) continue;
+			if (!face || t.id == target) face = &t;
+			if (t.convertBy != e.owner) t.convertBy = e.owner, t.convert = 0;
+			int rate = 100 + players[e.owner].common[kStConvert] + (e.hero ? 5 * e.attr[kCharisma] : 0);
+			if (t.owner != kNeutral && build(t).mine < 0) rate /= 2;
+			t.convert += rate;
+			t.bank = now; // marca de quando alguém mexeu na conversão
+			if (t.convert >= build(t).convert * kTicksPerSecond * 100 / 2 || players[e.owner].cheats.instant) {
+				t.bank = 0;
+				changeOwner(t, e.owner);
+				emit(Ev::Converted, &t, e.owner, build(t).code);
+				gainXp(e, 3);
+				// O jogador segue com o que sobrou no raio; a máquina volta a decidir.
+				if (t.id == target) e.order.target = 0;
+			}
+		}
+		if (!face || (target && !e.order.target && players[e.owner].ctl != Ctl::Human)) {
 			nextOrder(e);
 			break;
 		}
-		int x0, y0, x1, y1;
-		base(*t, x0, y0, x1, y1);
-		if (goTo(e, x0, y0, x1, y1, 1)) {
-			e.dir = u8(dirTo(t->cx - e.cx, t->cy + build(*t).h / 2 - e.cy));
-			setAnim(e, u.anims[kConvert].present ? kConvert : u.anims[kAmbient].present ? kAmbient : kStand);
-			if (t->convertBy != e.owner) t->convertBy = e.owner, t->convert = 0;
-			int rate = 100 + players[e.owner].common[kStConvert] + (e.hero ? 5 * e.attr[kCharisma] : 0);
-			if (t->owner != kNeutral && build(*t).mine < 0) rate /= 2;
-			t->convert += rate;
-			t->bank = now; // marca de quando alguém mexeu na conversão
-			if (t->convert >= build(*t).convert * kTicksPerSecond * 100 / 2 || players[e.owner].cheats.instant) {
-				t->bank = 0;
-				changeOwner(*t, e.owner);
-				emit(Ev::Converted, t, e.owner, build(*t).code);
-				gainXp(e, 3);
-				nextOrder(e);
-			}
-		} else if (e.stuck > 90) nextOrder(e);
+		e.dir = u8(dirTo(face->cx - e.cx, face->cy + build(*face).h / 2 - e.cy));
+		setAnim(e, u.anims[kConvert].present ? kConvert : u.anims[kAmbient].present ? kAmbient : kStand);
 		break;
 	}
 	case Act::Cast: {

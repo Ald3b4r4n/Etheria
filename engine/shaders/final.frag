@@ -58,7 +58,13 @@ void main()
 		} else c = texelFetch(tex, ivec2(gl_FragCoord.xy), 0).rgb;
 	} else if (kind == 1) c = texelFetch(tex, ivec2(min(at * pc.src.xy, pc.src.xy - 1.0)), 0).rgb;
 	else if (kind == 2) c = sharpBilinear(at);
-	else c = bicubic(at);
+	else if (pc.dst.x < pc.src.x * pc.part.z) { // resolução menor que a da arte: média, para não cintilar
+		vec2 area = pc.part.zw / pc.dst.xy;
+		c = vec3(0.0);
+		for (int y = 0; y < 3; y++)
+			for (int x = 0; x < 3; x++) c += texture(tex, at + (vec2(x, y) - 1.0) / 3.0 * area).rgb;
+		c /= 9.0;
+	} else c = bicubic(at);
 	if (kind != 0 && pc.src.w > 0.0) {
 		vec2 px = 1.0 / pc.src.xy;
 		vec3 around = texture(tex, at + vec2(px.x, 0)).rgb + texture(tex, at - vec2(px.x, 0)).rgb + texture(tex, at + vec2(0, px.y)).rgb + texture(tex, at - vec2(0, px.y)).rgb;
