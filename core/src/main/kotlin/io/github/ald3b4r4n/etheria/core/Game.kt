@@ -175,17 +175,30 @@ fun raceTitle(id: String, name: String): String = when (id) {
     else -> name
 }
 
-data class GameMap(val file: String, val name: String, val players: Int, val width: Int, val height: Int) {
+/** O que o cenário da campanha manda para um lado; a escaramuça ignora. */
+data class MapSeat(
+    val id: Int, val race: Int = 16, val team: Int = 0, val resources: Int = 2, val ai: Int = 2,
+    val noHero: Boolean = false, val noRetinue: Boolean = false,
+)
+
+/** Uma tropa das regras do jogo: [points] é quanto ela custa na montagem do exército da campanha. */
+data class GameUnit(val code: String, val name: String, val race: Int, val points: Int)
+
+data class GameMap(val file: String, val name: String, val players: Int, val width: Int, val height: Int, val seats: List<MapSeat> = emptyList()) {
     /** Os cenários da campanha ("C_...") servem para batalhas, mas ficam depois dos mapas próprios para isso. */
     val campaign get() = name.startsWith("C_")
 }
 
 /** O que o motor encontrou na cópia do jogador: mapas, raças e imagens. */
-data class Catalog(val dir: File, val races: List<Race>, val maps: List<GameMap>) {
+data class Catalog(val dir: File, val races: List<Race>, val maps: List<GameMap>, val units: List<GameUnit> = emptyList()) {
+    private val byCode = units.associateBy { it.code }
+
     fun mapImage(m: GameMap) = File(dir, "maps/${m.file}.png")
     fun raceImage(id: String) = File(dir, "races/$id.png")
     fun keepImage(id: String) = File(dir, "races/${id}_keep.png")
+    fun unitImage(code: String) = File(dir, "units/$code.png")
     fun art(name: String) = File(dir, "art/$name.png")
+    fun unit(code: String) = byCode[code]
     fun race(id: String) = races.firstOrNull { it.id == id }
     fun map(file: String) = maps.firstOrNull { it.file.equals(file, ignoreCase = true) }
 
@@ -200,9 +213,16 @@ data class Catalog(val dir: File, val races: List<Race>, val maps: List<GameMap>
                 GameMap(
                     Json.string(o, "file") ?: return@mapNotNull null, Json.string(o, "name").orEmpty(),
                     Json.long(o, "players")?.toInt() ?: 2, Json.long(o, "w")?.toInt() ?: 0, Json.long(o, "h")?.toInt() ?: 0,
+                    Json.string(o, "seats").orEmpty().split('|').mapNotNull { seat ->
+                        val f = seat.split(',').mapNotNull { it.toIntOrNull() }
+                        if (f.size == 7) MapSeat(f[0], f[1], f[2], f[3], f[4], f[5] != 0, f[6] != 0) else null
+                    },
                 )
             }.sortedWith(compareBy({ it.campaign }, { it.players }, { it.name }))
-            return if (races.isEmpty() || maps.isEmpty()) null else Catalog(dir, races, maps)
+            val units = Json.objects(Json.array(json, "army").orEmpty()).mapNotNull { o ->
+                GameUnit(Json.string(o, "code") ?: return@mapNotNull null, Json.string(o, "name").orEmpty(), Json.long(o, "race")?.toInt() ?: -1, Json.long(o, "points")?.toInt() ?: 1)
+            }
+            return if (races.isEmpty() || maps.isEmpty()) null else Catalog(dir, races, maps, units)
         }
     }
 }
@@ -290,6 +310,13 @@ data class Hero(
     fun spend(i: Int): Hero = if (points <= 0 || attributes[i] >= 99) this else
         copy(points = points - 1, attributes = attributes.mapIndexed { k, v -> if (k == i) v + 1 else v })
 
+    /** Mais experiência, com os níveis e os pontos que ela traz (as contas do motor). */
+    fun gain(more: Int): Hero {
+        var h = copy(xp = xp + more)
+        while (h.level < 50 && h.xp >= h.nextXp) h = h.copy(level = h.level + 1, points = minOf(250, h.points + 2))
+        return h
+    }
+
     fun save(file: File) {
         val ini = IniFile(file)
         ini.set("name", name)
@@ -323,7 +350,15 @@ data class SavedGame(val slot: String, val map: String, val race: String, val ra
 }
 
 class Saves(private val dir: File) {
-    fun list(): List<SavedGame> = dir.listFiles().orEmpty().filter { it.extension == "sav" }.mapNotNull { f ->
+    /** Os saves das partidas avulsas; os das batalhas da campanha ficam com ela. */
+    fun list(): List<SavedGame> = all().filter { !CAMPAIGN.matches(it.slot) }
+
+    /** O save mais novo de uma batalha interrompida da campanha ("camp1"). */
+    fun latest(prefix: String): SavedGame? = all().firstOrNull { it.slot.startsWith("$prefix-") }
+
+    fun clear(prefix: String) = dir.listFiles().orEmpty().filter { it.name.startsWith("$prefix-") }.forEach { it.delete() }
+
+    private fun all(): List<SavedGame> = dir.listFiles().orEmpty().filter { it.extension == "sav" }.mapNotNull { f ->
         val meta = File(dir, f.nameWithoutExtension + ".ini").takeIf { it.isFile }?.let(::IniFile) ?: return@mapNotNull null
         SavedGame(f.nameWithoutExtension, meta.string("map"), meta.string("race"), raceTitle(meta.string("race"), meta.string("raceName")), meta.string("time"),
             meta.string("stamp").toLongOrNull()?.times(1000) ?: f.lastModified(), f.length())
@@ -332,6 +367,10 @@ class Saves(private val dir: File) {
     fun delete(s: SavedGame) {
         File(dir, "${s.slot}.sav").delete()
         File(dir, "${s.slot}.ini").delete()
+    }
+
+    private companion object {
+        val CAMPAIGN = Regex("camp\\d+-.*")
     }
 }
 
@@ -399,6 +438,9 @@ class Workspace(val user: File) {
     val saves = Saves(File(user, "saves"))
     val modsDir = File(user, "mods")
     val mods = Mods(modsDir)
+
+    /** Onde fica cada uma das campanhas (docs/REGRAS.md). */
+    fun campaign(slot: Int) = File(user, "campaign/$slot.ini")
 
     fun writeLoad(slot: String) {
         val ini = IniFile(match)

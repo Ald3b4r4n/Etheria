@@ -21,6 +21,8 @@ dependencies {
 }
 
 tasks.test {
+    // Com uma cópia do jogo à mão, os testes também conferem a campanha de verdade.
+    listOf("etheria.game", "etheria.catalog").forEach { k -> providers.gradleProperty(k).orNull?.let { systemProperty(k, it) } }
     testLogging {
         events("passed", "failed", "skipped")
         exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL

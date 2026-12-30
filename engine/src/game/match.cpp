@@ -140,6 +140,15 @@ bool portraitPng(const Vfs &vfs, Code art, const std::string &path)
 }
 } // namespace
 
+namespace {
+/// Folhas da campanha: o magenta do original vira transparência.
+void sheetPng(const Vfs &vfs, const std::string &name, const std::string &path, bool key)
+{
+	Image im = decodeImage(vfs.read(name), key);
+	if (im) png(path, im.w, im.h, im.rgba);
+}
+} // namespace
+
 bool exportCatalog(const std::string &data, const std::string &user, const std::string &out, std::string &error)
 {
 	Vfs vfs;
@@ -154,7 +163,8 @@ bool exportCatalog(const std::string &data, const std::string &user, const std::
 	}
 	std::error_code ec;
 	fs::create_directories(fs::path(out + "/maps"), ec), fs::create_directories(fs::path(out + "/races"), ec), fs::create_directories(fs::path(out + "/art"), ec);
-	std::string j = "{\n\"version\": 1,\n\"races\": [\n";
+	fs::create_directories(fs::path(out + "/units"), ec), fs::create_directories(fs::path(out + "/campaign"), ec);
+	std::string j = "{\n\"version\": 2,\n\"races\": [\n";
 	bool first = true;
 	for (size_t i = 0; i < races().size(); i++) {
 		const RaceInfo &r = races()[i];
@@ -171,6 +181,16 @@ bool exportCatalog(const std::string &data, const std::string &user, const std::
 		j += std::string(first ? "" : ",\n") + "{\"id\": " + json(id) + ", \"name\": " + json(r.name) + ", \"hero\": " + json(rules.units[size_t(h)].name) + ", \"units\": [" + army + "]}";
 		first = false;
 	}
+	j += "\n],\n\"army\": [\n";
+	first = true;
+	for (const UnitDef &u : rules.units) {
+		if (u.hero) continue;
+		// Quem não luta e os titãs não entram no exército da campanha: ficam sem pontos.
+		const bool fights = !u.titan && u.damage > 0 && !(u.abilities & kBuilder && u.buildSkill >= 8) && u.anims[kStand].present;
+		portraitPng(vfs, u.art, out + "/units/" + u.code.str() + ".png");
+		j += std::string(first ? "" : ",\n") + "{\"code\": " + json(u.code.str()) + ", \"name\": " + json(u.name) + ", \"race\": " + std::to_string(u.race) + ", \"points\": " + std::to_string(fights ? World::pointsOf(u) : 0) + "}";
+		first = false;
+	}
 	j += "\n],\n\"maps\": [\n";
 	first = true;
 	std::vector<std::string> files = vfs.withSuffix(".SCN");
@@ -184,11 +204,21 @@ bool exportCatalog(const std::string &data, const std::string &user, const std::
 				for (size_t c = 0; c < 3; c++) px[i * 4 + c] = s.minimap[i * 3 + c];
 			png(out + "/maps/" + f + ".png", 128, 128, px);
 		}
-		j += std::string(first ? "" : ",\n") + "{\"file\": " + json(f) + ", \"name\": " + json(s.name) + ", \"players\": " + std::to_string(s.players) + ", \"w\": " + std::to_string(s.w) + ", \"h\": " + std::to_string(s.h) + "}";
+		j += std::string(first ? "" : ",\n") + "{\"file\": " + json(f) + ", \"name\": " + json(s.name) + ", \"players\": " + std::to_string(s.players) + ", \"w\": " + std::to_string(s.w) + ", \"h\": " + std::to_string(s.h);
+		if (s.name.rfind("C_", 0) == 0 || f.rfind("C_", 0) == 0) {
+			std::string seats;
+			for (size_t i = 0; i < s.starts.size(); i++)
+				if (const MapStart &p = s.starts[i]; p.active)
+					seats += fmt("%s%d,%d,%d,%d,%d,%d,%d", seats.empty() ? "" : "|", int(i), p.race, p.team, p.resources, p.ai, int(p.noHero), int(p.noRetinue));
+			j += ", \"seats\": " + json(seats);
+		}
+		j += "}";
 		first = false;
 	}
 	j += "\n]\n}\n";
 	for (const char *n : { "MainMenu.bmp", "NewLoadingScreen.bmp" })
 		if (Image im = decodeImage(vfs.read(n), false)) png(out + "/art/" + lower(std::string(n, strlen(n) - 4)) + ".png", im.w, im.h, im.rgba);
+	for (const char *n : { "WorldMap", "CampaignLocation", "CampaignMercenaries", "CampaignXP", "Items" })
+		sheetPng(vfs, std::string(n) + ".bmp", out + "/campaign/" + lower(n) + ".png", strcmp(n, "WorldMap") != 0);
 	return writeFile(out + "/catalog.json", j.data(), j.size());
 }
