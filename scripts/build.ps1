@@ -44,9 +44,8 @@ New-Item -ItemType Directory dist | Out-Null
 & .\gradlew.bat "-Petheria.version=$Version" --console=plain :core:test :android:assembleRelease :desktop:packageExe :desktop:packagePortable
 if ($LASTEXITCODE -ne 0) { throw 'Falha na build do Gradle.' }
 
-$exe = Get-ChildItem desktop\build\compose\binaries\main*\exe -Filter *.exe | Select-Object -First 1
 Copy-Item android\build\outputs\apk\release\*.apk "dist\Etheria-v$Version-android-arm64.apk"
-Copy-Item $exe.FullName "dist\Etheria-v$Version-windows-setup.exe"
+Copy-Item "desktop\build\compose\binaries\main\exe\Etheria-$Version.exe" "dist\Etheria-v$Version-windows-setup.exe"
 Copy-Item "desktop\build\portable\Etheria-v$Version-Windows-x64.zip" dist\
 
 Get-ChildItem dist | ForEach-Object {

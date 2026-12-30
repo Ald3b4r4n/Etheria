@@ -86,9 +86,9 @@ O mundo é desenhado em 1:1 e ampliado na placa de vídeo até a resolução da 
 
 | Ação | Mouse e teclado | Toque |
 | --- | --- | --- |
-| Selecionar | clique, ou arrastar uma caixa | toque |
+| Selecionar | clique, ou arrastar uma caixa | toque; segurar e arrastar faz a caixa |
 | Dar ordem | botão direito | toque no destino |
-| Mover a câmera | setas ou borda da tela | arrastar |
+| Mover a câmera | setas, borda da tela ou botão do meio | arrastar com um dedo |
 | Aproximar | roda | pinça |
 | Herói, construtor parado, exército | F1, F2, F3 | botões na tela |
 | Grupos | Ctrl+0–9 grava, 0–9 chama | — |
