@@ -6,6 +6,10 @@ included: you need your own copy of the game.
   <img src="art/emblem.png" width="160" alt="Etheria" />
 </p>
 
+<p align="center">
+  <b>Português</b> · <a href="README.en.md">English</a> · <a href="README.es.md">Español</a>
+</p>
+
 <h1 align="center">Etheria</h1>
 
 <p align="center">
@@ -19,19 +23,28 @@ included: you need your own copy of the game.
   <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/licença-MIT-4a90a4"></a>
 </p>
 
-**English:** play Warlords Battlecry III skirmishes on Android and Windows with a new engine: Vulkan,
-AMD FSR 1.0, any resolution and aspect ratio, touch controls, cheats panel, mods and automatic
-updates. The app is available in English, Portuguese and Spanish. Game data is not included: you need
-the folder of your installed copy, version 1.03.
+> **O jogo não está incluído.** O Etheria é o motor: as imagens, os sons, os mapas e a história saem da sua cópia
+> do Warlords Battlecry III, vendido na [GOG](https://www.gog.com/game/warlords_battlecry_3) e na
+> [Steam](https://store.steampowered.com/app/433280/).
 
-**Español:** juega las batallas de Warlords Battlecry III en Android y Windows con un motor nuevo:
-Vulkan, AMD FSR 1.0, cualquier resolución y formato, controles táctiles, panel de trucos, mods y
-actualizaciones automáticas. La aplicación está en español, inglés y portugués. Los datos del juego no
-están incluidos: necesitas la carpeta de tu copia instalada, versión 1.03.
+## Qual arquivo do jogo é preciso
 
-> **Os dados do jogo não estão incluídos.** É preciso a pasta do Warlords Battlecry III instalado,
-> versão 1.03 (com `Assets`, `English` e `Scenario` dentro). O jogo é vendido na
-> [GOG](https://www.gog.com/game/warlords_battlecry_3) e na Steam.
+| | |
+| --- | --- |
+| **Versão** | Warlords Battlecry III **1.03**, em inglês e sem mods |
+| **Formato no Windows** | a **pasta do jogo já instalado** (cerca de 920 MB) |
+| **Formato no Android** | a mesma pasta, copiada para o celular, ou um **`.zip`** dela |
+| **O que tem de haver dentro** | as pastas `Assets`, `English` e `Scenario`, com os arquivos `.xcr` do jogo |
+| **O que não serve** | o instalador (`.exe`, `.msi`, `.bin`), imagem de CD (`.iso`), `.rar`, `.7z` ou só o `Battlecry III.exe` |
+
+**Como conferir a versão:** na pasta do jogo, clique com o botão direito em `Battlecry III.exe` →
+Propriedades → Detalhes. A versão do arquivo deve ser **1.0.3.0**.
+
+**Só tem o instalador?** Instale o jogo num PC com Windows e use a pasta que ele criar. Copie a pasta inteira,
+sem mudar os nomes de dentro.
+
+O Etheria foi testado com a edição 1.03 da GOG. A da Steam, as versões 1.00 a 1.02 e os remendos da comunidade
+(1.03.24, 1.03.25 e outros) ainda não foram testados e podem não funcionar.
 
 ## Downloads
 
@@ -48,11 +61,16 @@ Na página de [releases](https://github.com/Ald3b4r4n/Etheria/releases):
 
 **Windows:** abra o Etheria e escolha a pasta do jogo instalado. Ela só é lida, nunca alterada.
 
-**Android:** copie a pasta do jogo instalado para o celular, abra o Etheria e escolha essa pasta. O
-aplicativo guarda uma cópia própria (cerca de 1 GB); depois disso a pasta copiada pode ser apagada.
+**Android:** copie a pasta do jogo instalado (ou um `.zip` dela) para o celular, abra o Etheria e escolha-a. O
+aplicativo guarda uma cópia própria e precisa de 1 GB livre; depois disso a pasta copiada pode ser apagada.
+
+O aplicativo está em português, inglês e espanhol, em **Ajustes → Idioma**.
 
 ## O que funciona
 
+- **Campanha**: a história do jogo, com o mapa de Etheria, 42 lugares, batalhas com conversas e
+  objetivos, emboscadas, séquito, mercenários, itens, bênçãos, lojas e a relação com as 16 raças. São três
+  campanhas guardadas, em quatro dificuldades. Os textos e a narração saem da sua cópia do jogo.
 - **Batalha avulsa** nos mapas do jogo, com até 8 lados, times, as 16 raças e a máquina em vários
   níveis de dificuldade.
 - **Economia e base**: os quatro recursos, minas, conversão, construção, níveis do castelo, torres,
@@ -66,7 +84,8 @@ aplicativo guarda uma cópia própria (cerca de 1 GB); depois disso a pasta copi
 
 ## O que ainda não existe
 
-- Campanha e missões do original.
+- Os vídeos e as habilidades de herói da campanha original; o que muda está em
+  [docs/REGRAS.md](docs/REGRAS.md#campanha).
 - Jogo em rede.
 - Um comportamento idêntico ao original: as fórmulas de combate, as magias e a máquina foram escritas
   para este motor. As diferenças estão em [docs/REGRAS.md](docs/REGRAS.md).
@@ -76,6 +95,8 @@ aplicativo guarda uma cópia própria (cerca de 1 GB); depois disso a pasta copi
 O mundo é desenhado em 1:1 e ampliado na placa de vídeo até a resolução da tela, em qualquer formato
 (16:9, 21:9, telas de celular).
 
+- **Resolução** da tela ou escolhida: 360p, 480p, 540p, 720p, 900p, Full HD, 1440p, 4K e 8K. A interface fica
+  sempre na resolução da tela.
 - **AMD FSR 1.0** (EASU e RCAS), bicúbica, pixels nítidos ou suave.
 - **Contornos suaves** antes da ampliação, para arredondar o serrilhado dos sprites.
 - Brilho das luzes, água viva, cores, contraste, gama, temperatura, vinheta, correção de degradês e
@@ -91,10 +112,15 @@ O mundo é desenhado em 1:1 e ampliado na placa de vídeo até a resolução da 
 | Mover a câmera | setas, borda da tela ou botão do meio | arrastar com um dedo |
 | Aproximar | roda | pinça |
 | Herói, construtor parado, exército | F1, F2, F3 | botões na tela |
+| Ver o raio de comando do herói | R | botão do anel |
+| Converter tudo no raio | Ctrl+C | botão Converter |
+| Girar a construção | R, antes de construir | botão Girar |
 | Grupos | Ctrl+0–9 grava, 0–9 chama | — |
 | Salvar e carregar rápido | F5 e F9 | menu |
 | Pausa, velocidade | P, `+` e `-` | botões na tela |
 | Trapaças | F10 | botão das caveiras |
+
+A lista completa está na tela **Atalhos** do aplicativo e nas opções da partida.
 
 ## Compilar
 
@@ -112,7 +138,7 @@ aparelho nem emulador: tudo sai do Gradle.
 | Pasta | Conteúdo |
 | --- | --- |
 | `engine/` | o motor: dados, simulação, Vulkan, interface da partida e testes (C++20, SDL2) |
-| `core/` | configurações, importação, mods, partidas salvas e versões (Kotlin) |
+| `core/` | campanha, configurações, importação, mods, partidas salvas e versões (Kotlin) |
 | `ui/` | telas do aplicativo, comuns às duas plataformas (Compose) |
 | `android/`, `desktop/` | os aplicativos |
 | `docs/` | [formatos](docs/FORMATOS.md), [regras](docs/REGRAS.md) e [mods](docs/MODS.md) |

@@ -84,12 +84,48 @@ Sequência de blocos: nome de 4 letras, `u32` tamanho (contando os 8 bytes do ca
 | Bloco | Conteúdo |
 | --- | --- |
 | `SCNH` | nome em `20` (32 bytes), jogadores em `40`, largura e altura em células em `44` e `48` |
-| `SIDH` | 44 bytes por lado: ativo (`u16`), raça (`u16`), posição inicial em `14` e `18` |
+| `SIDH` | 44 bytes por lado: ativo, raça, time em `08`, sem herói em `0A`, recursos em `0C`, inteligência em `10`, sem séquito em `12` (todos `u16`) e posição inicial em `14` e `18` |
 | `SM24` | minimapa de 128 × 128 em BGR |
 | `MAPH` | 16 bytes por ladrilho: código do terreno (4 letras) e quadrante em `06` |
 | `FTRH` | enfeite ou obstáculo: código, posição em pixels em `10` e `14` |
-| `BLDH` | construção já colocada: código, lado em `0C`, posição |
-| `ARMH` | tropa já colocada: código, lado em `04`, posição |
+| `BLDH` | construção já colocada: código, posição em `10` e `14`, lado em `64` |
+| `ARMH` | tropa já colocada: código, posição em `08` e `0C`, lado em `94` |
+| `EVSH` | gatilhos do cenário (abaixo) |
+
+O lado 6 é o dos animais e das construções sem dono.
+
+**`EVSH`** guarda registros de 1196 bytes, e o primeiro não conta. Valem tantos registros quantos têm o byte
+`4A9` igual a 1, e só os que têm o `u32` em `480` diferente de zero; o resto é sobra do editor.
+
+| Posição | Conteúdo |
+| --- | --- |
+| `00` `02` `04` | lado, condição e quantidade |
+| `08` | argumento, ou o código de uma tropa ou construção |
+| `0C` `0E` | marcas exigidas (uma por bit) e raio |
+| `10` | 4 efeitos de 284 bytes: ligado, quem, lado, tipo, dois parâmetros, código em `0C`, texto em `10` (260 bytes), posição em `114` e `118` |
+| `486` | repetições (0 é sem fim) |
+| `4A0` `4A4` | posição da condição |
+
+As condições e os efeitos conhecidos são os `enum` `Cond` e `Effect` de
+[`world.h`](../engine/src/sim/world.h).
+
+## Campanha
+
+| Arquivo | Conteúdo |
+| --- | --- |
+| `English/Campaign.xcr` | lugares, ações, emboscadas, mapas, bênçãos e dicas, em XML |
+| `English/Items.xcr` | itens e conjuntos (`Items.xml`) |
+| `English/Mercenaries.xcr` | bandos de mercenários (`Mercenaries.xml`) |
+| `English/Campaign/*.xml` | cenas: textos, tempo de cada um e o arquivo da narração |
+| `NamingSets/*.nam` | regras para sortear nomes |
+| `RandomData.xcr` | blocos de 3 × 3 ladrilhos dos mapas aleatórios |
+
+O XML do jogo não é bem formado (marcas sem barra ou sem fechamento, fechamentos com espaço, como
+`</ Action >`, e texto fora de lugar), por isso há um leitor tolerante em [`LooseXml.kt`](../core/src/main/kotlin/io/github/ald3b4r4n/etheria/core/campaign/LooseXml.kt).
+
+O aplicativo e o motor conversam por dois arquivos de texto: `match.ini`, com a batalha a jogar, e
+`result.ini`, com o que aconteceu. Na campanha os dois levam a mesma marca (`campanha:ação:semente`), e um
+resultado com outra marca é ignorado.
 
 ## TER e FEA: terreno e enfeites
 

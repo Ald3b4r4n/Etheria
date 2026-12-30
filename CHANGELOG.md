@@ -1,5 +1,46 @@
 # Mudanças
 
+## [0.10.0]
+
+**Campanha.** A história do jogo original, do prólogo ao último episódio, lida da sua cópia.
+
+- Mapa de Etheria com 42 lugares, estradas e rotas de mar, dias que passam, emboscadas e dicas de para
+  onde a história aponta.
+- Batalhas da história nos mapas do jogo, com conversas, objetivos e acontecimentos, e batalhas em mapas
+  montados na hora a partir dos blocos do jogo.
+- Herói da campanha com itens, conjuntos, bênçãos e coroas; séquito que ganha experiência e morre de
+  verdade; mercenários, lojas, treino e escolhas.
+- Relação com as 16 raças, que abre ou fecha lojas, tavernas e missões.
+- Diário, narração das cenas e três campanhas guardadas ao mesmo tempo, em quatro dificuldades.
+- Uma batalha interrompida pode ser retomada do último salvamento.
+
+**Durante a partida**
+
+- **Conversão pelo raio.** O herói converte de uma vez todas as construções dentro do raio de comando, que
+  cresce com o carisma, e continua até acabar o que houver nele. `Ctrl+C` ou o botão Converter.
+- **Raio de comando à vista.** `R` mostra o anel em volta do herói, como no original, e destaca o que ele pode
+  converter. No toque há um botão para isso.
+- **Girar construções.** `R` (ou o botão Girar) vira o prédio antes de construir. A arte do jogo tem um só
+  ângulo por prédio, então são duas direções, uma o espelho da outra.
+- **Muros por peça.** A linha de muro usa a peça certa em cada trecho: cantos, deitada e em pé.
+- **Resolução de 360p a 8K**, em Ajustes e nas opções da partida. Acima da resolução da tela a imagem é
+  desenhada maior e reduzida; no Windows, em janela, ela também define o tamanho da janela.
+- **Aba Atalhos**, no aplicativo e nas opções da partida.
+- A tecla `R` saiu da grade de comandos, que agora é `QWETYUI`, `ASDFGHJ`, `ZXCVBNM`.
+
+**Também nesta versão**
+
+- Ícone novo.
+- A tela inicial leva direto à campanha e diz qual versão e qual formato do jogo são precisos.
+- README em português, inglês e espanhol.
+
+A história e os nomes aparecem no idioma da sua cópia do jogo. Onde a campanha difere da original está em
+[docs/REGRAS.md](https://github.com/Ald3b4r4n/Etheria/blob/main/docs/REGRAS.md#campanha).
+
+Os mapas, as regras e o ciclo aplicativo → batalha → aplicativo foram conferidos por testes automáticos no
+Windows. Ninguém jogou a história inteira à mão ainda, e no Android esta versão só foi compilada: se algo
+falhar, **Ajustes → Copiar o registro** ajuda a relatar.
+
 ## [0.9.1]
 
 - Windows: herói, partidas salvas, mods e opções passam para `%APPDATA%\Etheria`. Na 0.9.0 eles ficavam

@@ -1,0 +1,152 @@
+Etheria is a native, open-source reimplementation of the Warlords Battlecry III engine for Android
+and Windows, written from scratch in C++20 and Vulkan. It is not an emulator, and game data is not
+included: you need your own copy of the game.
+
+<p align="center">
+  <img src="art/emblem.png" width="160" alt="Etheria" />
+</p>
+
+<p align="center">
+  <a href="README.md">Português</a> · <b>English</b> · <a href="README.es.md">Español</a>
+</p>
+
+<h1 align="center">Etheria</h1>
+
+<p align="center">
+  Warlords Battlecry III on your phone and on Windows, with its own Vulkan engine, AMD FSR 1.0,
+  widescreen, a cheats panel, mods and automatic updates.
+</p>
+
+<p align="center">
+  <a href="https://github.com/Ald3b4r4n/Etheria/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/Ald3b4r4n/Etheria?include_prereleases&color=b3261e"></a>
+  <a href="https://github.com/Ald3b4r4n/Etheria/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/Ald3b4r4n/Etheria/total?color=e0a030"></a>
+  <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-4a90a4"></a>
+</p>
+
+> **The game is not included.** Etheria is the engine: pictures, sounds, maps and story come from your own copy
+> of Warlords Battlecry III, sold on [GOG](https://www.gog.com/game/warlords_battlecry_3) and
+> [Steam](https://store.steampowered.com/app/433280/).
+
+## Which game files you need
+
+| | |
+| --- | --- |
+| **Version** | Warlords Battlecry III **1.03**, in English, without mods |
+| **Format on Windows** | the **folder of the installed game** (about 920 MB) |
+| **Format on Android** | the same folder, copied to the phone, or a **`.zip`** of it |
+| **What must be inside** | the `Assets`, `English` and `Scenario` folders, with the game's `.xcr` files |
+| **What does not work** | the installer (`.exe`, `.msi`, `.bin`), a CD image (`.iso`), `.rar`, `.7z`, or `Battlecry III.exe` alone |
+
+**How to check the version:** in the game folder, right-click `Battlecry III.exe` → Properties → Details. The
+file version must be **1.0.3.0**.
+
+**Only have the installer?** Install the game on a Windows PC and use the folder it creates. Copy the whole
+folder and keep the names inside it as they are.
+
+Etheria was tested with the GOG 1.03 edition. The Steam edition, versions 1.00 to 1.02 and the community patches
+(1.03.24, 1.03.25 and others) have not been tested yet and may not work.
+
+## Downloads
+
+On the [releases](https://github.com/Ald3b4r4n/Etheria/releases) page:
+
+| File | Platform |
+| --- | --- |
+| `Etheria-vX.Y.Z-android-arm64.apk` | Android 10 or later, arm64, with Vulkan |
+| `Etheria-vX.Y.Z-windows-setup.exe` | Windows 10/11 64-bit, installer (updates itself) |
+| `Etheria-vX.Y.Z-Windows-x64.zip` | Windows, no installation, works with RecompLauncher |
+| `SHA256SUMS.txt` | Checksums |
+
+## Getting started
+
+**Windows:** open Etheria and choose the folder of the installed game. It is only read, never changed.
+
+**Android:** copy the installed game folder (or a `.zip` of it) to the phone, open Etheria and choose it. The app
+keeps its own copy and needs 1 GB free; after that you can delete the folder you copied.
+
+The app is available in English, Portuguese and Spanish, under **Settings → Language**.
+
+## What works
+
+- **Campaign**: the game's story, with the map of Etheria, 42 places, battles with dialogue and objectives,
+  ambushes, a retinue, mercenaries, items, blessings, shops and your standing with the 16 races. Three campaigns
+  can be kept, at four difficulty levels. Text and narration come from your copy of the game.
+- **Skirmish** on the game's maps, with up to 8 sides, teams, all 16 races and several AI levels.
+- **Economy and base**: the four resources, mines, conversion, building, castle levels, towers, walls and each
+  race's research.
+- **Army**: troops of every race, with stats read from your files, experience, spells and groups.
+- **A hero who carries over from one battle to the next**, with levels, attributes and a class.
+- **Saved games**, quick saves and autosaves.
+- **Mods**: races, troops, buildings, maps and pictures in text files and PNG. See [docs/MODS.md](docs/MODS.md)
+  (in Portuguese).
+
+## What is missing
+
+- The videos and hero skills of the original campaign; the differences are in
+  [docs/REGRAS.md](docs/REGRAS.md#campanha) (in Portuguese).
+- Network play.
+- Behaviour identical to the original: combat formulas, spells and the AI were written for this engine. The
+  differences are in [docs/REGRAS.md](docs/REGRAS.md).
+
+## Picture
+
+The world is drawn at 1:1 and upscaled on the graphics card to your screen's resolution, in any aspect ratio
+(16:9, 21:9, phone screens).
+
+- **Resolution**: your screen's, or 360p, 480p, 540p, 720p, 900p, Full HD, 1440p, 4K and 8K. The interface always
+  uses the screen's own resolution.
+- **AMD FSR 1.0** (EASU and RCAS), bicubic, sharp pixels or smooth.
+- **Smooth outlines** before upscaling, to round off jagged sprites.
+- Light glow, living water, colour, contrast, gamma, warmth, vignette, debanding and a CRT screen.
+- Ready-made styles, so you don't have to touch every setting.
+
+## Controls
+
+| Action | Mouse and keyboard | Touch |
+| --- | --- | --- |
+| Select | click, or drag a box | tap; hold and drag for a box |
+| Give an order | right button | tap the destination |
+| Move the camera | arrows, screen edge or middle button | drag with one finger |
+| Zoom | wheel | pinch |
+| Hero, idle builder, army | F1, F2, F3 | on-screen buttons |
+| Show the hero's command radius | R | ring button |
+| Convert everything in the radius | Ctrl+C | Convert button |
+| Turn a building | R, before placing it | Turn button |
+| Groups | Ctrl+0–9 stores, 0–9 recalls | — |
+| Quick save and load | F5 and F9 | menu |
+| Pause, speed | P, `+` and `-` | on-screen buttons |
+| Cheats | F10 | skulls button |
+
+The full list is on the app's **Shortcuts** screen and in the in-game options.
+
+## Building
+
+Requirements on Windows: JDK 17, the Android SDK with NDK 28.2 and CMake 3.31.6, and
+[MSYS2](https://www.msys2.org/) with `mingw-w64-ucrt-x86_64-gcc`. You don't need Android Studio, a device or an
+emulator: Gradle does everything.
+
+```powershell
+# local.properties: sdk.dir=PATH_TO_ANDROID_SDK
+# keystore.properties: storeFile, storePassword, keyAlias, keyPassword (only to sign the APK)
+.\scripts\build.ps1       # tests, APK, installer and zip in dist\, then cleans up
+.\scripts\release.ps1     # publishes dist\ as a GitHub release
+```
+
+| Folder | Contents |
+| --- | --- |
+| `engine/` | the engine: data, simulation, Vulkan, in-game interface and tests (C++20, SDL2) |
+| `core/` | campaign, settings, import, mods, saved games and versions (Kotlin) |
+| `ui/` | the app's screens, shared by both platforms (Compose) |
+| `android/`, `desktop/` | the apps |
+| `docs/` | [formats](docs/FORMATOS.md), [rules](docs/REGRAS.md) and [mods](docs/MODS.md), in Portuguese |
+| `tools/data/` | readers for the formats, in Python |
+
+The project layout was inspired by [openaok](https://github.com/Zaydme/openaok).
+
+## License
+
+Etheria's code is under the [MIT license](LICENSE). Third-party components are listed in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+Warlords Battlecry is a trademark of its respective owners. This project is not affiliated with them and does not
+distribute any game file.
