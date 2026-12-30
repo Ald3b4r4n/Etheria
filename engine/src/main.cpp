@@ -1,0 +1,230 @@
+// Entrada do motor. O aplicativo escolhe a partida e chama:
+//   etheria-engine --data PASTA --user PASTA [--config ARQUIVO] [--match ARQUIVO] [--set chave=valor]
+//   etheria-engine --data PASTA --user PASTA --export-catalog PASTA
+#include "game/game.h"
+#include "game/match.h"
+
+#include <SDL.h>
+#include <SDL_main.h>
+
+namespace {
+struct App {
+	SDL_Window *window = nullptr;
+	Renderer r;
+	Text text;
+	Audio audio;
+	Vfs vfs;
+	Rules rules;
+	Settings settings;
+	Ini forced; // --set: vale por cima do config.ini
+	std::string data, user, config, match, picture;
+	bool active = true, quit = false;
+	Game *game = nullptr;
+
+	void loading(float k, const char *what)
+	{
+		SDL_Event e;
+		while (SDL_PollEvent(&e)) handle(e);
+		if (!active || !r.begin()) return;
+		r.beginUi();
+		const float W = float(r.width()), H = float(r.height()), S = H / 1080;
+		static TexId bg = 0;
+		static int bw = 0, bh = 0;
+		if (!bg)
+			if (Image im = decodeImage(vfs.read("NewLoadingScreen.bmp"), false)) bg = r.texture(im.w, im.h, Renderer::RGBA8, im.rgba.data(), true, true), bw = im.w, bh = im.h;
+		r.rect(0, 0, W, H, rgb(0x0B0907));
+		if (bg) {
+			float z = std::max(W / float(bw), H / float(bh)), w = float(bw) * z, h = float(bh) * z;
+			r.image(bg, (W - w) / 2, (H - h) / 2, w, h);
+			r.gradient(0, H * 0.55f, W, H * 0.45f, rgb(0, 0), rgb(0, 220));
+		}
+		const float w = std::min(W * 0.6f, 1100 * S), x = (W - w) / 2, y = H - 120 * S;
+		text.draw(Font::Title, 38 * S, W / 2, y - 60 * S, what, rgb(0xF0E4C8), Align::Center);
+		r.rect(x - 3 * S, y - 3 * S, w + 6 * S, 22 * S, rgb(0x7D6538)), r.rect(x, y, w, 16 * S, rgb(0x0A0806));
+		r.gradient(x, y, w * std::clamp(k, 0.f, 1.f), 16 * S, rgb(0xE8C060), rgb(0x9A6E20));
+		r.end();
+	}
+
+	void toggleFull()
+	{
+		bool full = SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN_DESKTOP;
+		SDL_SetWindowFullscreen(window, full ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP);
+	}
+
+	void handle(const SDL_Event &e)
+	{
+		switch (e.type) {
+		case SDL_QUIT: quit = true; return;
+		case SDL_APP_WILLENTERBACKGROUND:
+			if (game && game->exit == Exit::None && !game->demo) game->saveSlot("auto");
+			if (game) game->onSettings();
+			audio.pause(true);
+			r.suspend();
+			active = false;
+			return;
+		case SDL_APP_DIDENTERFOREGROUND:
+			active = r.resume(window);
+			audio.pause(false);
+			return;
+		case SDL_WINDOWEVENT:
+			if (e.window.event == SDL_WINDOWEVENT_MINIMIZED) audio.pause(true), active = false;
+			else if (e.window.event == SDL_WINDOWEVENT_RESTORED && !active) audio.pause(false), active = r.resume(window);
+			else if (e.window.event == SDL_WINDOWEVENT_SIZE_CHANGED) r.resized();
+			return;
+		case SDL_KEYDOWN:
+			if (e.key.keysym.sym == SDLK_F11 || (e.key.keysym.sym == SDLK_RETURN && (e.key.keysym.mod & KMOD_ALT))) {
+				toggleFull();
+				return;
+			}
+			break;
+		default: break;
+		}
+		if (game) game->event(e);
+	}
+
+	bool open()
+	{
+		SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
+		SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "0");
+		SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
+		SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");
+		SDL_SetHint(SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, "0");
+		if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_EVENTS) != 0 && SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS) != 0) return fail(SDL_GetError());
+		Ini c;
+		c.load(config);
+		for (auto &[k, v] : forced.kv) c.set(k, v);
+#ifdef __ANDROID__
+		settings.touch = true;
+#endif
+		settings.load(c);
+		u32 flags = SDL_WINDOW_VULKAN | SDL_WINDOW_ALLOW_HIGHDPI | SDL_WINDOW_RESIZABLE;
+		int w = std::clamp(c.num("window.w", 1600), 800, 16000), h = std::clamp(c.num("window.h", 900), 480, 16000);
+		if (c.str("window.mode", "full") == "full") flags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
+#ifdef __ANDROID__
+		flags = SDL_WINDOW_VULKAN | SDL_WINDOW_FULLSCREEN;
+#endif
+		window = SDL_CreateWindow("Etheria", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, w, h, flags);
+		if (!window) return fail(SDL_GetError());
+		SDL_DisableScreenSaver();
+		if (!r.init(window, 0, 0, settings.video.vsync)) return fail(r.error);
+		logf("placa: %s, tela %dx%d", r.deviceName.c_str(), r.width(), r.height());
+		if (!text.init(r)) return fail("texto");
+		return true;
+	}
+
+	bool fail(const std::string &why)
+	{
+		logf("erro: %s", why.c_str());
+		Ini e;
+		e.set("error", why);
+		e.save(user + "/result.ini");
+		SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Etheria", why.c_str(), window);
+		return false;
+	}
+
+	bool run()
+	{
+		if (!open()) return false;
+		loading(0, tr("Abrindo os arquivos do jogo", "Opening game files", "Abriendo los archivos del juego"));
+		if (!openData(vfs, data, user)) return fail(vfs.error);
+		loading(0.05f, tr("Lendo as regras", "Reading the rules", "Leyendo las reglas"));
+		if (!rules.load(vfs)) return fail(rules.error);
+		audio.init(vfs);
+		Ini m, hero;
+		if (!m.load(match)) return fail(tr("Partida não configurada", "No match configured", "Partida no configurada"));
+		std::string slot = m.str("load");
+		while (!quit) {
+			hero.kv.clear();
+			hero.load(user + "/hero.ini");
+			MatchConfig mc = readMatch(m, hero);
+			r.releaseMatch();
+			Game g(vfs, rules, r, text, audio, settings, user);
+			g.canRestart = !mc.map.empty();
+			g.onSettings = [&] {
+				Ini c;
+				c.load(config);
+				settings.save(c);
+				c.save(config);
+			};
+			loading(0.1f, tr("Preparando o mapa", "Preparing the map", "Preparando el mapa"));
+			bool ok = slot.empty() ? g.startMatch(mc.setup, mc.map, mc.me) : g.loadSlot(slot);
+			if (!ok) return fail(slot.empty() ? tr("Não foi possível abrir o mapa", "Could not open the map", "No se pudo abrir el mapa") : tr("Não foi possível abrir a partida salva", "Could not open the saved game", "No se pudo abrir la partida guardada"));
+			slot.clear();
+			g.preload([&](float k) { loading(0.15f + 0.85f * k, tr("Reunindo os exércitos", "Gathering the armies", "Reuniendo los ejércitos")); });
+			game = &g;
+			play(g);
+			game = nullptr;
+			g.onSettings();
+			if (g.exit != Exit::Restart) break;
+			m.set("seed", m.num("seed", 1) + 1);
+		}
+		return true;
+	}
+
+	void play(Game &g)
+	{
+		const double freq = double(SDL_GetPerformanceFrequency());
+		u64 last = SDL_GetPerformanceCounter();
+		while (!quit && g.exit == Exit::None) {
+			SDL_Event e;
+			while (SDL_PollEvent(&e)) handle(e);
+			if (!active) {
+				SDL_Delay(50);
+				last = SDL_GetPerformanceCounter();
+				continue;
+			}
+			u64 now = SDL_GetPerformanceCounter();
+			double dt = double(now - last) / freq;
+			last = now;
+			g.frame(dt);
+			if (settings.video.fps > 0) {
+				double left = 1.0 / settings.video.fps - double(SDL_GetPerformanceCounter() - now) / freq;
+				if (left > 0.001) SDL_Delay(u32(left * 1000));
+			}
+		}
+		if (quit && g.exit == Exit::None && !g.demo) g.saveSlot("auto");
+	}
+
+	void close()
+	{
+		audio.shutdown();
+		text.shutdown();
+		r.shutdown();
+		if (window) SDL_DestroyWindow(window);
+		SDL_Quit();
+	}
+};
+} // namespace
+
+int main(int argc, char **argv)
+{
+	std::string data, user = ".", config, match, catalog;
+	Ini forced;
+	for (int i = 1; i + 1 < argc; i++) {
+		std::string a = argv[i];
+		if (a == "--set") {
+			std::string kv = argv[++i];
+			if (size_t e = kv.find('='); e != std::string::npos) forced.set(kv.substr(0, e), kv.substr(e + 1));
+			continue;
+		}
+		std::string *to = a == "--data" ? &data : a == "--user" ? &user : a == "--config" ? &config : a == "--match" ? &match : a == "--export-catalog" ? &catalog : nullptr;
+		if (to) *to = argv[++i];
+	}
+	if (!catalog.empty()) {
+		std::string error;
+		if (exportCatalog(data, user, catalog, error)) return 0;
+		Ini e;
+		e.set("error", error);
+		e.save(catalog + "/error.ini");
+		return 2;
+	}
+	// No Android o processo pode ser reaproveitado: nada fica em variáveis globais.
+	logTo(user + "/log.txt");
+	logf("Etheria %s", ETHERIA_VERSION);
+	auto app = std::make_unique<App>();
+	app->data = data, app->user = user, app->forced = forced;
+	app->config = config.empty() ? user + "/config.ini" : config, app->match = match.empty() ? user + "/match.ini" : match;
+	bool ok = app->run();
+	app->close();
+	return ok ? 0 : 1;
+}

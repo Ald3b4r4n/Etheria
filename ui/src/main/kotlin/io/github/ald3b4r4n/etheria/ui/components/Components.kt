@@ -1,0 +1,307 @@
+package io.github.ald3b4r4n.etheria.ui.components
+
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import io.github.ald3b4r4n.etheria.core.tr
+import io.github.ald3b4r4n.etheria.ui.Platform
+import io.github.ald3b4r4n.etheria.ui.theme.Brand
+import io.github.ald3b4r4n.etheria.ui.theme.LocalEtheriaColors
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+val LocalPlatform = staticCompositionLocalOf<Platform?> { null }
+
+/** Cantos cortados, como as molduras do jogo. */
+val CutShape = CutCornerShape(8.dp)
+val CardShape = CutCornerShape(12.dp)
+
+@Composable
+fun EtheriaCard(modifier: Modifier = Modifier, highlight: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+    val c = LocalEtheriaColors.current
+    Column(
+        modifier.clip(CardShape)
+            .background(if (highlight) MaterialTheme.colorScheme.primaryContainer else c.card)
+            .border(1.dp, if (highlight) MaterialTheme.colorScheme.primary.copy(alpha = 0.6f) else c.cardBorder, CardShape),
+        content = content,
+    )
+}
+
+/** Uma tela de rolagem com a largura limitada, para não esticar no PC. */
+@Composable
+fun Page(maxWidth: Dp = 900.dp, content: @Composable ColumnScope.() -> Unit) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        Column(
+            Modifier.widthIn(max = maxWidth).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+            content = content,
+        )
+    }
+}
+
+@Composable
+fun SectionTitle(text: String, modifier: Modifier = Modifier) {
+    Row(modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(9.dp).rotate(45f).background(Brand.gold))
+        Spacer(Modifier.width(12.dp))
+        Text(text, style = MaterialTheme.typography.titleLarge)
+    }
+}
+
+@Composable
+fun IconBadge(icon: ImageVector, tint: Color = MaterialTheme.colorScheme.primary, size: Dp = 42.dp) {
+    Box(Modifier.size(size).clip(CutShape).background(tint.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
+        Icon(icon, null, tint = tint, modifier = Modifier.size(size * 0.55f))
+    }
+}
+
+/** Ícone, título e explicação: o começo da maioria dos cartões. */
+@Composable
+fun CardHeader(icon: ImageVector, title: String, subtitle: String?, tint: Color = MaterialTheme.colorScheme.primary, trailing: @Composable RowScope.() -> Unit = {}) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        IconBadge(icon, tint)
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            if (!subtitle.isNullOrEmpty()) Muted(subtitle)
+        }
+        trailing()
+    }
+}
+
+@Composable
+fun Muted(text: String, modifier: Modifier = Modifier) =
+    Text(text, modifier, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+@Composable
+fun SwitchRow(title: String, subtitle: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable { onChange(!checked) }.padding(horizontal = 18.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            if (subtitle != null) Muted(subtitle)
+        }
+        Spacer(Modifier.width(12.dp))
+        Switch(checked, onChange)
+    }
+}
+
+/** Controle deslizante que só grava quando o dedo solta. */
+@Composable
+fun SliderRow(title: String, value: Float, range: ClosedFloatingPointRange<Float>, text: (Float) -> String, onChange: (Float) -> Unit) {
+    var live by remember(value) { mutableStateOf(value) }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp)) {
+        Row {
+            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+            Text(text(live), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+        }
+        Slider(
+            live, { live = it }, valueRange = range, onValueChangeFinished = { onChange(live) },
+            colors = SliderDefaults.colors(inactiveTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest),
+        )
+    }
+}
+
+/** Escolha única entre opções, como fichas que quebram linha (bom no celular e no PC). */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun <T> ChoiceChips(label: String?, options: List<Pair<T, String>>, selected: T, modifier: Modifier = Modifier, onSelect: (T) -> Unit) {
+    Column(modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp)) {
+        if (label != null) {
+            Text(label, style = MaterialTheme.typography.titleSmall)
+            Spacer(Modifier.height(4.dp))
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            options.forEach { (value, text) ->
+                FilterChip(
+                    selected = value == selected,
+                    onClick = { onSelect(value) },
+                    label = { Text(text) },
+                    shape = CutCornerShape(6.dp),
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = MaterialTheme.colorScheme.primary,
+                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                    ),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun GoldProgressBar(progress: Float, modifier: Modifier = Modifier, indeterminate: Boolean = false) {
+    Box(modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp)).background(LocalEtheriaColors.current.track)) {
+        if (indeterminate) {
+            val shift by rememberInfiniteTransition().animateFloat(0f, 1f, infiniteRepeatable(tween(1300, easing = LinearEasing), RepeatMode.Restart))
+            Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color.Transparent, Brand.Gold, Color.Transparent), shift * 1200f - 300f, shift * 1200f + 100f)))
+        } else {
+            Box(Modifier.fillMaxHeight().fillMaxWidth(progress.coerceIn(0f, 1f)).background(Brand.gold))
+        }
+    }
+}
+
+/** O emblema: espadas cruzadas atrás do cristal, igual ao ícone do aplicativo. */
+@Composable
+fun Emblem(size: Dp, modifier: Modifier = Modifier) {
+    val art = rememberArt("emblem.png")
+    if (art != null) Image(art, null, modifier.size(size)) else Spacer(modifier.size(size))
+}
+
+/** Botão principal: placa de ouro com moldura. */
+@Composable
+fun GoldButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, icon: ImageVector? = null, subtitle: String? = null) {
+    val alpha = if (enabled) 1f else 0.45f
+    Row(
+        modifier.heightIn(min = 56.dp).clip(CardShape)
+            .background(Brand.gold, alpha = alpha)
+            .border(2.dp, Brush.verticalGradient(listOf(Color(0xFFFFF5D8), Color(0xFF5F3D0C))), CardShape)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 24.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        if (icon != null) {
+            Icon(icon, null, tint = Brand.Ink.copy(alpha = alpha), modifier = Modifier.size(26.dp))
+            Spacer(Modifier.width(10.dp))
+        }
+        Column {
+            Text(text, style = MaterialTheme.typography.titleLarge, color = Brand.Ink.copy(alpha = alpha))
+            if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Brand.Ink.copy(alpha = 0.8f * alpha))
+        }
+    }
+}
+
+/** Botão secundário: contorno de ouro sobre fundo escuro ou claro. */
+@Composable
+fun OutlineButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, icon: ImageVector? = null, onDark: Boolean = false) {
+    val alpha = if (enabled) 1f else 0.45f
+    val tint = (if (onDark) Brand.GoldLight else MaterialTheme.colorScheme.primary).copy(alpha = alpha)
+    Row(
+        modifier.heightIn(min = 46.dp).clip(CutShape)
+            .background(if (onDark) Color.Black.copy(alpha = 0.45f) else Color.Transparent)
+            .border(1.5.dp, tint, CutShape)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 18.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        if (icon != null) {
+            Icon(icon, null, tint = tint, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(8.dp))
+        }
+        Text(text, style = MaterialTheme.typography.titleSmall, color = tint)
+    }
+}
+
+@Composable
+fun ConfirmDialog(title: String, text: String, action: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = CardShape,
+        title = { Text(title) },
+        text = { Text(text) },
+        confirmButton = { TextButton({ onDismiss(); onConfirm() }) { Text(action, color = MaterialTheme.colorScheme.error) } },
+        dismissButton = { TextButton(onDismiss) { Text(tr("Cancelar", "Cancelar", "Cancel")) } },
+    )
+}
+
+/** Uma imagem do aplicativo (assets no Android, recursos no Windows). */
+@Composable
+fun rememberArt(name: String): ImageBitmap? {
+    val platform = LocalPlatform.current
+    return remember(name) { platform?.imageResource(name) }
+}
+
+/** Uma imagem do catálogo (extraída da cópia do jogador), lida fora da linha da interface. */
+@Composable
+fun rememberImage(file: File?): ImageBitmap? {
+    val platform = LocalPlatform.current
+    val image by produceState<ImageBitmap?>(null, file, file?.lastModified()) {
+        value = if (file == null) null else withContext(Dispatchers.IO) { ImageCache.get(file) { platform?.image(it) } }
+    }
+    return image
+}
+
+private object ImageCache {
+    private val map = object : LinkedHashMap<String, ImageBitmap>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap>) = size > 160
+    }
+
+    fun get(file: File, load: (File) -> ImageBitmap?): ImageBitmap? {
+        val key = "${file.path}:${file.lastModified()}"
+        synchronized(map) { map[key] }?.let { return it }
+        return load(file)?.also { synchronized(map) { map[key] = it } }
+    }
+}
+
+/** Imagem do catálogo dentro de uma moldura fina. */
+@Composable
+fun Framed(file: File?, size: Dp, modifier: Modifier = Modifier, border: Color = Brand.GoldDark, contentScale: ContentScale = ContentScale.Fit) {
+    val image = rememberImage(file)
+    Box(
+        modifier.size(size).clip(CutCornerShape(5.dp))
+            .background(Brush.verticalGradient(listOf(Color(0xFF3A2C20), Color(0xFF14100C))))
+            .border(1.dp, border, CutCornerShape(5.dp)),
+        contentAlignment = Alignment.Center,
+    ) { if (image != null) Image(image, null, Modifier.fillMaxSize(), contentScale = contentScale) }
+}

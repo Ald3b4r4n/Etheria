@@ -1,0 +1,185 @@
+package io.github.ald3b4r4n.etheria.ui
+
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Castle
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Map
+import androidx.compose.material.icons.rounded.Save
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.ui.graphics.vector.ImageVector
+import io.github.ald3b4r4n.etheria.core.Battle
+import io.github.ald3b4r4n.etheria.core.Catalog
+import io.github.ald3b4r4n.etheria.core.Hero
+import io.github.ald3b4r4n.etheria.core.IniFile
+import io.github.ald3b4r4n.etheria.core.Language
+import io.github.ald3b4r4n.etheria.core.SavedGame
+import io.github.ald3b4r4n.etheria.core.tr
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+enum class Screen(private val pt: String, private val es: String, private val en: String, val icon: ImageVector) {
+    HOME("Início", "Inicio", "Home", Icons.Rounded.Castle),
+    BATTLE("Batalha", "Batalla", "Battle", Icons.Rounded.Map),
+    HERO("Herói", "Héroe", "Hero", Icons.Rounded.Shield),
+    SAVES("Saves", "Partidas", "Saves", Icons.Rounded.Save),
+    SETTINGS("Ajustes", "Ajustes", "Settings", Icons.Rounded.Tune),
+    ABOUT("Sobre", "Info", "About", Icons.Rounded.Info);
+
+    val label: String get() = tr(pt, es, en)
+}
+
+/** Como terminou a última partida (result.ini, escrito pelo motor). */
+data class LastResult(val won: Boolean, val map: String, val seconds: Int, val kills: Int, val lost: Int)
+
+class AppState(val platform: Platform, scope: CoroutineScope) {
+    val updater = Updater(platform, scope)
+    private val work = platform.workspace
+
+    private val _screen = MutableStateFlow(Screen.HOME)
+    val screen: StateFlow<Screen> = _screen.asStateFlow()
+
+    private val _battle = MutableStateFlow(platform.settings.battle)
+    val battle: StateFlow<Battle> = _battle.asStateFlow()
+
+    private val _hero = MutableStateFlow(Hero.load(work.hero))
+    val hero: StateFlow<Hero> = _hero.asStateFlow()
+
+    private val _saves = MutableStateFlow(work.saves.list())
+    val saves: StateFlow<List<SavedGame>> = _saves.asStateFlow()
+
+    private val _result = MutableStateFlow<LastResult?>(null)
+    val result: StateFlow<LastResult?> = _result.asStateFlow()
+
+    /** O config.ini do motor, como mapa imutável para as telas acompanharem. */
+    private val configFile = IniFile(work.config)
+    private val _config = MutableStateFlow<Map<String, String>>(configFile.values.toMap())
+    val config: StateFlow<Map<String, String>> = _config.asStateFlow()
+
+    private val _dark = MutableStateFlow(platform.settings.darkTheme)
+    val dark: StateFlow<Boolean> = _dark.asStateFlow()
+
+    private val _language = MutableStateFlow(platform.settings.language)
+    val language: StateFlow<Language> = _language.asStateFlow()
+
+    private val _autoUpdate = MutableStateFlow(platform.settings.autoUpdate)
+    val autoUpdate: StateFlow<Boolean> = _autoUpdate.asStateFlow()
+
+    private val _message = MutableStateFlow<String?>(null)
+    val message: StateFlow<String?> = _message.asStateFlow()
+
+    init {
+        platform.onReturn = ::reload
+        reload()
+        if (platform.updatesEnabled && _autoUpdate.value) updater.check(silent = true)
+    }
+
+    /** Relê o que o motor escreve: herói, saves, resultado e opções mudadas dentro do jogo. */
+    fun reload() {
+        configFile.reload()
+        if (configFile.string("lang") != _language.value.code) setConfig("lang", _language.value.code)
+        _config.value = configFile.values.toMap()
+        _hero.value = Hero.load(work.hero)
+        _saves.value = work.saves.list()
+        val r = IniFile(work.result)
+        _result.value = if (r.string("map").isEmpty()) null else
+            LastResult(r.bool("won"), r.string("map"), r.int("seconds"), r.int("kills"), r.int("lost"))
+        r.string("error").takeIf { it.isNotEmpty() }?.let {
+            work.result.delete()
+            toast(tr("O jogo não abriu: $it", "El juego no se abrió: $it", "The game did not open: $it"))
+        }
+    }
+
+    fun go(screen: Screen) {
+        if (screen == Screen.SAVES) _saves.value = work.saves.list()
+        _screen.value = screen
+    }
+
+    // ---- partida
+
+    fun updateBattle(change: (Battle) -> Battle) {
+        val next = change(_battle.value)
+        _battle.value = next
+        platform.settings.battle = next
+    }
+
+    /** A partida guardada, ajustada ao mapa escolhido (ou a um mapa para dois, se ainda não houver). */
+    fun battleFor(catalog: Catalog): Battle {
+        val b = _battle.value
+        val map = catalog.map(b.map) ?: catalog.maps.firstOrNull { it.name.equals("The Hill", true) } ?: catalog.maps.first()
+        return b.copy(map = map.file).fit(map.players)
+    }
+
+    fun startBattle(catalog: Catalog) {
+        val b = battleFor(catalog)
+        if (!b.valid) {
+            toast(tr("Coloque pelo menos dois times na batalha.", "Pon al menos dos equipos en la batalla.", "Put at least two teams in the battle."))
+            return
+        }
+        updateBattle { b }
+        launch { b.write(IniFile(work.match), catalog) }
+    }
+
+    fun load(s: SavedGame) = launch { work.writeLoad(s.slot) }
+
+    private fun launch(prepare: () -> Unit) {
+        if (platform.dataState.value !is DataState.Ready) {
+            toast(tr("Traga os arquivos do jogo primeiro, na tela Início.", "Trae primero los archivos del juego, en la pantalla Inicio.", "Bring the game files first, on the Home screen."))
+            go(Screen.HOME)
+            return
+        }
+        runCatching {
+            if (_hero.value.name.isBlank()) updateHero { it.copy(name = tr("Herói", "Héroe", "Hero")) }
+            work.result.delete()
+            prepare()
+            platform.play()
+        }.onFailure { toast(it.message ?: tr("Não foi possível iniciar o jogo", "No se pudo iniciar el juego", "Could not start the game")) }
+    }
+
+    fun deleteSave(s: SavedGame) {
+        work.saves.delete(s)
+        _saves.value = work.saves.list()
+    }
+
+    fun updateHero(change: (Hero) -> Hero) {
+        val next = change(_hero.value)
+        _hero.value = next
+        runCatching { next.save(work.hero) }.onFailure { toast(it.message ?: "hero.ini") }
+    }
+
+    // ---- opções
+
+    fun setConfig(key: String, value: Any) = setConfig(mapOf(key to value))
+
+    fun setConfig(values: Map<String, Any>) {
+        values.forEach { (k, v) -> configFile.set(k, v) }
+        runCatching { configFile.save() }.onFailure { toast(it.message ?: "config.ini") }
+        _config.value = configFile.values.toMap()
+    }
+
+    fun setDark(v: Boolean) {
+        _dark.value = v
+        platform.settings.darkTheme = v
+    }
+
+    fun setLanguage(v: Language) {
+        platform.settings.language = v
+        _language.value = v
+        setConfig("lang", v.code)
+    }
+
+    fun setAutoUpdate(v: Boolean) {
+        _autoUpdate.value = v
+        platform.settings.autoUpdate = v
+    }
+
+    fun toast(text: String) {
+        _message.value = text
+    }
+
+    fun messageShown() {
+        _message.value = null
+    }
+}

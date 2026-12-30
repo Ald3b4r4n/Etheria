@@ -1,0 +1,245 @@
+// Uma partida em andamento: simulação, câmera, desenho, comandos e interface.
+#pragma once
+#include "game/art.h"
+#include "game/lang.h"
+#include "hal/audio.h"
+#include "hal/text.h"
+#include "sim/world.h"
+
+union SDL_Event;
+
+struct Settings {
+	VideoOptions video;
+	float effects = 0.8f, voices = 0.9f, music = 0.45f;
+	float uiScale = 1;
+	bool touch = false;       // botões grandes e gestos
+	bool dragSelects = false; // no toque: arrastar com um dedo seleciona em vez de rolar
+	bool edgeScroll = true, healthBars = false, cheatsAllowed = true, showFps = false;
+	int scrollSpeed = 100;
+	int inset = 0; // furo da câmera: pixels livres nas laterais
+	void load(const Ini &i);
+	void save(Ini &i) const;
+};
+
+struct Rect {
+	float x = 0, y = 0, w = 0, h = 0;
+	bool has(float px, float py) const { return px >= x && py >= y && px < x + w && py < y + h; }
+};
+
+/// Botão da interface: refeito a cada quadro, clicado no quadro seguinte.
+struct Button {
+	Rect r;
+	int id = 0, arg = 0;
+	Code code;
+	std::string tipTitle, tipText;
+	int hotkey = 0;
+	bool enabled = true;
+};
+
+enum class Exit { None, Quit, Restart };
+enum Panel { kNoPanel, kMenu, kOptions, kCheats, kResult, kSpawn, kHero, kHelp, kSave, kLoad, kTrade };
+
+class Game {
+public:
+	Game(const Vfs &vfs, const Rules &rules, Renderer &r, Text &text, Audio &audio, Settings &settings, const std::string &userDir);
+	~Game();
+	bool startMatch(const GameSetup &setup, const std::string &mapFile, int me);
+	bool loadSlot(const std::string &slot);
+	bool saveSlot(const std::string &slot);
+	void event(const SDL_Event &e);
+	void frame(double dt); // simula e desenha
+	Exit exit = Exit::None;
+	bool canRestart = true;
+	bool demo = false;
+	World world;
+	int me = 0; // jogador desta tela
+
+	// Usados pelos testes.
+	void select(const std::vector<EntId> &ids) { selection_ = ids; }
+	void openPanel(int p) { panel_ = p; }
+	void centerOn(float px, float py);
+	void setSpeed(float s) { speed_ = s; }
+	void preload(const std::function<void(float)> &progress);
+	std::function<void()> onSettings; // opções mudaram: gravar
+
+private:
+	
+	enum Mode { kNormal, kAimMove, kAimAttack, kAimPatrol, kAimRepair, kAimConvert, kAimEnter, kAimSpell, kAimRally, kPlace, kAimSpawn, kAimWall };
+	struct Fx {
+		std::string sheet;
+		int fw, fh, hx, hy, frames, col = 0;
+		i32 x, y;
+		double age = 0, life = 1;
+		int row = 0, team = 8, mode = 2;
+		bool ground = false, hold = false;
+		float fps = 14;
+	};
+	struct Message {
+		std::string text;
+		Color color;
+		double age = 0;
+		i32 x = -1, y = -1;
+	};
+	struct Look { // o que a tela lembra de cada entidade
+		EntId id = 0;
+		bool seen = false;
+		float flash = 0;
+	};
+
+	// Mundo na tela
+	void layout();
+	float zoom() const;
+	void clampCamera();
+	void screenToWorld(float sx, float sy, float &wx, float &wy) const;
+	void worldToScreen(float wx, float wy, float &sx, float &sy) const;
+	EntId pick(float sx, float sy, bool friendlyFirst) const;
+	void drawWorld(double dt);
+	void drawEntity(const Ent &e, float alpha);
+	void drawOverlay();
+	void drawFog(double dt);
+	void drawMarks();
+	void addFx(const std::string &code, i32 x, i32 y, bool ground = false, int mode = 2, int row = 0, float fps = 14);
+	void consumeEvents();
+	void voice(Code c, const char *kind, int variants, EntId who = 0);
+	void soundAt(const std::string &name, i32 x, i32 y, float vol = 1);
+	void say(const std::string &s, Color c = {}, i32 x = -1, i32 y = -1);
+
+	// Comandos
+	void issue(Cmd c);
+	void smart(float sx, float sy, bool queued);
+	void aimAt(float sx, float sy, bool queued);
+	void setMode(Mode m) { mode_ = m, wallFrom_ = -1; }
+	void boxSelect(Rect r, bool add);
+	void clickSelect(float sx, float sy, bool add, bool twice);
+	void cleanSelection();
+	void selectArmy();
+	void selectIdleBuilder();
+	void selectHero(bool center);
+	void press(const Button &b);
+	bool pressUi(float x, float y, bool longPress);
+	bool solid(float x, float y) const;
+	void ghostCell(int &cx, int &cy) const;
+	void place(bool keep);
+	void unitOrder(Act a, EntId target, int cx, int cy, bool queued);
+	void bindMap();
+	void miniClick(float x, float y, bool order);
+	void fingerDown(i64 id, float x, float y);
+	void fingerMove(i64 id, float x, float y);
+	void fingerUp(i64 id, float x, float y);
+	void scrollStep(double dt);
+	float *sliderValue(int id, float &lo, float &hi);
+
+	void key(int sym, int mods);
+	void placeWall(int cx0, int cy0, int cx1, int cy1);
+	Ent *lead(); // quem manda na grade de comandos
+	bool ownUnits() const;
+
+	// Interface
+	void drawHud(double dt);
+	void drawTop();
+	void drawMinimap();
+	void drawSelection();
+	void drawCommands();
+	void drawTouchKeys();
+	void drawMessages(double dt);
+	void drawTooltip();
+	void drawPanels();
+	void panelMenu(Rect r);
+	void panelOptions(Rect r);
+	void panelCheats(Rect r);
+	void panelResult(Rect r);
+	void panelSpawn(Rect r);
+	void panelHero(Rect r);
+	void panelHelp(Rect r);
+	void panelTrade(Rect r);
+	void panelSlots(Rect r, bool save);
+	void frameBox(Rect r, bool strong = false);
+	void bar(Rect r, float k, Color c);
+	bool button(Rect r, int id, const std::string &label, bool on = false, bool enabled = true, int arg = 0);
+	Button &iconButton(Rect r, int id, int arg, bool enabled, bool on = false);
+	void slider(Rect r, int id, const std::string &label, float value, float lo, float hi, const std::string &shown);
+	void toggle(Rect r, int id, const std::string &label, bool on);
+	void costLine(float x, float y, float size, const Cost &c, bool check);
+	void drawIcon(Code item, Rect r, bool enabled);
+	void drawActionIcon(int icon, Rect r, bool enabled);
+	void resIcon(int res, float x, float y, float size);
+	std::string whyText(Why w, Code missing) const;
+	void describe(Button &b, Code item, Why why, Code missing);
+	void finish(bool won);
+	void saveHero(bool won);
+	void adjust(int id, float t); // controle deslizante
+	void quickSave();
+
+	const Vfs &vfs_;
+	const Rules &rules_;
+	Renderer &r_;
+	Text &t_;
+	Audio &a_;
+	Settings &s_;
+	std::string user_;
+	std::unique_ptr<Art> art_;
+	Scenario map_;
+	std::string mapFile_;
+	std::unordered_map<Code, TexId> tiles_;
+	std::vector<std::pair<int, int>> tileSize_;
+	TexId fogTex_ = 0, waterTex_ = 0, miniTex_ = 0;
+	std::vector<float> fogV_, fogE_;
+	std::vector<Look> looks_;
+	std::vector<Fx> fx_;
+	std::vector<Message> messages_;
+
+	double clock_ = 0, acc_ = 0, fps_ = 60, sinceFog_ = 1, real_ = 0;
+	float speed_ = 1;
+	bool paused_ = false;
+	float camX_ = 0, camY_ = 0, zoomUser_ = 0; // canto da vista, em pixels do mapa
+	float S = 1;                               // escala da interface
+
+	std::vector<EntId> selection_;
+	std::array<std::vector<EntId>, 10> groups_;
+	Mode mode_ = kNormal;
+	int aimSpell_ = 0;
+	Code placing_, spawnCode_;
+	int wallFrom_ = -1;
+	bool buildMenu_ = false, spellMenu_ = false, addMode_ = false, boxMode_ = false;
+	int panel_ = kNoPanel, tab_ = 0, page_ = 0, spawnCount_ = 1, spawnRace_ = 0;
+	bool resultShown_ = false, won_ = false, heroSaved_ = false;
+	std::vector<Button> buttons_, live_;
+	Rect worldView_, mini_, cmdBox_, selBox_;
+	std::vector<Rect> solid_; // partes da interface que seguram o clique
+
+	// Ponteiros
+	float mx_ = 0, my_ = 0;
+	bool leftDown_ = false, dragging_ = false, middle_ = false, miniDrag_ = false;
+	float downX_ = 0, downY_ = 0;
+	double lastClick_ = -10;
+	float lastX_ = 0, lastY_ = 0;
+	int sliderId_ = 0;
+	Rect sliderRect_;
+	struct Finger {
+		i64 id;
+		float x, y, x0, y0;
+		double t0;
+	};
+	std::vector<Finger> fingers_;
+	enum Gesture { gNone, gTap, gPan, gBox, gPinch, gUi, gMini, gSlider, gPlace } gesture_ = gNone;
+	float pinch0_ = 0, zoom0_ = 1;
+	bool longFired_ = false;
+	Button tip_;
+	double tipUntil_ = 0;
+	bool keys_[8] {};
+	i32 alarmX_ = -1, alarmY_ = -1;
+	struct Mark {
+		float x, y;
+		double age;
+		Color c;
+	};
+	std::vector<Mark> marks_;
+	double autoSave_ = 0;
+	u32 pickSeed_ = 1;
+	int lastTap_ = 0;
+	Code lastTapCode_;
+	bool pressed_ = false; // dedo em cima de um botão
+	Button candidate_;
+	int lastGroup_ = -1;
+	double lastGroupAt_ = -10;
+};

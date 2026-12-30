@@ -1,0 +1,162 @@
+// Partida salva: o estado inteiro da simulação, campo a campo, com número de versão.
+#include "sim/world.h"
+
+namespace {
+constexpr u32 kMagic = 0x53485445; // "ETHS"
+constexpr u32 kVersion = 1;
+
+struct Writer {
+	Bytes &out;
+	bool ok = true;
+	template <class T> void raw(const T &v)
+	{
+		static_assert(std::is_trivially_copyable_v<T>);
+		const u8 *p = reinterpret_cast<const u8 *>(&v);
+		out.insert(out.end(), p, p + sizeof(T));
+	}
+	template <class T> void operator()(T &v) { raw(v); }
+	template <class T> void operator()(std::vector<T> &v)
+	{
+		raw(u32(v.size()));
+		if constexpr (std::is_same_v<T, bool>) {
+			for (bool b : v) raw(u8(b));
+		} else if constexpr (std::is_trivially_copyable_v<T>) {
+			const u8 *p = reinterpret_cast<const u8 *>(v.data());
+			out.insert(out.end(), p, p + v.size() * sizeof(T));
+		} else
+			for (T &e : v) visit(*this, e);
+	}
+	void operator()(std::string &s)
+	{
+		raw(u32(s.size()));
+		out.insert(out.end(), s.begin(), s.end());
+	}
+};
+
+struct Reader {
+	const Bytes &in;
+	size_t at = 0;
+	bool ok = true;
+	template <class T> void operator()(T &v)
+	{
+		static_assert(std::is_trivially_copyable_v<T>);
+		if (at + sizeof(T) > in.size()) {
+			ok = false;
+			return;
+		}
+		memcpy(&v, &in[at], sizeof(T));
+		at += sizeof(T);
+	}
+	template <class T> void operator()(std::vector<T> &v)
+	{
+		u32 n = 0;
+		(*this)(n);
+		if (!ok || n > in.size()) {
+			ok = false;
+			return;
+		}
+		v.clear();
+		v.resize(n);
+		if constexpr (std::is_same_v<T, bool>) {
+			for (u32 i = 0; i < n && ok; i++) {
+				u8 b = 0;
+				(*this)(b);
+				v[i] = b != 0;
+			}
+		} else if constexpr (std::is_trivially_copyable_v<T>) {
+			if (at + size_t(n) * sizeof(T) > in.size()) {
+				ok = false;
+				return;
+			}
+			if (n) memcpy(v.data(), &in[at], size_t(n) * sizeof(T));
+			at += size_t(n) * sizeof(T);
+		} else
+			for (u32 i = 0; i < n && ok; i++) visit(*this, v[i]);
+	}
+	void operator()(std::string &s)
+	{
+		u32 n = 0;
+		(*this)(n);
+		if (!ok || at + n > in.size()) {
+			ok = false;
+			return;
+		}
+		s.assign(reinterpret_cast<const char *>(in.data()) + at, n);
+		at += n;
+	}
+};
+
+template <class A> void visit(A &a, Ent &e)
+{
+	a(e.id), a(e.kind), a(e.owner), a(e.race), a(e.def), a(e.x), a(e.y), a(e.px), a(e.py), a(e.cx), a(e.cy), a(e.dir), a(e.hp), a(e.maxHp);
+	a(e.xp), a(e.level), a(e.kills), a(e.order), a(e.queue), a(e.path), a(e.moving), a(e.hidden), a(e.stuck), a(e.waitUntil), a(e.goalX), a(e.goalY);
+	a(e.foe), a(e.nextAttack), a(e.strikeAt), a(e.strikeTarget), a(e.anim), a(e.animStart), a(e.until), a(e.inside), a(e.hurtBy), a(e.hurtAt), a(e.bornAt);
+	a(e.progress), a(e.work), a(e.built), a(e.items), a(e.guests), a(e.rally), a(e.convert), a(e.convertBy), a(e.bank);
+	a(e.hero), a(e.attr), a(e.points), a(e.mana), a(e.maxMana), a(e.ready);
+}
+
+template <class A> void visit(A &a, Player &p)
+{
+	a(p.ctl), a(p.race), a(p.team), a(p.color), a(p.level), a(p.name), a(p.heroSetup.name), a(p.heroSetup.level), a(p.heroSetup.xp), a(p.heroSetup.attr), a(p.heroSetup.points);
+	a(p.res), a(p.techs), a(p.hero), a(p.heroBack), a(p.startX), a(p.startY), a(p.armies), a(p.limit), a(p.keepLevel), a(p.defeated);
+	a(p.kills), a(p.lost), a(p.made), a(p.razed), a(p.built), a(p.gathered), a(p.cheats), a(p.ai), a(p.lastAlarm);
+}
+} // namespace
+
+void World::save(Bytes &out) const
+{
+	World &me = const_cast<World &>(*this);
+	Writer a { out };
+	u32 magic = kMagic, version = kVersion, units = u32(rules->units.size()), builds = u32(rules->builds.size()), techs = u32(rules->techs.size());
+	a(magic), a(version), a(units), a(builds), a(techs);
+	a(me.w), a(me.h), a(me.now), a(me.rng), a(me.winner), a(me.passiveAi);
+	a(me.ents), a(me.alive), a(me.gen_), a(me.free_), a(me.shots);
+	for (Player &p : me.players) visit(a, p);
+	a(me.ground), a(me.building), a(me.onGround), a(me.onAir), a(me.visible), a(me.explored);
+}
+
+bool World::load(const Rules &r, const Bytes &in)
+{
+	Reader a { in };
+	u32 magic = 0, version = 0, units = 0, builds = 0, techs = 0;
+	a(magic), a(version), a(units), a(builds), a(techs);
+	if (!a.ok || magic != kMagic || version != kVersion || units != r.units.size() || builds != r.builds.size() || techs != r.techs.size()) return false;
+	World n;
+	n.rules = &r;
+	a(n.w), a(n.h), a(n.now), a(n.rng), a(n.winner), a(n.passiveAi);
+	n.ents.reserve(kMaxEnts);
+	a(n.ents), a(n.alive), a(n.gen_), a(n.free_), a(n.shots);
+	for (Player &p : n.players) visit(a, p);
+	a(n.ground), a(n.building), a(n.onGround), a(n.onAir), a(n.visible), a(n.explored);
+	size_t cells = size_t(n.w) * size_t(n.h);
+	if (!a.ok || n.w <= 0 || n.h <= 0 || n.ents.size() > kMaxEnts || n.gen_.size() != n.ents.size()) return false;
+	for (size_t s : { n.ground.size(), n.building.size(), n.onGround.size(), n.onAir.size(), n.visible.size(), n.explored.size() })
+		if (s != cells) return false;
+	for (int i : n.alive)
+		if (i < 0 || size_t(i) >= n.ents.size()) return false;
+	for (const Ent &e : n.ents) {
+		if (e.kind == Kind::None) continue;
+		size_t limit = e.kind == Kind::Unit ? r.units.size() : r.builds.size();
+		if (e.def < 0 || size_t(e.def) >= limit || e.owner > kNeutral || !n.in(e.cx, e.cy)) return false;
+	}
+	n.started_ = true;
+	*this = std::move(n);
+	ents.reserve(kMaxEnts);
+	for (int i = 0; i < kMaxPlayers; i++)
+		if (players[size_t(i)].techs.size() == r.techs.size()) rebuildBonus(i);
+	return true;
+}
+
+u32 World::checksum() const
+{
+	u32 c = 2166136261u;
+	auto add = [&](u32 v) { c = (c ^ v) * 16777619u; };
+	add(u32(now)), add(rng.s);
+	for (int i : alive) {
+		const Ent &e = ents[size_t(i)];
+		add(e.id), add(u32(e.x)), add(u32(e.y)), add(u32(e.hp)), add(u32(e.order.act)), add(u32(e.progress)), add(u32(e.xp)), add(e.owner);
+	}
+	for (const Player &p : players)
+		for (i32 r : p.res) add(u32(r));
+	return c;
+}

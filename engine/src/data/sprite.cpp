@@ -1,0 +1,112 @@
+#include "data/sprite.h"
+
+#define STB_IMAGE_IMPLEMENTATION
+#define STBI_ONLY_BMP
+#define STBI_ONLY_PNG
+#define STBI_ONLY_JPEG
+#define STBI_ONLY_TGA
+#define STBI_NO_STDIO
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-function"
+#include "stb/stb_image.h"
+#pragma GCC diagnostic pop
+
+bool decodeRle(const Bytes &d, Sheet &o)
+{
+	constexpr size_t kPal = 10, kTables = kPal + 8 * 512, kBody = kTables + 12;
+	if (d.size() < kBody || d[0] != 'R' || (d[1] != 'S' && d[1] != 'L') || rd32(&d[2]) + kBody != d.size()) return false;
+	o.shadowed = d[1] == 'S';
+	o.w = rd16(&d[6]);
+	o.h = rd16(&d[8]);
+	for (int p = 0; p < 8; p++)
+		for (int i = 0; i < 256; i++) o.pal[size_t(p)][size_t(i)] = rd16(&d[kPal + size_t(p * 512 + i * 2)]);
+	const u8 *body = &d[kBody], *end = d.data() + d.size();
+	if (body + size_t(o.h) * 4 > end) return false;
+	o.pix.assign(size_t(o.w) * size_t(o.h), kPixClear);
+	for (int y = 0; y < o.h; y++) {
+		u32 at = rd32(body + y * 4);
+		if (at >= size_t(end - body)) return false;
+		const u8 *p = body + at;
+		u8 *row = &o.pix[size_t(y) * size_t(o.w)];
+		int x = 0;
+		if (p + 1 < end && p[0] == kPixClear && p[1] == kPixClear) continue;
+		while (x < o.w && p < end) {
+			u8 c = *p++;
+			if (c == kPixClear || (c == kPixShadow && o.shadowed)) {
+				if (p >= end) return false;
+				int n = std::min<int>(*p++, o.w - x);
+				if (c == kPixShadow) memset(row + x, kPixShadow, size_t(n));
+				x += n;
+				if (n == 0) return false;
+			} else row[x++] = c;
+		}
+		if (x != o.w) return false;
+	}
+	return true;
+}
+
+void trimFringe(Sheet &s)
+{
+	bool magenta[256];
+	for (int i = 0; i < 256; i++) {
+		const u16 c = s.pal[0][size_t(i)];
+		const int r = (c >> 11) * 255 / 31, g = (c >> 5 & 63) * 255 / 63, b = (c & 31) * 255 / 31;
+		magenta[i] = std::min(r, b) - g >= 40 && abs(r - b) < 48 && !(s.shadowed && i >= kPixShadow);
+	}
+	for (int pass = 0; pass < 2; pass++) {
+		const Bytes was = s.pix;
+		auto clear = [&](int x, int y) { return x < 0 || y < 0 || x >= s.w || y >= s.h || was[size_t(y) * size_t(s.w) + size_t(x)] == kPixClear; };
+		for (int y = 0; y < s.h; y++)
+			for (int x = 0; x < s.w; x++) {
+				u8 &p = s.pix[size_t(y) * size_t(s.w) + size_t(x)];
+				if (p != kPixClear && magenta[p] && (clear(x - 1, y) || clear(x + 1, y) || clear(x, y - 1) || clear(x, y + 1))) p = kPixClear;
+			}
+	}
+}
+
+bool decodeAni(const Bytes &d, AnimSet &o)
+{
+	if (d.size() < 234) return false;
+	for (int i = 0; i < kAnims; i++) {
+		const u8 *p = &d[size_t(i) * 26];
+		AnimInfo &a = o[size_t(i)];
+		a.present = p[0] != 0;
+		a.frames = p[1];
+		a.hotX = rds16(p + 4);
+		a.hotY = rds16(p + 6);
+		a.fw = rds16(p + 8);
+		a.fh = rds16(p + 10);
+		a.ringX = rds16(p + 12);
+		a.ringY = rds16(p + 14);
+		a.ringW = rds16(p + 16);
+		a.ringH = rds16(p + 18);
+		a.strike = rds16(p + 24);
+	}
+	return true;
+}
+
+std::string sheetName(Code c, Anim a)
+{
+	static const char *suffix[kAnims] = { "", "W", "F", "D", "A", "Z", "C", "S", "I" };
+	return c.str() + suffix[a];
+}
+
+Image decodeImage(const Bytes &d, bool key)
+{
+	Image im;
+	if (d.empty()) return im;
+	int n;
+	u8 *px = stbi_load_from_memory(d.data(), int(d.size()), &im.w, &im.h, &n, 4);
+	if (!px) {
+		im.w = im.h = 0;
+		return im;
+	}
+	im.rgba.assign(px, px + size_t(im.w) * size_t(im.h) * 4);
+	stbi_image_free(px);
+	for (size_t i = 0; i < im.rgba.size(); i += 4) {
+		u8 *c = &im.rgba[i];
+		c[3] = 255;
+		if (key && c[0] > 246 && c[1] < 10 && c[2] > 246) c[0] = c[1] = c[2] = c[3] = 0;
+	}
+	return im;
+}

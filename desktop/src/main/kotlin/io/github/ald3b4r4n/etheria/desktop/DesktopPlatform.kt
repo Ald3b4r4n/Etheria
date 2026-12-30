@@ -1,0 +1,192 @@
+package io.github.ald3b4r4n.etheria.desktop
+
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.platform.Font
+import io.github.ald3b4r4n.etheria.core.Catalog
+import io.github.ald3b4r4n.etheria.core.GameFolder
+import io.github.ald3b4r4n.etheria.core.IniFile
+import io.github.ald3b4r4n.etheria.core.ReleaseAsset
+import io.github.ald3b4r4n.etheria.core.ReleaseInfo
+import io.github.ald3b4r4n.etheria.core.Settings
+import io.github.ald3b4r4n.etheria.core.Workspace
+import io.github.ald3b4r4n.etheria.core.tr
+import io.github.ald3b4r4n.etheria.ui.DataState
+import io.github.ald3b4r4n.etheria.ui.ImportSource
+import io.github.ald3b4r4n.etheria.ui.Platform
+import java.awt.Desktop
+import java.awt.FileDialog
+import java.awt.Frame
+import java.awt.Toolkit
+import java.awt.datatransfer.StringSelection
+import java.io.File
+import java.io.IOException
+import javax.imageio.ImageIO
+import javax.swing.JFileChooser
+import javax.swing.SwingUtilities
+import javax.swing.UIManager
+import kotlin.system.exitProcess
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+
+/**
+ * O aplicativo no Windows. O motor lê o jogo direto da pasta instalada; herói,
+ * saves, mods e opções ficam em %LOCALAPPDATA%\Etheria (ou em RECOMPLAUNCHER_DATA,
+ * quando é o RecompLauncher que abre).
+ */
+class DesktopPlatform(gameArgument: String?, private val window: () -> Frame?) : Platform {
+    private val managed = System.getenv("RECOMPLAUNCHER") == "1"
+    private val home = System.getenv("RECOMPLAUNCHER_DATA")?.takeIf { it.isNotBlank() }?.let(::File)
+        ?: File(System.getenv("LOCALAPPDATA") ?: System.getProperty("user.home"), "Etheria")
+    private val catalogDir = File(home, "cache/catalog")
+    private val catalogStamp = File(catalogDir, "versao.txt")
+
+    /** Recursos empacotados; em desenvolvimento, os da build do Gradle. */
+    private val resources: File = System.getProperty("compose.application.resources.dir")?.let(::File)
+        ?: listOf("desktop/build/runtimeResources/windows", "build/runtimeResources/windows").map(::File).firstOrNull { it.isDirectory } ?: File(".")
+    private val engine = File(resources, "etheria-engine.exe")
+
+    override val appVersion = BuildInfo.VERSION
+    override val isDesktop = true
+    override val settings = Settings(File(home, "launcher.properties"))
+    override val workspace = Workspace(File(home, "user").apply { mkdirs() })
+    override val titleFont = FontFamily(Font("Cinzel.ttf", FontWeight.Bold))
+    override val bodyFont = FontFamily(Font("AlegreyaSans-Medium.ttf", FontWeight.Medium), Font("AlegreyaSans-Bold.ttf", FontWeight.Bold))
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var job: Job? = null
+    private var game: Process? = null
+    private val state = MutableStateFlow<DataState>(DataState.Missing)
+    override val dataState: StateFlow<DataState> = state
+    override val importSources get() = listOf(ImportSource("folder", tr("Escolher a pasta do jogo", "Elegir la carpeta del juego", "Choose the game folder")))
+    override var onReturn: () -> Unit = {}
+
+    private var folder: String
+        get() = settings.string("game", "")
+        set(v) = settings.set("game", v)
+
+    init {
+        gameArgument?.let(::File)?.let(GameFolder::find)?.let { folder = it.absolutePath }
+        if (folder.isEmpty()) installed()?.let { folder = it.absolutePath }
+        rebuildCatalog()
+    }
+
+    /** Lugares comuns da instalação (GOG e Steam), só para poupar um passo. */
+    private fun installed(): File? {
+        val roots = listOfNotNull(System.getenv("ProgramFiles(x86)"), System.getenv("ProgramFiles"), "C:\\GOG Games")
+        val names = listOf("Warlords Battlecry III", "Warlords Battlecry 3", "GOG Galaxy\\Games\\Warlords Battlecry 3", "GOG Galaxy\\Games\\Warlords Battlecry III", "GOG.com\\Warlords Battlecry 3", "Steam\\steamapps\\common\\Warlords Battlecry III")
+        return roots.flatMap { r -> names.map { File(r, it) } }.firstOrNull { it.isDirectory && GameFolder.isGame(it) }
+    }
+
+    override fun rebuildCatalog() {
+        job?.cancel()
+        job = scope.launch { state.value = runCatching { open() }.getOrElse { DataState.Failed(it.message ?: it.toString()) } }
+    }
+
+    private fun open(): DataState {
+        if (folder.isEmpty()) return DataState.Missing
+        val game = File(folder)
+        if (!GameFolder.isGame(game)) return DataState.Failed(tr("A pasta do jogo não está mais lá: $folder", "La carpeta del juego ya no está: $folder", "The game folder is no longer there: $folder"))
+        val stamp = "$appVersion $folder ${workspace.mods.stamp()}"
+        var catalog = if (catalogStamp.isFile && catalogStamp.readText() == stamp) Catalog.load(catalogDir) else null
+        if (catalog == null) {
+            state.value = DataState.Working(tr("Lendo mapas e raças", "Leyendo mapas y razas", "Reading maps and races"), folder, null)
+            if (!engine.isFile) throw IOException(tr("Motor não encontrado: $engine", "Motor no encontrado: $engine", "Engine not found: $engine"))
+            catalogDir.deleteRecursively()
+            catalogDir.mkdirs()
+            val code = engine("--data", folder, "--user", workspace.user.absolutePath, "--export-catalog", catalogDir.absolutePath).start().waitFor()
+            catalog = Catalog.load(catalogDir)
+            if (code != 0 || catalog == null) {
+                val why = IniFile(File(catalogDir, "error.ini")).string("error", "$code")
+                return DataState.Failed(tr("Os arquivos do jogo não foram reconhecidos: $why", "No se reconocieron los archivos del juego: $why", "The game files were not recognised: $why"))
+            }
+            catalogStamp.writeText(stamp)
+        }
+        return DataState.Ready(catalog, GameFolder.size(game), folder)
+    }
+
+    private fun engine(vararg args: String) = ProcessBuilder(engine.absolutePath, *args).directory(engine.absoluteFile.parentFile).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD)
+
+    override fun startImport(sourceId: String) = SwingUtilities.invokeLater {
+        runCatching { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()) }
+        val chooser = JFileChooser(folder.ifEmpty { null }).apply {
+            dialogTitle = tr("Pasta do Warlords Battlecry III", "Carpeta de Warlords Battlecry III", "Warlords Battlecry III folder")
+            fileSelectionMode = JFileChooser.DIRECTORIES_ONLY
+        }
+        if (chooser.showOpenDialog(window()) != JFileChooser.APPROVE_OPTION) return@invokeLater
+        val found = GameFolder.find(chooser.selectedFile)
+        if (found == null) state.value = DataState.Failed(GameFolder.notTheGame())
+        else {
+            folder = found.absolutePath
+            rebuildCatalog()
+        }
+    }
+
+    override fun cancelImport() {
+        job?.cancel()
+        state.value = DataState.Missing
+    }
+
+    override fun removeGameData() {
+        folder = ""
+        catalogDir.deleteRecursively()
+        state.value = DataState.Missing
+    }
+
+    override fun installMod(done: (String?) -> Unit) = SwingUtilities.invokeLater {
+        val dialog = FileDialog(window(), "Mod (.zip)", FileDialog.LOAD).apply {
+            file = "*.zip"
+            isVisible = true
+        }
+        val zip = dialog.file?.let { File(dialog.directory, it) } ?: return@invokeLater
+        val error = runCatching { zip.inputStream().use { workspace.mods.install(zip.name, it) } }.exceptionOrNull()
+        done(error?.let { it.message ?: it.toString() })
+    }
+
+    override fun play() {
+        if (game?.isAlive == true) throw IOException(tr("A partida já está aberta", "La partida ya está abierta", "The game is already open"))
+        val p = engine("--data", folder, "--user", workspace.user.absolutePath).start()
+        game = p
+        val frame = window()
+        frame?.state = Frame.ICONIFIED
+        scope.launch {
+            val code = p.waitFor()
+            if (code != 0 && !workspace.result.isFile) IniFile(workspace.result).apply { set("error", tr("o motor fechou com o código $code", "el motor se cerró con el código $code", "the engine closed with code $code")) }.save()
+            SwingUtilities.invokeLater {
+                frame?.state = Frame.NORMAL
+                frame?.toFront()
+                onReturn()
+            }
+        }
+    }
+
+    override fun imageResource(name: String): ImageBitmap? = runCatching {
+        javaClass.classLoader.getResourceAsStream(name)?.use { ImageIO.read(it).toComposeImageBitmap() }
+    }.getOrNull()
+
+    override fun image(file: File): ImageBitmap? = runCatching { ImageIO.read(file)?.toComposeImageBitmap() }.getOrNull()
+
+    override fun copyText(text: String) = Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(text), null)
+
+    override val canOpenFolders = true
+
+    override fun openFolder(dir: File) {
+        runCatching { Desktop.getDesktop().open(dir) }
+    }
+
+    override val updatesEnabled = !managed
+    override val updateDir: File get() = File(home, "updates").apply { mkdirs() }
+    override fun pickUpdateAsset(release: ReleaseInfo): ReleaseAsset? = release.asset { it.endsWith("-windows-setup.exe") }
+
+    override fun installUpdate(file: File) {
+        ProcessBuilder(file.absolutePath).start()
+        exitProcess(0)
+    }
+}

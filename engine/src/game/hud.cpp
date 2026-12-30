@@ -1,0 +1,761 @@
+// A interface da partida: recursos, minimapa, seleção, comandos, mensagens e explicações.
+#include "game/game.h"
+#include "game/ids.h"
+
+#include <SDL.h>
+#include <cmath>
+
+namespace {
+constexpr Color kAmber = rgb(0xD9B45B), kPale = rgb(0xF0E4C8), kDim = rgb(0xB0A286), kEdge = rgb(0x7D6538), kBad = rgb(0xFF7A5A), kGood = rgb(0xA8EE8A);
+struct IconRow {
+	char race;
+	const char *codes;
+};
+const IconRow kResearchIcons[] = {
+#include "data/research_icons.inc"
+};
+const char *resName(int r)
+{
+	switch (r) {
+	case 0: return tr("Ouro", "Gold", "Oro");
+	case 1: return tr("Metal", "Metal", "Metal");
+	case 2: return tr("Cristal", "Crystal", "Cristal");
+	default: return tr("Pedra", "Stone", "Piedra");
+	}
+}
+const char *typeName(int t)
+{
+	switch (t) {
+	case 0: return tr("perfuração", "piercing", "perforación");
+	case 1: return tr("gelo", "cold", "hielo");
+	case 2: return tr("elétrico", "electric", "eléctrico");
+	case 3: return tr("fogo", "fire", "fuego");
+	case 4: return tr("magia", "magic", "magia");
+	case 5: return tr("esmagamento", "crushing", "aplastamiento");
+	default: return tr("corte", "slashing", "corte");
+	}
+}
+const char *spellName(int s)
+{
+	switch (s) {
+	case kSpellHeal: return tr("Cura", "Healing", "Curación");
+	case kSpellBolt: return tr("Raio", "Lightning", "Rayo");
+	case kSpellSummon: return tr("Convocação", "Summoning", "Invocación");
+	case kSpellFury: return tr("Fúria", "Battle fury", "Furia");
+	case kSpellRecall: return tr("Retorno", "Recall", "Retorno");
+	default: return tr("Pavor", "Dread", "Pavor");
+	}
+}
+const char *spellText(int s)
+{
+	switch (s) {
+	case kSpellHeal: return tr("Cura as tropas em volta do herói e tira veneno e doença.", "Heals troops around the hero and removes poison and disease.", "Cura a las tropas cercanas al héroe y quita veneno y enfermedad.");
+	case kSpellBolt: return tr("Um raio atinge os inimigos no ponto escolhido.", "Lightning strikes the enemies at the chosen spot.", "Un rayo golpea a los enemigos en el punto elegido.");
+	case kSpellSummon: return tr("Chama criaturas para lutar ao seu lado.", "Calls creatures to fight by your side.", "Llama criaturas para luchar a tu lado.");
+	case kSpellFury: return tr("As tropas em volta do herói atacam com mais força por um tempo.", "Troops around the hero hit harder for a while.", "Las tropas cercanas al héroe atacan con más fuerza por un tiempo.");
+	case kSpellRecall: return tr("Leva o herói e as tropas próximas de volta ao castelo.", "Takes the hero and nearby troops back to the keep.", "Lleva al héroe y las tropas cercanas de vuelta al castillo.");
+	default: return tr("Os inimigos no ponto escolhido fogem apavorados.", "Enemies at the chosen spot flee in terror.", "Los enemigos en el punto elegido huyen aterrados.");
+	}
+}
+const int kSpellIcons[kSpellCount] = { 23, 7, 46, 2, 30, 53 };
+std::string clockOf(int seconds) { return seconds >= 3600 ? fmt("%d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60) : fmt("%02d:%02d", seconds / 60, seconds % 60); }
+} // namespace
+
+// ---------------------------------------------------------------- peças
+
+void Game::layout()
+{
+	const float W = float(r_.width()), H = float(r_.height());
+	S = std::max(0.45f, std::min(H / 1080, W / 1700) * s_.uiScale);
+	const bool T = s_.touch;
+	const float side = float(s_.inset) + 10 * S;
+	float maxW = (T ? 350 : 300) * S, maxH = (T ? 262 : 225) * S, aspect = world.w ? float(world.w * kCellW) / float(world.h * kCellH) : 1.33f;
+	float mw = std::min(maxW, maxH * aspect), mh = mw / aspect;
+	mini_ = { side + 6 * S, H - mh - 16 * S, mw, mh };
+	worldView_ = { 0, 0, W, H };
+}
+
+void Game::frameBox(Rect r, bool strong)
+{
+	const float e = std::max(1.f, std::round(1.5f * S));
+	r_.rect(r.x - e * 2, r.y - e * 2, r.w + e * 4, r.h + e * 4, rgb(0x000000, 120));
+	r_.gradient(r.x, r.y, r.w, r.h, strong ? rgb(0x2A2119, 250) : rgb(0x241C15, 226), strong ? rgb(0x120E0A, 252) : rgb(0x0F0C09, 236));
+	r_.rect(r.x, r.y, r.w, e, kEdge), r_.rect(r.x, r.y + r.h - e, r.w, e, kEdge);
+	r_.rect(r.x, r.y, e, r.h, kEdge), r_.rect(r.x + r.w - e, r.y, e, r.h, kEdge);
+	r_.rect(r.x + e * 2, r.y + e * 2, r.w - e * 4, std::max(1.f, e * 0.6f), rgb(0xFFE8B0, 26));
+	const float c = 7 * S;
+	for (int i = 0; i < 4; i++) {
+		float x = i & 1 ? r.x + r.w - c + e : r.x - e, y = i & 2 ? r.y + r.h - c + e : r.y - e;
+		r_.rect(x, y, c, c, rgb(0x3A2C18)), r_.rect(x + e, y + e, c - e * 2, c - e * 2, kAmber);
+	}
+}
+
+void Game::bar(Rect r, float k, Color c)
+{
+	k = std::clamp(k, 0.f, 1.f);
+	r_.rect(r.x, r.y, r.w, r.h, rgb(0x050403, 220));
+	float e = std::max(1.f, S);
+	Color dark { u8(c.r * 0.55f), u8(c.g * 0.55f), u8(c.b * 0.55f), c.a };
+	if (k > 0) r_.gradient(r.x + e, r.y + e, std::max(1.f, (r.w - e * 2) * k), r.h - e * 2, c, dark);
+}
+
+bool Game::button(Rect r, int id, const std::string &label, bool on, bool enabled, int arg)
+{
+	Button b;
+	b.r = r, b.id = id, b.arg = arg, b.enabled = enabled;
+	bool hot = enabled && r.has(mx_, my_) && (!s_.touch || pressed_);
+	float e = std::max(1.f, std::round(1.2f * S));
+	r_.rect(r.x, r.y, r.w, r.h, on ? kAmber : hot ? rgb(0xC09A4C) : rgb(0x5C4A2A));
+	r_.gradient(r.x + e, r.y + e, r.w - e * 2, r.h - e * 2, on ? rgb(0x6B4E1E) : hot ? rgb(0x4A3820) : rgb(0x33281B), on ? rgb(0x3E2C10) : rgb(0x1B150E));
+	if (!label.empty()) {
+		float size = std::min(r.h * 0.5f, 27 * S * (s_.touch ? 1.25f : 1.f));
+		float w = t_.width(Font::Bold, size, label);
+		if (w > r.w - 12 * S) size *= (r.w - 12 * S) / w;
+		t_.draw(Font::Bold, size, r.x + r.w / 2, r.y + (r.h - size * 1.2f) / 2, label, enabled ? (on ? rgb(0xFFF2CC) : kPale) : rgb(0x7A7060), Align::Center);
+	}
+	buttons_.push_back(b);
+	return hot;
+}
+
+Button &Game::iconButton(Rect r, int id, int arg, bool enabled, bool on)
+{
+	button(r, id, "", on, true, arg);
+	buttons_.back().enabled = enabled;
+	return buttons_.back();
+}
+
+void Game::slider(Rect r, int id, const std::string &label, float value, float lo, float hi, const std::string &shown)
+{
+	float size = r.h * 0.42f;
+	t_.draw(Font::Body, size, r.x, r.y, label, kPale);
+	t_.draw(Font::Bold, size, r.x + r.w, r.y, shown, kAmber, Align::Right);
+	float y = r.y + r.h * 0.72f, th = std::max(2.f, 5 * S), k = std::clamp((value - lo) / (hi - lo), 0.f, 1.f);
+	r_.rect(r.x, y - th / 2, r.w, th, rgb(0x050403)), r_.rect(r.x, y - th / 2, r.w * k, th, kAmber);
+	float d = r.h * 0.19f;
+	r_.disc(r.x + r.w * k, y, d + 2 * S, d + 2 * S, rgb(0x1A130A)), r_.disc(r.x + r.w * k, y, d, d, sliderId_ == id ? rgb(0xFFE9A8) : rgb(0xE8C878));
+	Button b;
+	b.r = { r.x, r.y + r.h * 0.4f, r.w, r.h * 0.6f }, b.id = id;
+	buttons_.push_back(b);
+}
+
+void Game::toggle(Rect r, int id, const std::string &label, bool on)
+{
+	Button b;
+	b.r = r, b.id = bToggle, b.arg = id;
+	buttons_.push_back(b);
+	float size = std::min(r.h * 0.55f, 25 * S * (s_.touch ? 1.2f : 1.f)), h = r.h * 0.56f, w = h * 1.9f, x = r.x + r.w - w, y = r.y + (r.h - h) / 2;
+	t_.draw(Font::Body, size, r.x, r.y + (r.h - size * 1.2f) / 2, t_.fit(Font::Body, size, label, r.w - w - 10 * S), kPale);
+	r_.rect(x, y, w, h, on ? kAmber : rgb(0x5C4A2A)), r_.rect(x + S * 1.5f, y + S * 1.5f, w - S * 3, h - S * 3, on ? rgb(0x4F6B24) : rgb(0x17120C));
+	r_.disc(on ? x + w - h / 2 : x + h / 2, y + h / 2, h * 0.36f, h * 0.36f, on ? rgb(0xF4FFD8) : rgb(0x8C7C60));
+}
+
+void Game::resIcon(int res, float x, float y, float size) { r_.image(art_->resourceIcon(res), x, y, size, size); }
+
+void Game::costLine(float x, float y, float size, const Cost &c, bool check)
+{
+	const Player &p = world.players[size_t(me)];
+	for (int i = 0; i < kResCount; i++) {
+		if (c[size_t(i)] <= 0) continue;
+		resIcon(i, x, y - size * 0.12f, size * 1.35f);
+		x += size * 1.55f;
+		x += t_.draw(Font::Bold, size, x, y, std::to_string(c[size_t(i)]), check && p.res[size_t(i)] < c[size_t(i)] && !p.cheats.freeCost ? kBad : kPale) + size * 0.7f;
+	}
+}
+
+void Game::drawActionIcon(int icon, Rect r, bool enabled)
+{
+	Art::Pic p = art_->picture("Panel_Icons.bmp", false);
+	if (!p.tex) return;
+	float u = float(icon * 32) / float(p.w), du = 32.f / float(p.w), v = enabled ? 0.f : 64.f / float(p.h), dv = 32.f / float(p.h), m = r.w * 0.08f;
+	r_.image(p.tex, r.x + m, r.y + m, r.w - m * 2, r.h - m * 2, {}, u, v, u + du, v + dv);
+}
+
+void Game::drawIcon(Code item, Rect r, bool enabled)
+{
+	Color tint = enabled ? Color {} : rgb(0x6A6A6A);
+	int team = world.players[size_t(me)].color, u = rules_.unit(item), b = rules_.build(item);
+	if (u >= 0 || b >= 0) {
+		Code art = u >= 0 ? rules_.units[size_t(u)].art : rules_.builds[size_t(b)].art;
+		r_.clip(r.x, r.y, r.w, r.h);
+		art_->portrait(art, r.x, r.y, r.w, team, tint);
+		r_.noClip();
+		return;
+	}
+	// Pesquisas: a folha de ícones da raça.
+	char mine = races()[size_t(world.players[size_t(me)].race)].letter;
+	for (int pass = 0; pass < 2; pass++)
+		for (const IconRow &row : kResearchIcons) {
+			if ((row.race == mine) != (pass == 0)) continue;
+			std::string_view all(row.codes);
+			for (size_t i = 0; i * 4 < all.size(); i++) {
+				if (Code(all.substr(i * 4, 4)) != item) continue;
+				Art::Pic p = art_->picture("Powerups" + races()[size_t(raceOf(row.race))].file + ".bmp", false);
+				if (!p.tex) continue;
+				float n = float(p.w) / 90, k = float(i) / n;
+				if (float(i) >= n) continue;
+				float v = enabled || p.h < 180 ? 0.f : 0.5f, dv = p.h < 180 ? 1.f : 0.5f;
+				r_.image(p.tex, r.x, r.y, r.w, r.h, {}, k, v, k + 1 / n, v + dv);
+				return;
+			}
+		}
+	std::string name = rules_.nameOf(item).substr(0, 2);
+	t_.draw(Font::Title, r.h * 0.45f, r.x + r.w / 2, r.y + r.h * 0.22f, name, enabled ? kAmber : kDim, Align::Center);
+}
+
+std::string Game::whyText(Why w, Code missing) const
+{
+	switch (w) {
+	case Why::NeedsBuilding: return fmt(tr("Precisa de: %s", "Requires: %s", "Requiere: %s"), rules_.nameOf(missing).c_str());
+	case Why::NeedsResources: return tr("Recursos insuficientes", "Not enough resources", "Recursos insuficientes");
+	case Why::NeedsArmy: return tr("Limite do exército atingido", "Army limit reached", "Límite del ejército alcanzado");
+	case Why::QueueFull: return tr("Fila cheia", "Queue is full", "Cola llena");
+	case Why::Done: return tr("Já feito", "Already done", "Ya hecho");
+	case Why::Busy: return tr("Em andamento", "In progress", "En curso");
+	case Why::NoPlace: return tr("Sem espaço", "No room", "Sin espacio");
+	default: return "";
+	}
+}
+
+void Game::describe(Button &b, Code item, Why why, Code missing)
+{
+	const Player &p = world.players[size_t(me)];
+	b.code = item;
+	b.tipTitle = rules_.nameOf(item);
+	std::string t = rules_.descOf(item);
+	if (int u = rules_.unit(item); u >= 0) {
+		const UnitDef &d = rules_.units[size_t(u)];
+		t += fmt(tr("\nVida %d   Combate %d   Dano %d (%s)   Armadura %d", "\nLife %d   Combat %d   Damage %d (%s)   Armor %d", "\nVida %d   Combate %d   Daño %d (%s)   Armadura %d"), d.life, d.combat, d.damage, typeName(d.damageType), d.armor);
+		if (!d.abilitiesText.empty()) t += "\n" + d.abilitiesText;
+	}
+	if (int k = rules_.build(item); k >= 0 && rules_.builds[size_t(k)].armyLimit > 0) t += fmt(tr("\nLimite do exército +%d", "\nArmy limit +%d", "\nLímite del ejército +%d"), rules_.builds[size_t(k)].armyLimit);
+	t += fmt(tr("\nTempo: %d s", "\nTime: %d s", "\nTiempo: %d s"), rules_.timeOf(p.race, item));
+	if (why != Why::Ok) t += "\n!" + whyText(why, missing);
+	b.tipText = t;
+}
+
+// ---------------------------------------------------------------- barra de cima
+
+void Game::drawTop()
+{
+	const bool T = s_.touch;
+	const Player &p = world.players[size_t(me)];
+	const float W = float(r_.width()), h = (T ? 66 : 50) * S, side = float(s_.inset) + 10 * S, size = (T ? 31 : 25) * S, small = (T ? 22 : 18) * S;
+	r_.gradient(0, 0, W, h, rgb(0x241C15, 238), rgb(0x100C09, 232));
+	r_.rect(0, h - 2 * S, W, 2 * S, kEdge);
+	solid_.push_back({ 0, 0, W, h });
+	float x = side, ty = (h - size * 1.22f) / 2;
+	for (int i = 0; i < kResCount; i++) {
+		float ic = h * 0.78f;
+		float x0 = x;
+		resIcon(i, x, (h - ic) / 2, ic);
+		x += ic + 8 * S;
+		bool full = p.res[size_t(i)] >= world.stockLimit(me);
+		t_.draw(Font::Bold, size, x, ty, std::to_string(p.res[size_t(i)]), full ? rgb(0xFFB040) : kPale);
+		x += std::max(t_.width(Font::Bold, size, "0000"), t_.width(Font::Bold, size, std::to_string(p.res[size_t(i)]))) + 6 * S;
+		int inc = world.income(me, i);
+		t_.draw(Font::Body, small, x, ty + (size - small) * 0.9f, fmt("+%d", inc), inc ? kGood : kDim);
+		x += t_.width(Font::Body, small, "+000") + (T ? 20 : 26) * S;
+		Button b;
+		b.r = { x0, 0, x - x0, h }, b.id = bAllyTip;
+		b.tipTitle = resName(i);
+		b.tipText = fmt(tr("Renda: %d por minuto\nEstoque máximo: %d (melhore o castelo para aumentar)", "Income: %d per minute\nStorage limit: %d (upgrade the keep to raise it)", "Renta: %d por minuto\nAlmacén máximo: %d (mejora el castillo para ampliarlo)"), inc, world.stockLimit(me));
+		buttons_.push_back(b);
+	}
+	drawActionIcon(2, { x, h * 0.14f, h * 0.72f, h * 0.72f }, true);
+	Button army;
+	army.r = { x, 0, h + 150 * S, h }, army.id = bAllyTip;
+	army.tipTitle = tr("Exército", "Army", "Ejército");
+	army.tipText = tr("Tropas em campo e o limite atual. Castelos e melhorias aumentam o limite.", "Troops in the field and the current limit. Keeps and upgrades raise it.", "Tropas en el campo y el límite actual. Los castillos y las mejoras lo aumentan.");
+	buttons_.push_back(army);
+	x += h * 0.8f;
+	t_.draw(Font::Bold, size, x, ty, fmt("%d/%d", p.armies, p.limit), p.armies >= p.limit ? kBad : kPale);
+
+	// À direita: relógio e botões.
+	float bs = h - (T ? 8 : 10) * S, bx = W - side, by = (h - bs) / 2 - S; // bx: borda livre, da direita para a esquerda
+	auto small3 = [&](int id, const std::string &label, bool on, float w, const char *tipName) {
+		Rect r { bx - w, by, w, bs };
+		button(r, id, label, on);
+		buttons_.back().tipTitle = tipName;
+		bx -= w + 6 * S;
+		return r;
+	};
+	Rect m = small3(bMenu, "", panel_ == kMenu, bs * 1.3f, tr("Menu (Esc)", "Menu (Esc)", "Menú (Esc)"));
+	for (int i = 0; i < 3; i++) r_.rect(m.x + m.w * 0.28f, m.y + m.h * (0.3f + 0.18f * float(i)), m.w * 0.44f, std::max(2.f, m.h * 0.07f), kPale);
+	if (s_.cheatsAllowed) {
+		Rect c = small3(bCheatPanel, "", panel_ == kCheats, bs, tr("Trapaças (F10)", "Cheats (F10)", "Trucos (F10)"));
+		drawActionIcon(53, c, true);
+	}
+	Rect q = small3(bPause, "", paused_, bs, tr("Pausar (P)", "Pause (P)", "Pausar (P)"));
+	if (paused_) {
+		for (int i = 0; i < 9; i++) r_.rect(q.x + q.w * (0.36f + 0.035f * float(i)), q.y + q.h * (0.27f + 0.0255f * float(i)), q.w * 0.04f, q.h * (0.46f - 0.051f * float(i)), kPale);
+	} else r_.rect(q.x + q.w * 0.32f, q.y + q.h * 0.28f, q.w * 0.12f, q.h * 0.44f, kPale), r_.rect(q.x + q.w * 0.56f, q.y + q.h * 0.28f, q.w * 0.12f, q.h * 0.44f, kPale);
+	small3(bFaster, "+", false, bs * 0.8f, tr("Mais rápido (+)", "Faster (+)", "Más rápido (+)"));
+	const std::string sp = speed_ == std::floor(speed_) ? fmt("%dx", int(speed_)) : fmt("%.1fx", double(speed_));
+	const float sw = t_.width(Font::Bold, size, "1.5x") + 8 * S;
+	t_.draw(Font::Bold, size, bx - sw / 2, ty, sp, kAmber, Align::Center);
+	bx -= sw;
+	small3(bSlower, "-", false, bs * 0.8f, tr("Mais devagar (-)", "Slower (-)", "Más lento (-)"));
+	t_.draw(Font::Bold, size, bx - 10 * S, ty, clockOf(world.now / kTicksPerSecond), kPale, Align::Right);
+	if (s_.showFps) t_.draw(Font::Body, small, W - side, h + 6 * S, fmt("%.0f fps", fps_), kGood, Align::Right);
+}
+
+// ---------------------------------------------------------------- minimapa
+
+void Game::drawMinimap()
+{
+	Rect o { mini_.x - 6 * S, mini_.y - 6 * S, mini_.w + 12 * S, mini_.h + 12 * S };
+	frameBox(o);
+	solid_.push_back(o);
+	r_.image(miniTex_, mini_.x, mini_.y, mini_.w, mini_.h);
+	if (!demo && fogTex_) r_.quad(fogTex_, mini_.x, mini_.y, mini_.w, mini_.h, 0, 0, 1, 1, {}, 4);
+	const float kx = mini_.w / float(world.w * kCellW), ky = mini_.h / float(world.h * kCellH);
+	for (int pass = 0; pass < 2; pass++)
+		for (int i : world.alive) {
+			const Ent &e = world.ents[size_t(i)];
+			bool house = e.kind == Kind::Building;
+			if (house != (pass == 0) || e.hidden) continue;
+			if (!demo && !world.sees(me, e) && !(house && size_t(i) < looks_.size() && looks_[size_t(i)].id == e.id && looks_[size_t(i)].seen)) continue;
+			Color c = e.owner == kNeutral ? (house && world.build(e).mine >= 0 ? rgb(0xFFE9A0) : rgb(0xB0A890)) : rgb(kTeamRgb[world.players[e.owner].color]);
+			float d = (house ? world.build(e).keep ? 9.f : world.build(e).wall ? 2.5f : 6.f : e.hero ? 7.f : 4.f) * S * (s_.touch ? 1.15f : 1.f);
+			float x = mini_.x + float(e.x) / 256 * kx, y = mini_.y + float(e.y) / 256 * ky;
+			if (house || e.hero) r_.rect(x - d / 2 - S, y - d / 2 - S, d + 2 * S, d + 2 * S, rgb(0, 200));
+			r_.rect(x - d / 2, y - d / 2, d, d, e.hero ? rgb(0xFFFFFF) : c);
+			if (e.hero) r_.rect(x - d / 2 + S, y - d / 2 + S, d - 2 * S, d - 2 * S, c);
+		}
+	// A parte do mapa que está na tela.
+	r_.clip(mini_.x, mini_.y, mini_.w, mini_.h);
+	float x = mini_.x + camX_ * kx, y = mini_.y + camY_ * ky, w = float(r_.width()) / zoom() * kx, h = float(r_.height()) / zoom() * ky, e = std::max(1.f, 1.6f * S);
+	r_.rect(x, y, w, e, rgb(0xFFFFFF, 220)), r_.rect(x, y + h - e, w, e, rgb(0xFFFFFF, 220)), r_.rect(x, y, e, h, rgb(0xFFFFFF, 220)), r_.rect(x + w - e, y, e, h, rgb(0xFFFFFF, 220));
+	for (const Message &m : messages_)
+		if (m.x >= 0 && m.age < 3) {
+			float k = float(std::fmod(m.age, 1.0));
+			r_.ring(mini_.x + float(m.x) / 256 * kx, mini_.y + float(m.y) / 256 * ky, 26 * S * (1 - k), 26 * S * (1 - k), 2 * S, m.color);
+		}
+	r_.noClip();
+}
+
+// ---------------------------------------------------------------- seleção
+
+void Game::drawSelection()
+{
+	selBox_ = {};
+	if (selection_.empty()) return;
+	const bool T = s_.touch;
+	const float H = float(r_.height()), h = (T ? 200 : 186) * S, x0 = mini_.x + mini_.w + 18 * S, right = cmdBox_.w > 0 ? cmdBox_.x - 12 * S : float(r_.width()) - float(s_.inset) - 10 * S;
+	Rect r { x0, H - h - 10 * S, std::min(right - x0, (T ? 860 : 800) * S), h };
+	if (r.w < 260 * S) return;
+	selBox_ = r;
+	frameBox(r);
+	solid_.push_back(r);
+	const float pad = 12 * S, big = (T ? 28 : 25) * S, mid = (T ? 23 : 20) * S;
+	float x = r.x + pad, y = r.y + pad;
+
+	if (selection_.size() > 1) {
+		// Agrupa por tipo quando não cabe um por um.
+		float c = (T ? 84 : 78) * S, g = 6 * S;
+		int cols = std::max(1, int((r.w - pad * 2 + g) / (c + g))), rows = std::max(1, int((h - pad * 2 + g) / (c + g)));
+		bool each = int(selection_.size()) <= cols * rows;
+		std::vector<std::pair<EntId, int>> cells;
+		if (each)
+			for (EntId id : selection_) cells.emplace_back(id, 1);
+		else {
+			std::map<Code, size_t> at;
+			for (EntId id : selection_) {
+				Code k = world.codeOf(*world.get(id));
+				auto [it, fresh] = at.emplace(k, cells.size());
+				if (fresh) cells.emplace_back(id, 1);
+				else cells[it->second].second++;
+			}
+		}
+		for (size_t i = 0; i < cells.size() && int(i) < cols * rows; i++) {
+			const Ent &e = *world.get(cells[i].first);
+			Rect q { x + float(int(i) % cols) * (c + g), y + float(int(i) / cols) * (c + g), c, c };
+			iconButton(q, bOne, int(cells[i].first), true);
+			buttons_.back().code = each ? Code() : world.codeOf(e);
+			buttons_.back().tipTitle = rules_.nameOf(world.codeOf(e));
+			Rect in { q.x + 3 * S, q.y + 3 * S, q.w - 6 * S, q.h - 6 * S };
+			drawIcon(world.codeOf(e), in, true);
+			if (each) {
+				float k = float(e.hp) / float(std::max(1, e.maxHp));
+				bar({ in.x, in.y + in.h - 8 * S, in.w, 8 * S }, k, k > 0.6f ? rgb(0x3BD84A) : k > 0.3f ? rgb(0xF0C030) : rgb(0xE83828));
+				if (e.level > 0) t_.draw(Font::Bold, 17 * S, in.x + 3 * S, in.y, std::to_string(e.level), kAmber);
+			} else t_.draw(Font::Bold, 24 * S, in.x + in.w - 3 * S, in.y + in.h - 28 * S, fmt("x%d", cells[i].second), rgb(0xFFFFFF), Align::Right);
+		}
+		return;
+	}
+
+	const Ent *ep = world.get(selection_[0]);
+	if (!ep) return;
+	const Ent &e = *ep;
+	const bool mine = e.owner == me;
+	const Code code = world.codeOf(e);
+	const float ps = h - pad * 2;
+	Rect pr { x, y, ps, ps };
+	r_.rect(pr.x - S, pr.y - S, pr.w + 2 * S, pr.h + 2 * S, kEdge), r_.gradient(pr.x, pr.y, pr.w, pr.h, rgb(0x3A3228), rgb(0x14100C));
+	r_.clip(pr.x, pr.y, pr.w, pr.h);
+	Code art = e.kind == Kind::Unit ? world.unit(e).art : world.build(e).art;
+	art_->portrait(art, pr.x, pr.y, pr.w, e.owner == kNeutral ? 8 : world.players[e.owner].color);
+	r_.noClip();
+	x += ps + 16 * S;
+	const float w = r.x + r.w - pad - x;
+	std::string name = e.hero && e.owner < kNeutral && !world.players[e.owner].heroSetup.name.empty() ? world.players[e.owner].heroSetup.name : rules_.nameOf(code);
+	std::string who = e.owner == kNeutral ? tr("Neutro", "Neutral", "Neutral") : mine ? "" : world.players[e.owner].name;
+	float ww = who.empty() ? 0 : t_.draw(Font::Body, mid, x + w, y + 4 * S, who, e.owner == kNeutral ? kDim : rgb(kTeamRgb[world.players[e.owner].color]), Align::Right);
+	if (e.kind == Kind::Unit) name += fmt(tr("  nível %d", "  level %d", "  nivel %d"), e.level);
+	t_.draw(Font::Title, big, x, y - 2 * S, t_.fit(Font::Title, big, name, w - ww - 10 * S), kAmber);
+	y += big * 1.3f;
+	float bw = std::min(w, 340 * S), bh = 17 * S, k = float(e.hp) / float(std::max(1, e.maxHp));
+	bar({ x, y, bw, bh }, k, k > 0.6f ? rgb(0x3BD84A) : k > 0.3f ? rgb(0xF0C030) : rgb(0xE83828));
+	t_.draw(Font::Bold, 15 * S, x + bw / 2, y - S * 0.5f, fmt("%d / %d", e.hp, e.maxHp), rgb(0xFFFFFF), Align::Center);
+	float ex = x + bw + 16 * S;
+	if (e.hero && e.maxMana) {
+		float mw = std::min(bw, x + w - ex);
+		if (mw > 80 * S) {
+			bar({ ex, y, mw, bh }, float(e.mana) / float(e.maxMana), rgb(0x4A7CFF));
+			t_.draw(Font::Bold, 15 * S, ex + mw / 2, y - S * 0.5f, fmt("%d / %d", e.mana, e.maxMana), rgb(0xFFFFFF), Align::Center);
+		}
+	}
+	y += bh + 8 * S;
+
+	auto stat = [&](float sx, float sy, const char *label, const std::string &v) {
+		float lw = t_.draw(Font::Body, mid, sx, sy, label, kDim);
+		t_.draw(Font::Bold, mid, sx + lw + 7 * S, sy, v, kPale);
+	};
+	if (e.kind == Kind::Unit) {
+		const float col = std::min(w / 3, 230 * S), row = mid * 1.3f;
+		stat(x, y, tr("Combate", "Combat", "Combate"), std::to_string(world.combatOf(e)));
+		stat(x + col, y, tr("Armadura", "Armor", "Armadura"), std::to_string(world.armorOf(e)));
+		stat(x + col * 2, y, tr("Velocidade", "Speed", "Velocidad"), std::to_string(world.speedOf(e)));
+		y += row;
+		stat(x, y, tr("Dano", "Damage", "Daño"), fmt("%d %s", world.damageOf(e), typeName(world.typeOf(e))));
+		stat(x + col + 40 * S, y, tr("Alcance", "Range", "Alcance"), world.rangeOf(e) ? std::to_string(world.rangeOf(e)) : tr("corpo a corpo", "melee", "cuerpo a cuerpo"));
+		y += row;
+		int need = e.hero ? world.heroXp(e.level) : world.levelXp(e.level + 1), from = e.hero ? (e.level > 1 ? world.heroXp(e.level - 1) : 0) : world.levelXp(e.level);
+		float xw = std::min(w * 0.45f, 230 * S);
+		bar({ x, y + 5 * S, xw, 12 * S }, need > from ? float(e.xp - from) / float(need - from) : 1, rgb(0xE8C040));
+		t_.draw(Font::Body, mid, x + xw + 10 * S, y - S, fmt(tr("%d exp.   %d abates", "%d xp   %d kills", "%d exp.   %d bajas"), e.xp, e.kills), kDim);
+		std::string flags;
+		if (world.has(e, stPoison)) flags += tr("envenenado ", "poisoned ", "envenenado ");
+		if (world.has(e, stDisease)) flags += tr("doente ", "diseased ", "enfermo ");
+		if (world.has(e, stFrozen)) flags += tr("congelado ", "frozen ", "congelado ");
+		if (world.has(e, stTerror) || world.has(e, stFear)) flags += tr("apavorado ", "terrified ", "aterrado ");
+		if (world.has(e, stFury)) flags += tr("furioso ", "furious ", "furioso ");
+		if (!flags.empty()) t_.draw(Font::Bold, mid, x + w, y - S, flags, kBad, Align::Right);
+		else if (mine && e.hero && e.points > 0 && w > 420 * S) {
+			button({ x + w - 190 * S, y - 10 * S, 190 * S, (T ? 46 : 36) * S }, bHeroPanel, fmt(tr("Atributos +%d", "Attributes +%d", "Atributos +%d"), e.points), true);
+		}
+		return;
+	}
+	const BuildDef &b = world.build(e);
+	if (!e.built) {
+		t_.draw(Font::Body, mid, x, y, fmt(tr("Em construção: %d%%", "Under construction: %d%%", "En construcción: %d%%"), int(i64(e.progress) * 100 / std::max(1, e.work))), kPale);
+		bar({ x, y + mid * 1.4f, std::min(w, 420 * S), 14 * S }, float(e.progress) / float(std::max(1, e.work)), rgb(0xE8C060));
+		return;
+	}
+	if (b.mine >= 0) {
+		int per = b.mineLevel == 0 ? 30 : b.mineLevel == 1 ? 60 : 120;
+		t_.draw(Font::Body, mid, x, y, fmt(tr("Produz %s: %d por minuto", "Produces %s: %d per minute", "Produce %s: %d por minuto"), resName(b.mine), per), kPale);
+		y += mid * 1.35f;
+		t_.draw(Font::Body, mid, x, y, e.owner == me ? fmt(tr("Construtores dentro: %d (cada um aumenta a renda)", "Builders inside: %d (each one raises income)", "Constructores dentro: %d (cada uno aumenta la renta)"), int(e.guests.size())) : std::string(tr("Mande um herói ou general converter", "Send a hero or general to convert it", "Envía un héroe o general a convertirla")), kDim);
+		return;
+	}
+	if (mine && !e.items.empty()) {
+		float c = std::min((T ? 78 : 66) * S, r.y + r.h - pad - y - mid * 1.2f);
+		const QueueItem &q0 = e.items[0];
+		t_.draw(Font::Body, mid, x, y - 2 * S, t_.fit(Font::Body, mid, fmt("%s  %d%%", rules_.nameOf(q0.code).c_str(), 100 - int(i64(q0.left) * 100 / std::max(1, q0.total))), w), kPale);
+		y += mid * 1.25f;
+		for (size_t i = 0; i < e.items.size(); i++) {
+			Rect q { x + float(i) * (c + 6 * S), y, c, c };
+			if (q.x + c > r.x + r.w - pad) break;
+			iconButton(q, bQueue, int(i), true, i == 0);
+			buttons_.back().tipTitle = rules_.nameOf(e.items[i].code);
+			buttons_.back().tipText = tr("Toque ou clique para cancelar e receber os recursos de volta.", "Tap or click to cancel and get the resources back.", "Toca o haz clic para cancelar y recuperar los recursos.");
+			drawIcon(e.items[i].code, { q.x + 3 * S, q.y + 3 * S, c - 6 * S, c - 6 * S }, true);
+			if (i == 0) bar({ q.x + 3 * S, q.y + c - 11 * S, c - 6 * S, 8 * S }, 1 - float(q0.left) / float(std::max(1, q0.total)), rgb(0x60B0FF));
+		}
+		return;
+	}
+	const float col = std::min(w / 3, 210 * S);
+	stat(x, y, tr("Armadura", "Armor", "Armadura"), std::to_string(world.armorOf(e)));
+	if (b.damage > 0) stat(x + col, y, tr("Dano", "Damage", "Daño"), std::to_string(world.damageOf(e))), stat(x + col * 2, y, tr("Alcance", "Range", "Alcance"), std::to_string(world.rangeOf(e)));
+	else if (b.armyLimit) stat(x + col, y, tr("Exército", "Army", "Ejército"), fmt("+%d", b.armyLimit));
+	y += mid * 1.35f;
+	for (const std::string &l : t_.wrap(Font::Body, mid * 0.95f, rules_.descOf(code), w)) {
+		if (y + mid > r.y + r.h - pad * 0.6f) break;
+		t_.draw(Font::Body, mid * 0.95f, x, y, l, kDim);
+		y += mid * 1.15f;
+	}
+}
+
+// ---------------------------------------------------------------- comandos
+
+void Game::drawCommands()
+{
+	cmdBox_ = {};
+	Ent *e = lead();
+	if (!e) return;
+	struct Cell {
+		Button b;
+		int icon = -1;
+		Code item;
+		bool on = false;
+		float wait = 0;
+	};
+	std::vector<Cell> cells;
+	auto act = [&](int id, int icon, const char *title, const char *text, bool on = false, int arg = 0) {
+		Cell c;
+		c.b.id = id, c.b.arg = arg, c.b.tipTitle = title, c.b.tipText = text;
+		c.icon = icon, c.on = on;
+		cells.push_back(c);
+	};
+	const Player &p = world.players[size_t(me)];
+	if (e->kind == Kind::Unit) {
+		bool builder = false, converter = false;
+		for (EntId id : selection_)
+			if (const Ent *u = world.get(id); u && u->owner == me && u->kind == Kind::Unit) builder |= (world.unit(*u).abilities & kBuilder) != 0, converter |= (world.unit(*u).abilities & kConverter) != 0;
+		if (buildMenu_ && builder) {
+			for (const BuildOption &o : world.buildMenu(me)) {
+				Cell c;
+				Code missing;
+				Why why = world.canBuild(me, o.code, &missing);
+				c.b.id = bBuildItem, c.b.enabled = why == Why::Ok || why == Why::NeedsResources;
+				describe(c.b, o.code, why, missing);
+				c.item = o.code, c.on = placing_ == o.code && mode_ != kNormal;
+				if (why == Why::NeedsResources) c.wait = -1;
+				cells.push_back(c);
+			}
+			act(bBack, 15, tr("Voltar", "Back", "Volver"), "");
+		} else if (spellMenu_ && e->hero) {
+			for (int i = 0; i < kSpellCount; i++) {
+				const SpellInfo &s = kSpellInfo[i];
+				act(bSpell, kSpellIcons[i], spellName(i), "", mode_ == kAimSpell && aimSpell_ == i, i);
+				Cell &c = cells.back();
+				int left = std::max(0, e->ready[size_t(i)] - world.now);
+				c.b.enabled = p.cheats.mana || (e->mana >= s.mana && left == 0);
+				c.wait = float(left) / float(secs(s.cooldown));
+				c.b.tipText = std::string(spellText(i)) + fmt(tr("\nMana %d   Recarga %d s", "\nMana %d   Cooldown %d s", "\nManá %d   Recarga %d s"), s.mana, s.cooldown);
+				if (left) c.b.tipText += fmt(tr("\n!Pronta em %d s", "\n!Ready in %d s", "\n!Lista en %d s"), left / kTicksPerSecond + 1);
+				else if (!c.b.enabled) c.b.tipText += tr("\n!Mana insuficiente", "\n!Not enough mana", "\n!Maná insuficiente");
+			}
+			act(bBack, 15, tr("Voltar", "Back", "Volver"), "");
+		} else {
+			act(bMove, 1, tr("Mover", "Move", "Mover"), tr("Vai até o ponto sem parar para lutar.", "Goes to the spot without stopping to fight.", "Va al punto sin detenerse a luchar."), mode_ == kAimMove);
+			act(bAttack, 2, tr("Atacar", "Attack", "Atacar"), tr("Ataca o alvo, ou avança até o ponto lutando com quem aparecer.", "Attacks the target, or advances fighting anyone in the way.", "Ataca al objetivo, o avanza luchando con quien aparezca."), mode_ == kAimAttack);
+			act(bPatrol, 3, tr("Patrulhar", "Patrol", "Patrullar"), tr("Anda entre dois pontos e ataca invasores.", "Walks between two points and attacks intruders.", "Camina entre dos puntos y ataca intrusos."), mode_ == kAimPatrol);
+			act(bHold, 0, tr("Manter posição", "Hold position", "Mantener posición"), tr("Luta sem sair do lugar.", "Fights without leaving the spot.", "Lucha sin moverse."));
+			if (builder) {
+				act(bBuildMenu, 16, tr("Construir", "Build", "Construir"), tr("Abre a lista de prédios da raça.", "Opens the race's buildings.", "Abre los edificios de la raza."));
+				act(bRepair, 24, tr("Reparar", "Repair", "Reparar"), tr("Conserta um prédio ou ajuda numa obra.", "Repairs a building or helps with construction.", "Repara un edificio o ayuda en una obra."), mode_ == kAimRepair);
+			}
+			if (converter) act(bConvertCmd, 5, tr("Converter", "Convert", "Convertir"), tr("Toma uma mina ou um prédio neutro.", "Takes over a mine or a neutral building.", "Toma una mina o un edificio neutral."), mode_ == kAimConvert);
+			act(bEnterCmd, 14, tr("Entrar", "Enter", "Entrar"), tr("Entra numa mina, torre ou guarnição.", "Enters a mine, tower or garrison.", "Entra en una mina, torre o guarnición."), mode_ == kAimEnter);
+			if (e->hero) {
+				act(bSpellMenu, 7, tr("Magias", "Spells", "Hechizos"), tr("Abre as magias do herói.", "Opens the hero's spells.", "Abre los hechizos del héroe."));
+				act(bHeroPanel, 46, tr("Herói", "Hero", "Héroe"), tr("Atributos e progresso do herói.", "Hero attributes and progress.", "Atributos y progreso del héroe."), e->points > 0);
+			} else act(bDemolish, 53, tr("Dispensar", "Dismiss", "Despedir"), tr("Remove as tropas selecionadas.", "Removes the selected troops.", "Elimina las tropas seleccionadas."));
+		}
+	} else {
+		bool trades = false;
+		if (e->built) {
+			for (const ProductItem &it : world.menuOf(*e)) {
+				Code missing;
+				Why why = world.canMake(me, *e, it.code, &missing);
+				if (it.code == Code("PTRA") && why == Why::Done) trades = true;
+				if (why == Why::Done && it.kind == kItemResearch) continue;
+				Cell c;
+				c.b.id = bProduce, c.b.enabled = why == Why::Ok || why == Why::NeedsResources || why == Why::NeedsArmy;
+				describe(c.b, it.code, why, missing);
+				c.item = it.code;
+				if (why == Why::NeedsResources || why == Why::NeedsArmy) c.wait = -1;
+				for (const QueueItem &q : e->items)
+					if (q.code == it.code) c.on = true;
+				cells.push_back(c);
+			}
+			act(bRally, 5, tr("Ponto de reunião", "Rally point", "Punto de reunión"), tr("Para onde vão as tropas novas.", "Where new troops go.", "Adónde van las tropas nuevas."), mode_ == kAimRally);
+			if (!e->guests.empty()) act(bEject, 15, tr("Esvaziar", "Unload", "Vaciar"), tr("Quem está dentro sai.", "Everyone inside comes out.", "Todos los de dentro salen."));
+			if (trades) act(bPanel, 22, tr("Comércio", "Trade", "Comercio"), tr("Troca um recurso por outro.", "Trades one resource for another.", "Cambia un recurso por otro."), false, kTrade);
+		}
+		act(bDemolish, 53, e->built && world.build(*e).mine >= 0 ? tr("Abandonar", "Abandon", "Abandonar") : tr("Demolir", "Demolish", "Demoler"), tr("Não dá para desfazer.", "This can't be undone.", "No se puede deshacer."));
+	}
+
+	const bool T = s_.touch;
+	const float c = (T ? 104 : 80) * S, g = 6 * S, pad = 10 * S;
+	const int rows = 3, cols = std::max(4, (int(cells.size()) + rows - 1) / rows);
+	const float w = float(cols) * (c + g) - g + pad * 2, h = float(rows) * (c + g) - g + pad * 2;
+	cmdBox_ = { float(r_.width()) - float(s_.inset) - 10 * S - w, float(r_.height()) - h - 10 * S, w, h };
+	frameBox(cmdBox_);
+	solid_.push_back(cmdBox_);
+	static const char *const keys[] = { "QWERTYU", "ASDFGHJ", "ZXCVBNM" };
+	for (int i = 0; i < rows * cols; i++) {
+		Rect q { cmdBox_.x + pad + float(i % cols) * (c + g), cmdBox_.y + pad + float(i / cols) * (c + g), c, c };
+		if (size_t(i) >= cells.size()) {
+			r_.rect(q.x, q.y, q.w, q.h, rgb(0x000000, 70));
+			continue;
+		}
+		Cell &cell = cells[size_t(i)];
+		iconButton(q, cell.b.id, cell.b.arg, cell.b.enabled, cell.on);
+		Button &b = buttons_.back();
+		b.code = cell.b.code, b.tipTitle = cell.b.tipTitle, b.tipText = cell.b.tipText;
+		Rect in { q.x + 3 * S, q.y + 3 * S, c - 6 * S, c - 6 * S };
+		if (cell.item) drawIcon(cell.item, in, cell.b.enabled);
+		else drawActionIcon(cell.icon, in, cell.b.enabled);
+		if (cell.wait > 0) r_.rect(in.x, in.y + in.h * (1 - cell.wait), in.w, in.h * cell.wait, rgb(0x000000, 150));
+		if (cell.wait < 0) r_.rect(in.x, in.y, in.w, in.h, rgb(0x600000, 90));
+		if (cell.item && cell.b.id == bProduce && (rules_.build(cell.item) >= 0)) { // seta: melhoria de nível
+			for (int k = 0; k < 6; k++) r_.rect(in.x + in.w - (20 - float(k)) * S, in.y + (14 - float(k) * 2) * S, (12 - float(k) * 2) * S, 2 * S, kAmber);
+			r_.rect(in.x + in.w - 17 * S, in.y + 15 * S, 6 * S, 8 * S, kAmber);
+		}
+		if (i % cols < 7) b.hotkey = SDLK_a + (keys[i / cols][i % cols] - 'A');
+		if (!T && i % cols < 7) t_.draw(Font::Bold, 15 * S, q.x + 5 * S, q.y + 2 * S, std::string(1, keys[i / cols][i % cols]), rgb(0xFFFFFF, 150));
+	}
+}
+
+void Game::drawTouchKeys()
+{
+	if (!s_.touch) return;
+	const float c = 96 * S, g = 9 * S, x = float(s_.inset) + 12 * S;
+	float y = 84 * S;
+	const bool aiming = mode_ != kNormal;
+	auto one = [&](int id, int icon, bool on, const char *title, Code face = {}) {
+		Rect q { x, y, c, c };
+		iconButton(q, id, 0, true, on);
+		buttons_.back().tipTitle = title;
+		Rect in { q.x + 4 * S, q.y + 4 * S, c - 8 * S, c - 8 * S };
+		if (face) drawIcon(face, in, true);
+		else if (icon >= 0) drawActionIcon(icon, in, true);
+		y += c + g;
+		return in;
+	};
+	const Player &p = world.players[size_t(me)];
+	if (p.hero || p.heroBack) {
+		const Ent *h = world.get(p.hero);
+		Rect q = one(bHeroKey, -1, false, tr("Herói", "Hero", "Héroe"), rules_.heroOf(p.race));
+		if (h) bar({ q.x, q.y + q.h - 10 * S, q.w, 10 * S }, float(h->hp) / float(std::max(1, h->maxHp)), rgb(0x3BD84A));
+		else {
+			r_.rect(q.x, q.y, q.w, q.h, rgb(0, 170));
+			t_.draw(Font::Bold, 34 * S, q.x + q.w / 2, q.y + q.h * 0.28f, std::to_string(std::max(0, p.heroBack - world.now) / kTicksPerSecond), kPale, Align::Center);
+		}
+	}
+	int idle = 0;
+	for (int i : world.alive) {
+		const Ent &e = world.ents[size_t(i)];
+		if (e.owner == me && e.kind == Kind::Unit && !e.hidden && (world.unit(e).abilities & kBuilder) && e.order.act == Act::Idle) idle++;
+	}
+	Rect q = one(bIdle, -1, false, tr("Construtor livre", "Idle builder", "Constructor libre"), rules_.builderOf(p.race));
+	if (idle) t_.draw(Font::Bold, 32 * S, q.x + q.w - 4 * S, q.y + q.h - 36 * S, std::to_string(idle), kAmber, Align::Right);
+	one(bArmy, 2, false, tr("Todo o exército", "Whole army", "Todo el ejército"));
+	q = one(bBox, -1, boxMode_, tr("Selecionar em caixa", "Box select", "Selección en caja"));
+	float e = 3 * S, m = q.w * 0.2f;
+	for (int i = 0; i < 4; i++) {
+		float d = (q.w - m * 2) / 4 * float(i) + e, l = q.w * 0.09f;
+		r_.rect(q.x + m + d, q.y + m, l, e, kPale), r_.rect(q.x + m + d, q.y + q.h - m, l, e, kPale), r_.rect(q.x + m, q.y + m + d, e, l, kPale), r_.rect(q.x + q.w - m, q.y + m + d, e, l, kPale);
+	}
+	// Só cabe se houver altura entre a barra e o minimapa.
+	if (y + c < mini_.y - 10 * S) {
+		q = one(bAdd, -1, addMode_, tr("Somar à seleção", "Add to selection", "Sumar a la selección"));
+		r_.rect(q.x + q.w * 0.25f, q.y + q.h * 0.46f, q.w * 0.5f, q.h * 0.08f, kPale), r_.rect(q.x + q.w * 0.46f, q.y + q.h * 0.25f, q.w * 0.08f, q.h * 0.5f, kPale);
+	}
+	if (aiming) {
+		float bw = 230 * S, bh = 84 * S, by = float(r_.height()) - 240 * S - bh, cx = float(r_.width()) / 2;
+		bool put = mode_ == kPlace || mode_ == kAimWall;
+		solid_.push_back({ cx - bw - 10 * S, by, bw * 2 + 20 * S, bh });
+		if (put) button({ cx - bw - 8 * S, by, bw, bh }, bConfirm, mode_ == kAimWall && wallFrom_ < 0 ? tr("Começar", "Start", "Empezar") : tr("Construir", "Build", "Construir"), true);
+		button({ put ? cx + 8 * S : cx - bw / 2, by, bw, bh }, bCancel, tr("Cancelar", "Cancel", "Cancelar"));
+	}
+}
+
+// ---------------------------------------------------------------- mensagens e explicações
+
+void Game::drawMessages(double dt)
+{
+	const float size = (s_.touch ? 27 : 23) * S;
+	float x = s_.touch ? float(s_.inset) + 125 * S : 20 * S, y = (s_.touch ? 88 : 70) * S;
+	for (size_t i = 0; i < messages_.size(); i++) {
+		Message &m = messages_[i];
+		m.age += dt;
+		float k = m.age > 6 ? std::max(0.f, float(7 - m.age)) : 1;
+		if (m.x >= 0 && k > 0) {
+			Button b;
+			b.r = { x, y, t_.width(Font::Bold, size, m.text), size * 1.3f }, b.id = bKeep, b.arg = int(i);
+			buttons_.push_back(b);
+		}
+		t_.draw(Font::Bold, size, x, y, m.text, m.color.fade(k));
+		y += size * 1.35f;
+	}
+	std::erase_if(messages_, [](const Message &m) { return m.age > 7; });
+	const float W = float(r_.width()), H = float(r_.height());
+	auto banner = [&](const std::string &s) {
+		float z = 30 * S, w = t_.width(Font::Bold, z, s) + 40 * S;
+		r_.rect(W / 2 - w / 2, 76 * S, w, z * 1.7f, rgb(0x000000, 160));
+		t_.draw(Font::Bold, z, W / 2, 76 * S + z * 0.24f, s, kAmber, Align::Center);
+	};
+	if (paused_ && panel_ == kNoPanel) banner(tr("Jogo pausado", "Game paused", "Juego en pausa"));
+	else if (mode_ != kNormal) {
+		const char *s = mode_ == kPlace ? tr("Escolha onde construir", "Choose where to build", "Elige dónde construir")
+			: mode_ == kAimWall ? (wallFrom_ < 0 ? tr("Escolha o começo do muro", "Choose where the wall starts", "Elige el inicio del muro") : tr("Escolha o fim do muro", "Choose where the wall ends", "Elige el final del muro"))
+			: mode_ == kAimSpawn ? tr("Escolha onde criar as tropas", "Choose where to create the troops", "Elige dónde crear las tropas")
+			: tr("Escolha o alvo", "Choose a target", "Elige el objetivo");
+		banner(s);
+	}
+	const Player &p = world.players[size_t(me)];
+	if (p.heroBack && !world.get(p.hero) && !p.defeated && panel_ == kNoPanel && !s_.touch)
+		t_.draw(Font::Body, 21 * S, W / 2, H - 230 * S, fmt(tr("Seu herói volta em %d s", "Your hero returns in %d s", "Tu héroe vuelve en %d s"), std::max(0, p.heroBack - world.now) / kTicksPerSecond), kPale, Align::Center);
+}
+
+void Game::drawTooltip()
+{
+	Button b;
+	if (s_.touch) {
+		if (real_ > tipUntil_) return;
+		b = tip_;
+	} else {
+		for (size_t i = buttons_.size(); i-- > 0;)
+			if (buttons_[i].r.has(mx_, my_)) {
+				b = buttons_[i];
+				break;
+			}
+	}
+	if (b.tipTitle.empty()) return;
+	const float big = (s_.touch ? 29 : 24) * S, mid = (s_.touch ? 24 : 20) * S, W = float(r_.width()), H = float(r_.height());
+	float width = (s_.touch ? 560 : 430) * S;
+	std::vector<std::pair<std::string, Color>> lines;
+	for (const std::string &part : split(b.tipText, "\n")) {
+		bool bad = part[0] == '!';
+		for (std::string &l : t_.wrap(Font::Body, mid, bad ? part.substr(1) : part, width)) lines.emplace_back(l, bad ? kBad : kPale);
+	}
+	Cost cost {};
+	bool paid = b.code && (b.id == bProduce || b.id == bBuildItem);
+	if (paid) cost = rules_.costOf(world.players[size_t(me)].race, b.code);
+	float w = t_.width(Font::Title, big, b.tipTitle);
+	for (auto &l : lines) w = std::max(w, t_.width(Font::Body, mid, l.first));
+	if (paid) w = std::max(w, 330 * S);
+	w += 28 * S;
+	float h = big * 1.4f + float(lines.size()) * mid * 1.25f + (paid ? mid * 1.9f : 0) + 18 * S;
+	float x = std::clamp(b.r.x + b.r.w / 2 - w / 2, 8 * S, std::max(8 * S, W - w - 8 * S)), y = b.r.y - h - 12 * S;
+	if (y < 8 * S) y = std::min(H - h - 8 * S, b.r.y + b.r.h + 12 * S);
+	frameBox({ x, y, w, h }, true);
+	x += 14 * S, y += 8 * S;
+	t_.draw(Font::Title, big, x, y, b.tipTitle, kAmber);
+	y += big * 1.4f;
+	if (paid) costLine(x, y + mid * 0.2f, mid, cost, true), y += mid * 1.9f;
+	for (auto &l : lines) t_.draw(Font::Body, mid, x, y, l.first, l.second), y += mid * 1.25f;
+}
+
+void Game::drawHud(double dt)
+{
+	drawCommands();
+	drawSelection();
+	drawMinimap();
+	drawTop();
+	drawTouchKeys();
+	if (dragging_ || gesture_ == gBox) {
+		float x0 = gesture_ == gBox && !fingers_.empty() ? fingers_[0].x0 : downX_, y0 = gesture_ == gBox && !fingers_.empty() ? fingers_[0].y0 : downY_;
+		float x = std::min(x0, mx_), y = std::min(y0, my_), w = std::fabs(mx_ - x0), h = std::fabs(my_ - y0), e = std::max(1.f, 1.5f * S);
+		r_.rect(x, y, w, h, rgb(0x60FF70, 28));
+		Color c = rgb(0x8CFF90, 230);
+		r_.rect(x, y, w, e, c), r_.rect(x, y + h, w, e, c), r_.rect(x, y, e, h, c), r_.rect(x + w, y, e, h, c);
+	}
+	drawMessages(dt);
+	drawPanels();
+	drawTooltip();
+}

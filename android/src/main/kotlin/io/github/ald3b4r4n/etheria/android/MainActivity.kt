@@ -1,0 +1,174 @@
+package io.github.ald3b4r4n.etheria.android
+
+import android.Manifest
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Intent
+import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.OpenableColumns
+import android.provider.Settings as AndroidSettings
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
+import androidx.compose.ui.text.font.FontWeight
+import androidx.core.content.FileProvider
+import androidx.lifecycle.lifecycleScope
+import io.github.ald3b4r4n.etheria.BuildConfig
+import io.github.ald3b4r4n.etheria.core.ReleaseAsset
+import io.github.ald3b4r4n.etheria.core.ReleaseInfo
+import io.github.ald3b4r4n.etheria.core.Settings
+import io.github.ald3b4r4n.etheria.core.Workspace
+import io.github.ald3b4r4n.etheria.core.tr
+import io.github.ald3b4r4n.etheria.game.GameActivity
+import io.github.ald3b4r4n.etheria.ui.AppState
+import io.github.ald3b4r4n.etheria.ui.DataState
+import io.github.ald3b4r4n.etheria.ui.EtheriaApp
+import io.github.ald3b4r4n.etheria.ui.ImportSource
+import io.github.ald3b4r4n.etheria.ui.Platform
+import io.github.ald3b4r4n.etheria.ui.Screen
+import java.io.File
+import java.io.IOException
+import java.security.MessageDigest
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+class MainActivity : ComponentActivity() {
+    private val store by lazy { Store(this) }
+    private val data get() = (application as EtheriaApplication).data
+    private var modDone: (String?) -> Unit = {}
+
+    private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    private val pickFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> uri?.let { import(it, true) } }
+    private val pickZip = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { import(it, false) } }
+    private val pickMod = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(::installMod) }
+
+    private fun import(uri: Uri, folder: Boolean) {
+        // A permissão dura até a cópia acabar, mesmo com esta tela fechada.
+        if (folder) runCatching { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        if (Build.VERSION.SDK_INT >= 33) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+        ImportService.start(this, uri, folder)
+    }
+
+    private fun installMod(uri: Uri) {
+        val done = modDone
+        lifecycleScope.launch {
+            val error = withContext(Dispatchers.IO) {
+                runCatching {
+                    val name = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } ?: "mod.zip"
+                    contentResolver.openInputStream(uri)?.use { platform.workspace.mods.install(name, it) } ?: throw IOException(name)
+                }.exceptionOrNull()
+            }
+            done(error?.let { it.message ?: it.toString() })
+        }
+    }
+
+    private val platform = object : Platform {
+        override val appVersion: String = BuildConfig.VERSION_NAME
+        override val isDesktop = false
+        override val settings by lazy { Settings(store.settings) }
+        override val workspace by lazy { Workspace(store.userDir) }
+
+        @OptIn(ExperimentalTextApi::class)
+        override val titleFont by lazy { FontFamily(Font("Cinzel.ttf", assets, FontWeight.Bold, variationSettings = FontVariation.Settings(FontVariation.weight(700)))) }
+        override val bodyFont by lazy { FontFamily(Font("AlegreyaSans-Medium.ttf", assets, FontWeight.Medium), Font("AlegreyaSans-Bold.ttf", assets, FontWeight.Bold)) }
+
+        override val dataState: StateFlow<DataState> get() = data.state
+        override val importSources get() = listOf(
+            ImportSource("folder", tr("Escolher a pasta", "Elegir la carpeta", "Choose the folder")),
+            ImportSource("zip", tr("Escolher um .zip", "Elegir un .zip", "Choose a .zip")),
+        )
+
+        override fun startImport(sourceId: String) = if (sourceId == "zip") pickZip.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) else pickFolder.launch(null)
+        override fun cancelImport() = data.cancel()
+        override fun removeGameData() = data.remove()
+        override fun rebuildCatalog() = data.refresh()
+
+        override fun installMod(done: (String?) -> Unit) {
+            modDone = done
+            pickMod.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"))
+        }
+
+        override fun play() = startActivity(Intent(this@MainActivity, GameActivity::class.java))
+        override var onReturn: () -> Unit = {}
+
+        override fun imageResource(name: String): ImageBitmap? = runCatching { assets.open(name).use { BitmapFactory.decodeStream(it).asImageBitmap() } }.getOrNull()
+        override fun image(file: File): ImageBitmap? = runCatching { BitmapFactory.decodeFile(file.path)?.asImageBitmap() }.getOrNull()
+        override fun copyText(text: String) = getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Etheria", text))
+
+        override val updateDir: File get() = File(cacheDir, "updates").apply { mkdirs() }
+        override fun pickUpdateAsset(release: ReleaseInfo): ReleaseAsset? = release.asset { it.endsWith(".apk") }
+        override fun verifyUpdate(file: File) = verifyApk(file)
+        override fun canInstallUpdates(): Boolean = packageManager.canRequestPackageInstalls()
+
+        override fun requestInstallPermission() {
+            runCatching { startActivity(Intent(AndroidSettings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))) }
+        }
+
+        override fun installUpdate(file: File) {
+            val uri = FileProvider.getUriForFile(this@MainActivity, "$packageName.files", file)
+            startActivity(
+                Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        platform.settings // carrega o idioma escolhido antes de qualquer texto
+        enableEdgeToEdge()
+        super.onCreate(savedInstanceState)
+        setContent {
+            val scope = rememberCoroutineScope()
+            val state = remember { AppState(platform, scope) }
+            val screen by state.screen.collectAsState()
+            BackHandler(screen != Screen.HOME) { state.go(Screen.HOME) }
+            EtheriaApp(state)
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        platform.onReturn()
+    }
+
+    /** O APK baixado precisa ser deste aplicativo e ter a mesma assinatura do instalado. */
+    private fun verifyApk(apk: File) {
+        fun refuse(why: String): Nothing {
+            apk.delete()
+            throw IOException(why)
+        }
+        val flags = PackageManager.GET_SIGNING_CERTIFICATES
+        val archive = packageManager.getPackageArchiveInfo(apk.path, flags)
+            ?: refuse(tr("O arquivo baixado não é um APK válido", "El archivo descargado no es un APK válido", "The downloaded file is not a valid APK"))
+        if (archive.packageName != packageName) refuse(tr("O APK é de outro aplicativo", "El APK es de otra aplicación", "The APK belongs to another app"))
+        val new = signatures(archive)
+        if (new.isEmpty() || new != signatures(packageManager.getPackageInfo(packageName, flags))) {
+            refuse(tr("Assinatura diferente da instalada: atualização recusada", "Firma distinta de la instalada: actualización rechazada", "Signature differs from the installed one: update refused"))
+        }
+    }
+
+    private fun signatures(info: PackageInfo): Set<String> {
+        val signing = info.signingInfo ?: return emptySet()
+        val all = if (signing.hasMultipleSigners()) signing.apkContentsSigners else signing.signingCertificateHistory
+        return all.orEmpty().map { s -> MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).joinToString("") { "%02x".format(it) } }.toSet()
+    }
+}

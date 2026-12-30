@@ -1,0 +1,66 @@
+package io.github.ald3b4r4n.etheria.ui
+
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.text.font.FontFamily
+import io.github.ald3b4r4n.etheria.core.Catalog
+import io.github.ald3b4r4n.etheria.core.ReleaseAsset
+import io.github.ald3b4r4n.etheria.core.ReleaseInfo
+import io.github.ald3b4r4n.etheria.core.Settings
+import io.github.ald3b4r4n.etheria.core.Workspace
+import java.io.File
+import kotlinx.coroutines.flow.StateFlow
+
+/** Situação dos dados do jogo, que vêm da cópia instalada do próprio jogador. */
+sealed interface DataState {
+    data object Missing : DataState
+    data class Working(val title: String, val detail: String, val progress: Float?) : DataState
+    data class Ready(val catalog: Catalog, val sizeBytes: Long, val location: String) : DataState
+    data class Failed(val message: String) : DataState
+}
+
+/** Uma forma de trazer o jogo: a pasta instalada ou um .zip dela. */
+data class ImportSource(val id: String, val title: String)
+
+/** Recursos que dependem do sistema (arquivos, o motor, atualização). */
+interface Platform {
+    val appVersion: String
+    val isDesktop: Boolean
+    val settings: Settings
+    val workspace: Workspace
+    val titleFont: FontFamily
+    val bodyFont: FontFamily
+
+    val dataState: StateFlow<DataState>
+    val importSources: List<ImportSource>
+    fun startImport(sourceId: String)
+    fun cancelImport()
+    fun removeGameData()
+
+    /** Refaz a lista de mapas e raças (os mods mudaram). */
+    fun rebuildCatalog()
+
+    /** Escolhe um .zip e instala em mods/; avisa com null se deu certo ou com o motivo do erro. */
+    fun installMod(done: (String?) -> Unit)
+
+    /** Inicia o motor com a partida gravada em match.ini. */
+    fun play()
+
+    /** Chamado quando o jogador volta da partida. */
+    var onReturn: () -> Unit
+
+    fun imageResource(name: String): ImageBitmap?
+    fun image(file: File): ImageBitmap?
+    fun copyText(text: String)
+    val canOpenFolders: Boolean get() = false
+    fun openFolder(dir: File) {}
+
+    // ---- Atualização automática pelo GitHub Releases
+    /** Falso quando outro programa cuida das atualizações (RecompLauncher). */
+    val updatesEnabled: Boolean get() = true
+    val updateDir: File
+    fun pickUpdateAsset(release: ReleaseInfo): ReleaseAsset?
+    fun verifyUpdate(file: File) {}
+    fun canInstallUpdates(): Boolean = true
+    fun requestInstallPermission() {}
+    fun installUpdate(file: File)
+}

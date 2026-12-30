@@ -1,0 +1,1299 @@
+#include "sim/world.h"
+#include "sim/ai.h"
+
+// ---------------------------------------------------------------- entidades
+
+Ent *World::get(EntId id)
+{
+	size_t i = id & 0xFFFF;
+	if (!id || i >= ents.size() || ents[i].id != id || ents[i].kind == Kind::None) return nullptr;
+	return &ents[i];
+}
+
+Ent *World::alloc(Kind k)
+{
+	int i;
+	if (!free_.empty()) {
+		i = free_.back();
+		free_.pop_back();
+	} else {
+		if (ents.size() >= kMaxEnts) return nullptr;
+		i = int(ents.size());
+		ents.emplace_back();
+		gen_.push_back(0);
+	}
+	Ent &e = ents[size_t(i)];
+	e = Ent {};
+	e.id = u32(++gen_[size_t(i)]) << 16 | u32(i);
+	e.kind = k;
+	e.bornAt = now;
+	alive.insert(std::lower_bound(alive.begin(), alive.end(), i), i);
+	return &e;
+}
+
+void World::remove(Ent &e)
+{
+	int i = int(e.id & 0xFFFF);
+	if (e.kind == Kind::Unit && !e.hidden) occupy(e, false);
+	if (e.inside)
+		if (Ent *b = get(e.inside)) std::erase(b->guests, e.id);
+	alive.erase(std::lower_bound(alive.begin(), alive.end(), i));
+	e.kind = Kind::None;
+	free_.push_back(i);
+}
+
+void World::occupy(Ent &e, bool on)
+{
+	EntId &c = layerOf(e)[at(e.cx, e.cy)];
+	if (on) c = e.id;
+	else if (c == e.id) c = 0;
+}
+
+void World::blockBase(Ent &e, bool on)
+{
+	const BuildDef &b = build(e);
+	int left = baseLeft(e.cx, b.w);
+	for (int y = 0; y < b.h; y++)
+		for (int x = 0; x < b.w; x++) {
+			if (!b.blocks(x, y) || !in(left + x, e.cy + y)) continue;
+			EntId &c = building[at(left + x, e.cy + y)];
+			if (on) c = e.id;
+			else if (c == e.id) c = 0;
+		}
+	regionDirty_ = true;
+}
+
+void World::emit(Ev t, const Ent *e, int player, Code c, int arg)
+{
+	events.push_back({ t, e ? e->id : 0, e ? e->x : 0, e ? e->y : 0, c, player, arg });
+}
+
+void World::setAnim(Ent &e, Anim a, bool restart)
+{
+	if (e.anim == a && !restart) return;
+	e.anim = a;
+	e.animStart = now;
+}
+
+Ent *World::spawnUnit(Code c, int player, int cx, int cy)
+{
+	int def = rules->unit(c);
+	if (def < 0) return nullptr;
+	Ent *e = alloc(Kind::Unit);
+	if (!e) return nullptr;
+	e->def = i16(def);
+	e->owner = u8(player);
+	e->race = i8(player < kNeutral ? players[size_t(player)].race : -1);
+	e->hidden = true; // ainda não ocupa célula: vale qualquer região
+	if (!nearestFree(*e, cx, cy, 40)) {
+		remove(*e);
+		return nullptr;
+	}
+	e->hidden = false;
+	e->cx = i16(cx), e->cy = i16(cy);
+	e->x = e->px = (cx * kCellW + kCellW / 2) << 8;
+	e->y = e->py = (cy * kCellH + kCellH / 2) << 8;
+	e->order.x = e->cx, e->order.y = e->cy;
+	occupy(*e, true);
+	e->xp = player < kNeutral ? players[size_t(player)].common[kStXp] + (players[size_t(player)].bonus.empty() ? 0 : players[size_t(player)].bonus[size_t(def)][kStXp]) : 0;
+	while (e->level < 20 && e->xp >= levelXp(e->level + 1)) e->level++;
+	e->dir = u8(rng.range(3, 5));
+	refresh(*e, true);
+	return e;
+}
+
+Ent *World::spawnBuilding(Code c, int player, int cx, int cy, bool done)
+{
+	int def = rules->build(c);
+	if (def < 0) return nullptr;
+	Ent *e = alloc(Kind::Building);
+	if (!e) return nullptr;
+	e->def = i16(def);
+	e->owner = u8(player);
+	e->race = i8(player < kNeutral ? players[size_t(player)].race : -1);
+	e->cx = i16(cx), e->cy = i16(cy);
+	e->x = e->px = (cx * kCellW + kCellW / 2) << 8;
+	e->y = e->py = (cy * kCellH + kCellH / 2) << 8;
+	e->work = std::max(1, rules->timeOf(std::max(0, int(e->race)), c) * kTicksPerSecond);
+	if (player < kNeutral) e->work = std::max(1, e->work * (100 - std::min<int>(75, players[size_t(player)].common[kStBuildTime])) / 100);
+	e->built = done;
+	e->progress = done ? e->work : 0;
+	blockBase(*e, true);
+	refresh(*e, true);
+	if (!done) e->hp = std::max(1, e->maxHp / 10);
+	// Quem estava parado no canteiro sai da frente.
+	const BuildDef &b = build(*e);
+	int left = baseLeft(cx, b.w);
+	for (int y = 0; y < b.h; y++)
+		for (int x = 0; x < b.w; x++) {
+			if (!b.blocks(x, y) || !in(left + x, cy + y)) continue;
+			Ent *u = get(onGround[at(left + x, cy + y)]);
+			if (!u) continue;
+			int nx = u->cx, ny = u->cy;
+			bool was = u->hidden;
+			u->hidden = true;
+			if (nearestFree(*u, nx, ny, 40)) {
+				occupy(*u, false);
+				u->cx = i16(nx), u->cy = i16(ny);
+				occupy(*u, true);
+				u->path.clear();
+				u->moving = true;
+			}
+			u->hidden = was;
+		}
+	return e;
+}
+
+// ---------------------------------------------------------------- partida
+
+bool World::start(const Rules &r, const Scenario &map, const GameSetup &setup)
+{
+	rules = &r;
+	w = map.w, h = map.h, now = 0;
+	ents.clear(), ents.reserve(kMaxEnts);
+	alive.clear(), shots.clear(), events.clear(), free_.clear(), gen_.clear();
+	ground = map.cells;
+	size_t n = size_t(w * h);
+	building.assign(n, 0), onGround.assign(n, 0), onAir.assign(n, 0);
+	visible.assign(n, 0), explored.assign(n, 0);
+	regionDirty_ = true;
+	winner = -1;
+	rng.seed(setup.seed * 2654435761u + 77);
+	pathBudget_ = 1 << 30;
+
+	for (const MapObject &m : map.buildings) spawnBuilding(m.code, kNeutral, m.cx, m.cy, true);
+
+	std::vector<int> spots;
+	for (size_t i = 0; i < map.starts.size(); i++)
+		if (map.starts[i].active && in(map.starts[i].cx, map.starts[i].cy)) spots.push_back(int(i));
+	// As posições iniciais são sorteadas, como no original.
+	for (size_t i = spots.size(); i > 1; i--) std::swap(spots[i - 1], spots[size_t(rng.range(0, int(i) - 1))]);
+	size_t next = 0;
+	for (int i = 0; i < kMaxPlayers; i++) {
+		Player &p = players[size_t(i)];
+		const PlayerSetup &s = setup.players[size_t(i)];
+		p = Player {};
+		p.ctl = s.ctl;
+		if (s.ctl == Ctl::Closed || next >= spots.size()) {
+			p.ctl = Ctl::Closed;
+			p.defeated = true;
+			continue;
+		}
+		p.race = std::clamp(s.race, 0, int(races().size()) - 1);
+		p.team = s.team, p.color = s.color, p.level = s.level, p.name = s.name, p.heroSetup = s.hero;
+		p.res.fill(setup.resources);
+		p.techs.assign(r.techs.size(), false);
+		rebuildBonus(i);
+		const MapStart &at0 = map.starts[size_t(spots[next++])];
+		Code keep = r.keepOf(p.race);
+		const BuildDef &b = r.builds[size_t(r.build(keep))];
+		int kx = std::clamp(at0.cx, b.w, w - b.w - 1), ky = std::clamp(at0.cy - b.h / 2, 1, h - b.h - 3);
+		// Procura o encaixe mais próximo do ponto marcado no mapa.
+		int best = 1 << 30, bx = kx, by = ky;
+		for (int y = -14; y <= 14; y++)
+			for (int x = -14; x <= 14; x++)
+				if (x * x + y * y < best && fits(keep, kx + x, ky + y, -1)) best = x * x + y * y, bx = kx + x, by = ky + y;
+		spawnBuilding(keep, i, bx, by, true);
+		p.startX = bx, p.startY = std::min(h - 2, by + b.h + 1);
+		p.keepLevel = 0;
+		for (int k = 0; k < 2; k++) spawnUnit(r.builderOf(p.race), i, bx - 2 + k * 2, p.startY);
+		if (setup.heroes) reviveHero(i);
+	}
+	// O que não coube no mapa fica fora; minas vizinhas continuam neutras até alguém converter.
+	if (setup.explored) std::fill(explored.begin(), explored.end(), u16(0xFFFF));
+	recount();
+	updateFog();
+	events.clear();
+	started_ = true;
+	return next > 0;
+}
+
+void World::reviveHero(int i)
+{
+	Player &p = players[size_t(i)];
+	Ent *e = spawnUnit(rules->heroOf(p.race), i, p.startX, p.startY);
+	if (!e) return;
+	e->hero = true;
+	e->level = i16(std::clamp(p.heroSetup.level, 1, kMaxHeroLevel));
+	e->xp = std::max(p.heroSetup.xp, e->level > 1 ? heroXp(e->level - 1) : 0);
+	e->attr = p.heroSetup.attr;
+	e->points = u8(std::clamp(p.heroSetup.points, 0, 250));
+	setHeroStats(*e);
+	e->hp = e->maxHp;
+	e->mana = e->maxMana;
+	p.hero = e->id;
+	p.heroBack = 0;
+	emit(Ev::UnitReady, e, i, codeOf(*e));
+}
+
+void World::tick()
+{
+	now++;
+	events.clear();
+	pathBudget_ = 40000;
+	for (size_t k = 0; k < alive.size(); k++) {
+		size_t i = size_t(alive[k]);
+		Ent &e = ents[i];
+		EntId id = e.id;
+		e.px = e.x, e.py = e.y;
+		if (e.kind == Kind::Unit) think(e);
+		else thinkBuilding(e);
+		// Alguém pode ter sumido da lista durante o passo.
+		if (k < alive.size() && ents[size_t(alive[k])].id != id) {
+			size_t p = size_t(std::lower_bound(alive.begin(), alive.end(), int(i)) - alive.begin());
+			k = p < alive.size() && alive[p] == int(i) ? p : p - 1;
+		}
+	}
+	tickShots();
+	if (now % 5 == 0) updateFog();
+	if (now % 10 == 0) recount();
+	for (int i = 0; i < kMaxPlayers; i++) {
+		Player &p = players[size_t(i)];
+		if (p.defeated) continue;
+		if (p.heroBack && now >= p.heroBack && p.keepLevel >= 0) reviveHero(i);
+		if (p.ctl == Ctl::Ai && now >= p.ai.nextThink && !passiveAi) Ai { *this, i }.think();
+	}
+	if (now % kTicksPerSecond == 0) checkVictory();
+}
+
+void World::recount()
+{
+	std::array<int, kMaxPlayers> extra {}, best;
+	best.fill(-1);
+	for (int i = 0; i < kMaxPlayers; i++) players[size_t(i)].armies = 0;
+	for (int i : alive) {
+		const Ent &e = ents[size_t(i)];
+		if (e.owner >= kNeutral) continue;
+		if (e.kind == Kind::Unit) {
+			if (!e.hero) players[e.owner].armies++;
+			continue;
+		}
+		if (!e.built) continue;
+		const BuildDef &b = build(e);
+		if (b.keep) best[e.owner] = std::max(best[e.owner], b.level);
+		if (b.mine < 0) extra[e.owner] += b.armyLimit;
+		for (const QueueItem &q : e.items)
+			if (q.started && q.kind == kItemUnit) players[e.owner].armies++;
+	}
+	for (int i = 0; i < kMaxPlayers; i++) {
+		Player &p = players[size_t(i)];
+		p.keepLevel = best[size_t(i)];
+		p.limit = extra[size_t(i)] + p.common[kStLimit];
+		if (p.keepLevel >= 0) p.limit += 3 + 5 * p.keepLevel + (p.keepLevel >= 4 ? 5 : 0);
+		if (const Ent *hero = get(p.hero)) p.limit += hero->attr[kCharisma] / 2;
+		for (i32 &r : p.res) r = std::min(r, std::max(stockLimit(i), 1000));
+	}
+}
+
+void World::updateFog()
+{
+	std::fill(visible.begin(), visible.end(), u16(0));
+	std::array<u16, kMaxPlayers> share {};
+	for (int a = 0; a < kMaxPlayers; a++)
+		for (int b = 0; b < kMaxPlayers; b++)
+			if (allied(a, b)) share[size_t(a)] |= u16(1 << b);
+	for (int i : alive) {
+		const Ent &e = ents[size_t(i)];
+		if (e.owner >= kNeutral || (e.hidden && e.kind == Kind::Unit)) continue;
+		int r = viewOf(e), cx = e.cx, cy = e.cy;
+		if (e.kind == Kind::Building) cy += build(e).h / 2;
+		u16 bits = share[e.owner];
+		// Raio em pixels: as células são mais largas que altas.
+		int ry = r * kCellW / kCellH;
+		for (int y = std::max(0, cy - ry); y <= std::min(h - 1, cy + ry); y++) {
+			int dy = (y - cy) * kCellH, half = -1, lim = r * kCellW;
+			for (int x = r; x >= 0; x--)
+				if (x * kCellW * x * kCellW + dy * dy <= lim * lim) {
+					half = x;
+					break;
+				}
+			if (half < 0) continue;
+			size_t a = at(std::max(0, cx - half), y), b = at(std::min(w - 1, cx + half), y);
+			for (size_t k = a; k <= b; k++) visible[k] |= bits;
+		}
+	}
+	u16 all = 0;
+	for (int i = 0; i < kMaxPlayers; i++)
+		if (players[size_t(i)].cheats.reveal || (players[size_t(i)].techs.size() && hasTech(i, "PFAR"))) all |= u16(1 << i);
+	for (size_t k = 0; k < visible.size(); k++) {
+		visible[k] |= all;
+		explored[k] |= visible[k];
+	}
+}
+
+bool World::sees(int player, const Ent &e) const
+{
+	if (e.hidden) return false;
+	if (e.owner < kNeutral && allied(player, e.owner)) return true;
+	if (e.kind == Kind::Unit) return sees(player, e.cx, e.cy);
+	int x0, y0, x1, y1;
+	base(e, x0, y0, x1, y1);
+	for (int y = y0; y <= y1; y++)
+		for (int x = x0; x <= x1; x++)
+			if (sees(player, x, y)) return true;
+	return false;
+}
+
+void World::checkVictory()
+{
+	if (winner >= 0) return;
+	std::array<bool, kMaxPlayers> has {};
+	for (int i : alive) {
+		const Ent &e = ents[size_t(i)];
+		if (e.owner >= kNeutral || e.kind != Kind::Building) continue;
+		const BuildDef &b = build(e);
+		if (b.mine < 0 && !b.wall && !b.tower) has[e.owner] = true;
+	}
+	bool someone = false;
+	for (int i = 0; i < kMaxPlayers; i++) {
+		Player &p = players[size_t(i)];
+		if (p.defeated || has[size_t(i)]) continue;
+		p.defeated = true;
+		someone = true;
+		emit(Ev::Lose, nullptr, i);
+		for (int k : std::vector<int>(alive)) {
+			Ent &e = ents[size_t(k)];
+			if (e.owner != i || e.kind == Kind::None) continue;
+			if (e.kind == Kind::Building && build(e).mine >= 0) changeOwner(e, kNeutral);
+			else kill(e, 0, kNeutral);
+		}
+		p.heroBack = 0;
+	}
+	int team = -1;
+	bool over = true;
+	for (const Player &p : players) {
+		if (&p == &players[kNeutral] || p.defeated) continue;
+		if (team >= 0 && p.team != team) over = false;
+		team = p.team;
+	}
+	int count = 0;
+	for (int i = 0; i < kMaxPlayers; i++) count += players[size_t(i)].ctl != Ctl::Closed;
+	if (over && team >= 0 && count > 1 && (someone || now > secs(5))) {
+		winner = team;
+		for (int i = 0; i < kMaxPlayers; i++)
+			if (!players[size_t(i)].defeated) emit(Ev::Win, nullptr, i);
+	}
+}
+
+// ---------------------------------------------------------------- economia e regras
+
+bool World::hasTech(int player, Code c) const
+{
+	int t = rules->tech(c);
+	const auto &v = players[size_t(player)].techs;
+	return t >= 0 && size_t(t) < v.size() && v[size_t(t)];
+}
+
+bool World::hasBuilding(int player, Code c) const
+{
+	for (int i : alive) {
+		const Ent &e = ents[size_t(i)];
+		if (e.owner != player || e.kind != Kind::Building || !e.built) continue;
+		Code o = build(e).code;
+		if (o == c) return true;
+		if ((o.v & 0xFFFFFF) == (c.v & 0xFFFFFF) && isdigit(u8(c[3])) && isdigit(u8(o[3])) && o[3] >= c[3]) return true;
+	}
+	return false;
+}
+
+namespace {
+bool satisfied(const World &w, int player, Code c)
+{
+	if (w.players[size_t(player)].cheats.allTech) return true;
+	return c[0] == 'P' ? w.hasTech(player, c) : w.hasBuilding(player, c);
+}
+} // namespace
+
+Why World::canMake(int player, const Ent &b, Code item, Code *missing) const
+{
+	const Player &p = players[size_t(player)];
+	if (b.owner != player || !b.built) return Why::Busy;
+	if (b.items.size() >= kQueueMax) return Why::QueueFull;
+	int tech = rules->tech(item), up = rules->build(item), def = rules->unit(item);
+	if (tech < 0 && up < 0 && def < 0) return Why::Busy;
+	if (tech >= 0 && hasTech(player, item)) return Why::Done;
+	if (tech >= 0 || up >= 0) {
+		for (const QueueItem &q : b.items)
+			if (q.code == item || (up >= 0 && q.kind == kItemUpgrade)) return Why::Busy;
+		if (tech >= 0) {
+			for (int i : alive) {
+				const Ent &e = ents[size_t(i)];
+				if (e.owner != player || e.kind != Kind::Building) continue;
+				for (const QueueItem &q : e.items)
+					if (q.code == item) return Why::Busy;
+			}
+			Code before = rules->techs[size_t(tech)].replaces;
+			if (before && rules->tech(before) >= 0 && !satisfied(*this, player, before)) {
+				if (missing) *missing = before;
+				return Why::NeedsBuilding;
+			}
+		}
+	}
+	if (def >= 0 && rules->units[size_t(def)].titan) // um titã por vez
+		for (int i : alive)
+			if (const Ent &e = ents[size_t(i)]; e.owner == player && e.kind == Kind::Unit && e.def == def) return Why::Done;
+	for (Code c : rules->dependencies(p.race, item))
+		if (!satisfied(*this, player, c)) {
+			if (missing) *missing = c;
+			return Why::NeedsBuilding;
+		}
+	Cost c = rules->costOf(p.race, item);
+	if (!p.cheats.freeCost)
+		for (int i = 0; i < kResCount; i++)
+			if (p.res[size_t(i)] < c[size_t(i)]) return Why::NeedsResources;
+	if (def >= 0 && p.armies >= p.limit && !p.cheats.freeArmy) return Why::NeedsArmy;
+	return Why::Ok;
+}
+
+Why World::canBuild(int player, Code c, Code *missing) const
+{
+	const Player &p = players[size_t(player)];
+	if (const ProductList *l = rules->products(c, p.race))
+		for (Code q : l->requires_)
+			if (!satisfied(*this, player, q)) {
+				if (missing) *missing = q;
+				return Why::NeedsBuilding;
+			}
+	for (Code q : rules->dependencies(p.race, c))
+		if (!satisfied(*this, player, q)) {
+			if (missing) *missing = q;
+			return Why::NeedsBuilding;
+		}
+	Cost cost = rules->costOf(p.race, c);
+	if (!p.cheats.freeCost)
+		for (int i = 0; i < kResCount; i++)
+			if (p.res[size_t(i)] < cost[size_t(i)]) return Why::NeedsResources;
+	return Why::Ok;
+}
+
+bool World::fits(Code c, int cx, int cy, int player, EntId ignore) const
+{
+	int def = rules->build(c);
+	if (def < 0) return false;
+	const BuildDef &b = rules->builds[size_t(def)];
+	int left = baseLeft(cx, b.w);
+	for (int y = 0; y < b.h; y++)
+		for (int x = 0; x < b.w; x++) {
+			if (!b.blocks(x, y)) continue;
+			int px = left + x, py = cy + y;
+			if (px < 1 || py < 1 || px >= w - 1 || py >= h - 1) return false;
+			size_t i = at(px, py);
+			if (ground[i] != kFree || building[i]) return false;
+			if (player >= 0 && !(explored[i] >> player & 1)) return false;
+			// Unidades paradas saem da frente; inimigas impedem a obra.
+			const Ent *u = get(onGround[i]);
+			if (u && u->id != ignore && player >= 0 && !allied(u->owner, player)) return false;
+		}
+	return true;
+}
+
+std::vector<ProductItem> World::menuOf(const Ent &b) const
+{
+	std::vector<ProductItem> out;
+	int race = b.owner < kNeutral ? players[b.owner].race : b.race;
+	const ProductList *l = rules->products(build(b).code, race);
+	if (!l) return out;
+	for (const ProductItem &i : l->items)
+		if (rules->unit(i.code) >= 0 || rules->build(i.code) >= 0 || rules->tech(i.code) >= 0) out.push_back(i);
+	return out;
+}
+
+std::vector<BuildOption> World::buildMenu(int player) const
+{
+	std::vector<BuildOption> out;
+	bool wall = false;
+	for (const BuildOption &o : rules->options(players[size_t(player)].race)) {
+		if (rules->build(o.code) < 0) continue;
+		if (o.wall) {
+			if (wall) continue; // as três peças de muro são a mesma opção
+			wall = true;
+		}
+		out.push_back(o);
+	}
+	return out;
+}
+
+int World::income(int player, int res) const
+{
+	int perTick = 0;
+	for (int i : alive) {
+		const Ent &e = ents[size_t(i)];
+		if (e.owner != player || e.kind != Kind::Building || !e.built || build(e).mine != res) continue;
+		perTick += (5 << build(e).mineLevel) + 2 * int(e.guests.size()) + 2 * players[size_t(player)].common[kStIncome];
+	}
+	return perTick * 6;
+}
+
+bool World::pay(int player, const Cost &c)
+{
+	Player &p = players[size_t(player)];
+	if (p.cheats.freeCost) return true;
+	for (size_t i = 0; i < kResCount; i++)
+		if (p.res[i] < c[i]) return false;
+	for (size_t i = 0; i < kResCount; i++) p.res[i] -= c[i];
+	return true;
+}
+
+void World::refund(int player, const Cost &c, int percent)
+{
+	if (player >= kNeutral || players[size_t(player)].cheats.freeCost) return;
+	for (size_t i = 0; i < kResCount; i++) players[size_t(player)].res[i] += c[i] * percent / 100;
+}
+
+void World::rebuildBonus(int player)
+{
+	Player &p = players[size_t(player)];
+	p.bonus.assign(rules->units.size(), {});
+	p.common.fill(0);
+	for (size_t t = 0; t < p.techs.size(); t++) {
+		if (!p.techs[t]) continue;
+		const TechDef &d = rules->techs[t];
+		// Numa série numerada só vale o maior nível.
+		bool better = false;
+		for (size_t o = 0; o < p.techs.size(); o++)
+			if (p.techs[o] && rules->techs[o].replaces == d.code) better = true;
+		if (!better) applyTech(p, d);
+	}
+}
+
+void World::applyTech(Player &p, const TechDef &t)
+{
+	for (const TechEffect &e : t.effects) {
+		if (e.units.empty() && !e.meleeOnly && !e.missileOnly) {
+			p.common[e.stat] = i16(p.common[e.stat] + e.value);
+			continue;
+		}
+		for (size_t u = 0; u < rules->units.size(); u++) {
+			const UnitDef &d = rules->units[u];
+			if (!e.units.empty() && !e.units[u]) continue;
+			if (e.stat == kStDamage && e.meleeOnly && d.range > 0) continue;
+			if (e.stat == kStDamage && e.missileOnly && d.range == 0) continue;
+			p.bonus[u][e.stat] = i16(p.bonus[u][e.stat] + e.value);
+		}
+	}
+}
+
+// ---------------------------------------------------------------- comandos
+
+void World::giveOrder(Ent &e, const Order &o, bool queued)
+{
+	if (queued && (e.order.act != Act::Idle || !e.queue.empty())) {
+		if (e.queue.size() < 12) e.queue.push_back(o);
+		return;
+	}
+	e.queue.clear();
+	e.order = o;
+	e.foe = 0;
+	e.stuck = 0;
+	e.path.clear();
+	e.goalX = e.goalY = -1;
+	e.waitUntil = now;
+}
+
+void World::nextOrder(Ent &e)
+{
+	stopMoving(e);
+	if (!e.queue.empty()) {
+		e.order = e.queue.front();
+		e.queue.erase(e.queue.begin());
+		e.waitUntil = now;
+		return;
+	}
+	e.order = {};
+	e.order.x = e.cx, e.order.y = e.cy;
+}
+
+void World::command(const Cmd &c)
+{
+	if (c.player >= kNeutral) return;
+	Player &p = players[c.player];
+	switch (c.type) {
+	case CmdType::Order: {
+		std::vector<Ent *> who;
+		for (EntId id : c.ids)
+			if (Ent *e = get(id); e && e->owner == c.player && e->kind == Kind::Unit && !e->hidden) who.push_back(e);
+		if (who.empty()) return;
+		Order o = c.order;
+		if (o.act == Act::Cast) {
+			for (Ent *e : who)
+				if (e->hero) giveOrder(*e, o, c.queued);
+			return;
+		}
+		bool spread = o.act == Act::Move || o.act == Act::AttackMove || o.act == Act::Patrol;
+		if (!spread) {
+			for (Ent *e : who) {
+				Order mine = o;
+				const Ent *t = get(o.target);
+				if (o.act == Act::Attack && t && !canAttack(*e, *t)) {
+					mine = { Act::Move, 0, t->cx, t->cy, {}, 0 };
+				}
+				if ((o.act == Act::Build || o.act == Act::Repair) && !(unit(*e).abilities & kBuilder)) continue;
+				if (o.act == Act::Convert && !(unit(*e).abilities & kConverter)) mine = { Act::AttackMove, 0, i16(t ? t->cx : e->cx), i16(t ? t->cy + build(*t).h : e->cy), {}, 0 };
+				if (o.act == Act::Hold || o.act == Act::Idle) mine.x = e->cx, mine.y = e->cy;
+				giveOrder(*e, mine, c.queued);
+			}
+			return;
+		}
+		// Cada um recebe um lugar próprio em volta do ponto, corpo a corpo na frente.
+		std::stable_sort(who.begin(), who.end(), [&](Ent *a, Ent *b) {
+			int ra = unit(*a).range > 0, rb = unit(*b).range > 0;
+			if (ra != rb) return ra < rb;
+			int da = (a->cx - o.x) * (a->cx - o.x) + (a->cy - o.y) * (a->cy - o.y);
+			int db = (b->cx - o.x) * (b->cx - o.x) + (b->cy - o.y) * (b->cy - o.y);
+			return da != db ? da < db : a->id < b->id;
+		});
+		std::vector<u32> taken;
+		for (Ent *e : who) {
+			int layer = unit(*e).layer;
+			Order mine = o;
+			bool done = false;
+			for (int r = 0; r < 24 && !done; r++)
+				for (int y = -r; y <= r && !done; y++)
+					for (int x = -r; x <= r && !done; x++) {
+						if (std::max(std::abs(x), std::abs(y)) != r) continue;
+						int tx = o.x + x, ty = o.y + y;
+						if (!passable(layer, tx, ty)) continue;
+						u32 k = u32(at(tx, ty)) | (layer == 1 ? 1u << 31 : 0);
+						if (std::find(taken.begin(), taken.end(), k) != taken.end()) continue;
+						if (layer != 1 && !sameRegion(layer, o.x, o.y, tx, ty) && passable(layer, o.x, o.y)) continue;
+						taken.push_back(k);
+						mine.x = i16(tx), mine.y = i16(ty);
+						done = true;
+					}
+			giveOrder(*e, mine, c.queued);
+		}
+		return;
+	}
+	case CmdType::Produce: {
+		Ent *b = get(c.ids.empty() ? 0 : c.ids[0]);
+		if (!b || b->kind != Kind::Building || b->owner != c.player) return;
+		Why why = canMake(c.player, *b, c.code);
+		if (why == Why::NeedsResources) emit(Ev::NoResources, b, c.player, c.code);
+		if (why == Why::NeedsArmy) emit(Ev::NoArmy, b, c.player, c.code);
+		if (why != Why::Ok) return;
+		QueueItem q;
+		q.code = c.code;
+		q.kind = rules->tech(c.code) >= 0 ? kItemResearch : rules->build(c.code) >= 0 ? kItemUpgrade : kItemUnit;
+		q.paid = rules->costOf(p.race, c.code);
+		pay(c.player, q.paid);
+		int cut = p.common[kStProdTime] + (q.kind == kItemUnit && rules->unit(c.code) >= 0 ? p.bonus[size_t(rules->unit(c.code))][kStProdTime] : 0);
+		q.total = std::max(1, rules->timeOf(p.race, c.code) * kTicksPerSecond * (100 - std::min(75, cut)) / 100);
+		q.left = q.total;
+		b->items.push_back(q);
+		emit(Ev::Ack, b, c.player, c.code);
+		return;
+	}
+	case CmdType::CancelItem: {
+		Ent *b = get(c.ids.empty() ? 0 : c.ids[0]);
+		if (!b || b->owner != c.player || c.arg < 0 || size_t(c.arg) >= b->items.size()) return;
+		refund(c.player, b->items[size_t(c.arg)].paid, 100);
+		b->items.erase(b->items.begin() + c.arg);
+		return;
+	}
+	case CmdType::Rally:
+		for (EntId id : c.ids)
+			if (Ent *b = get(id); b && b->owner == c.player && b->kind == Kind::Building) {
+				b->rally = c.order;
+				if (b->rally.act == Act::Idle) b->rally.act = Act::Move;
+			}
+		return;
+	case CmdType::Eject:
+		for (EntId id : c.ids)
+			if (Ent *b = get(id); b && b->owner == c.player && b->kind == Kind::Building && b->built) {
+				auto g = b->guests;
+				b->guests.clear();
+				for (EntId u : g)
+					if (Ent *e = get(u)) placeOut(*e, *b);
+			}
+		return;
+	case CmdType::Demolish:
+		for (EntId id : c.ids)
+			if (Ent *e = get(id); e && e->owner == c.player && !e->hidden) {
+				if (e->kind == Kind::Building && build(*e).mine >= 0 && e->built) {
+					changeOwner(*e, kNeutral);
+					continue;
+				}
+				if (e->kind == Kind::Building && !e->built) refund(c.player, rules->costOf(p.race, build(*e).code), 75);
+				kill(*e, 0, kNeutral);
+			}
+		return;
+	case CmdType::Spend:
+		if (Ent *e = get(p.hero); e && e->points && c.arg >= 0 && c.arg < kAttrs && e->attr[size_t(c.arg)] < 99) {
+			e->points--;
+			e->attr[size_t(c.arg)]++;
+			setHeroStats(*e);
+		}
+		return;
+	case CmdType::Trade:
+		// Mercado: 100 de um recurso por 50 de outro.
+		if (hasTech(c.player, "PTRA") && c.x >= 0 && c.x < kResCount && c.y >= 0 && c.y < kResCount && c.x != c.y && p.res[size_t(c.x)] >= 100) {
+			p.res[size_t(c.x)] -= 100;
+			p.res[size_t(c.y)] += 50;
+		}
+		return;
+	case CmdType::Resign:
+		for (int k : std::vector<int>(alive)) {
+			Ent &e = ents[size_t(k)];
+			if (e.owner == c.player && e.kind == Kind::Building && build(e).mine < 0) kill(e, 0, kNeutral);
+		}
+		return;
+	case CmdType::Cheat: cheat(c); return;
+	}
+}
+
+void World::cheat(const Cmd &c)
+{
+	Player &p = players[c.player];
+	auto flip = [&](bool &b) { b = c.x != 0; };
+	switch (c.arg) {
+	case chResources: p.res.fill(stockLimit(c.player)); break;
+	case chInstant: flip(p.cheats.instant); break;
+	case chGod: flip(p.cheats.god); break;
+	case chOneHit: flip(p.cheats.oneHit); break;
+	case chReveal:
+		flip(p.cheats.reveal);
+		updateFog();
+		break;
+	case chFreeArmy: flip(p.cheats.freeArmy); break;
+	case chFreeCost: flip(p.cheats.freeCost); break;
+	case chAllTech: flip(p.cheats.allTech); break;
+	case chMana: flip(p.cheats.mana); break;
+	case chPassiveAi: flip(passiveAi); break;
+	case chHeroLevel:
+		if (Ent *e = get(p.hero)) gainXp(*e, std::max(1, heroXp(std::min(kMaxHeroLevel - 1, e->level + 4)) - e->xp));
+		break;
+	case chSpawn:
+		for (int i = 0; i < std::clamp(c.order.arg ? int(c.order.arg) : 1, 1, 20); i++)
+			if (Ent *u = spawnUnit(c.code, c.player, c.x, c.y)) emit(Ev::Summon, u, c.player, c.code);
+		break;
+	case chHeal:
+		for (int i : alive)
+			if (Ent &e = ents[size_t(i)]; e.owner == c.player) {
+				e.hp = e.maxHp;
+				e.until.fill(0);
+				if (e.hero) e.mana = e.maxMana, e.ready.fill(0);
+			}
+		break;
+	case chKill:
+		for (EntId id : c.ids)
+			if (Ent *e = get(id)) kill(*e, 0, c.player);
+		break;
+	case chConvert:
+		for (EntId id : c.ids)
+			if (Ent *e = get(id)) {
+				if (e->kind == Kind::Building) changeOwner(*e, c.player);
+				else if (!e->hero) e->owner = c.player, e->foe = 0, e->order = {}, e->order.x = e->cx, e->order.y = e->cy;
+			}
+		break;
+	case chWin:
+		for (int i : std::vector<int>(alive))
+			if (Ent &e = ents[size_t(i)]; e.kind == Kind::Building && hostile(e.owner, c.player)) kill(e, 0, c.player);
+		break;
+	case chLose: {
+		Cmd r;
+		r.type = CmdType::Resign;
+		r.player = c.player;
+		command(r);
+		break;
+	}
+	default: break;
+	}
+}
+
+void World::changeOwner(Ent &b, int player)
+{
+	auto guests = b.guests;
+	b.guests.clear();
+	for (EntId g : guests)
+		if (Ent *u = get(g)) placeOut(*u, b);
+	for (const QueueItem &q : b.items) refund(b.owner, q.paid, 100);
+	b.items.clear();
+	b.owner = u8(player);
+	b.race = i8(player < kNeutral ? players[size_t(player)].race : -1);
+	b.convert = 0;
+	b.convertBy = kNeutral;
+	b.rally = {};
+	b.strikeAt = 0, b.foe = 0;
+}
+
+void World::placeOut(Ent &u, Ent &b)
+{
+	int x = b.cx, y = b.cy + (b.kind == Kind::Building ? build(b).h : 1);
+	u.inside = 0;
+	u.hidden = true;
+	if (!nearestFree(u, x, y, 40)) return;
+	u.hidden = false;
+	u.cx = i16(x), u.cy = i16(y);
+	u.x = u.px = (x * kCellW + kCellW / 2) << 8, u.y = u.py = (y * kCellH + kCellH / 2) << 8;
+	u.moving = false;
+	u.path.clear();
+	u.foe = 0;
+	occupy(u, true);
+	nextOrder(u);
+}
+
+// ---------------------------------------------------------------- unidades
+
+EntId World::findFoe(const Ent &e, int radius) const
+{
+	int best = 1 << 30;
+	EntId found = 0;
+	for (int i : alive) {
+		const Ent &t = ents[size_t(i)];
+		if (t.hidden || !hostile(e.owner, t.owner)) continue;
+		int d = distance(e, t);
+		if (d > radius || !canAttack(e, t)) continue;
+		if (!(visible[at(std::clamp<int>(t.cx, 0, w - 1), std::clamp<int>(t.cy, 0, h - 1))] >> e.owner & 1) && !sees(e.owner, t)) continue;
+		int score = d * 10;
+		if (t.kind == Kind::Building) score += build(t).damage ? 60 : 200;
+		else {
+			if (unit(t).damage == 0) score += 400;
+			else if (unit(t).abilities & kBuilder) score += 25;
+			if (t.id == e.hurtBy) score -= 15;
+			score += std::min<int>(20, t.hp / 25);
+		}
+		if (score < best) best = score, found = t.id;
+	}
+	return found;
+}
+
+bool World::engage(Ent &e, Ent &t)
+{
+	int range = std::max(1, rangeOf(e)), gap = distance(e, t);
+	if (gap <= range && !e.moving && (gap > 0 || t.kind == Kind::Unit || true)) {
+		stopMoving(e);
+		if (now >= e.nextAttack && !e.strikeAt) beginAttack(e, t);
+		return true;
+	}
+	if (e.strikeAt) return true;
+	if (e.order.act == Act::Hold) return gap <= range;
+	int x0, y0, x1, y1;
+	base(t, x0, y0, x1, y1);
+	goTo(e, x0, y0, x1, y1, range);
+	return e.stuck < 90;
+}
+
+void World::think(Ent &e)
+{
+	if (e.hidden) {
+		tickStatus(e);
+		return;
+	}
+	tickStatus(e);
+	if (e.kind == Kind::None || e.hp <= 0) return;
+	const UnitDef &u = unit(e);
+	if (e.strikeAt && now >= e.strikeAt) strike(e);
+	if (e.kind == Kind::None) return;
+	if (has(e, stStun) || has(e, stFrozen)) {
+		e.strikeAt = 0;
+		return;
+	}
+	if (has(e, stTerror)) {
+		// Foge do que o assustou.
+		e.strikeAt = 0;
+		if (e.path.empty() && !e.moving && now >= e.waitUntil) {
+			const Ent *a = get(e.hurtBy);
+			int dx = a ? e.cx - a->cx : rng.range(-1, 1), dy = a ? e.cy - a->cy : rng.range(-1, 1);
+			int len = std::max({ std::abs(dx), std::abs(dy), 1 });
+			int tx = std::clamp(e.cx + dx * 8 / len + rng.range(-2, 2), 0, w - 1), ty = std::clamp(e.cy + dy * 8 / len + rng.range(-2, 2), 0, h - 1);
+			findPath(e, tx, ty, tx, ty, 2);
+			e.waitUntil = now + 10;
+		}
+		stepMove(e);
+		setAnim(e, e.moving ? kWalk : kStand);
+		return;
+	}
+
+	const bool fighter = u.damage > 0 && !(u.abilities & kBuilder && u.buildSkill >= 8 && !e.hero && u.life < 100);
+	const bool look = (now + int(e.id & 0xFFFF)) % 8 == 0;
+	Ent *foe = get(e.foe);
+	if (foe && (foe->hidden || !hostile(e.owner, foe->owner) || !sees(e.owner, *foe) || !canAttack(e, *foe))) foe = nullptr, e.foe = 0;
+
+	switch (e.order.act) {
+	case Act::Idle: {
+		if (!fighter) break;
+		int home = std::max(std::abs(e.cx - e.order.x), std::abs(e.cy - e.order.y));
+		if (foe && home > viewOf(e) + 6) foe = nullptr, e.foe = 0, stopMoving(e);
+		if (look && (!foe || foe->kind == Kind::Building || distance(e, *foe) > std::max(1, rangeOf(e)))) {
+			EntId f = findFoe(e, std::max(6, viewOf(e)));
+			if (f) e.foe = f, foe = get(f);
+		}
+		if (foe) {
+			if (!engage(e, *foe)) e.foe = 0, stopMoving(e);
+		} else if (home > 6 && !e.strikeAt) {
+			goTo(e, e.order.x, e.order.y, e.order.x, e.order.y, 1);
+			if (e.stuck > 60) e.order.x = e.cx, e.order.y = e.cy;
+		}
+		break;
+	}
+	case Act::Hold:
+		if (!foe || distance(e, *foe) > std::max(1, rangeOf(e))) {
+			foe = nullptr;
+			if (look && u.damage) {
+				e.foe = findFoe(e, std::max(1, rangeOf(e)));
+				foe = get(e.foe);
+			}
+		}
+		if (foe) engage(e, *foe);
+		else e.path.clear();
+		break;
+	case Act::Move:
+		if (goTo(e, e.order.x, e.order.y, e.order.x, e.order.y, 0) || e.stuck > 60) nextOrder(e);
+		break;
+	case Act::Follow: {
+		Ent *t = get(e.order.target);
+		if (!t || t->hidden) nextOrder(e);
+		else goTo(e, t->cx, t->cy, t->cx, t->cy, 2);
+		break;
+	}
+	case Act::AttackMove:
+	case Act::Patrol:
+		if (look && (!foe || foe->kind == Kind::Building || distance(e, *foe) > std::max(1, rangeOf(e)))) {
+			EntId f = findFoe(e, std::max(6, viewOf(e)));
+			if (f && f != e.foe) e.foe = f, foe = get(f), e.path.clear(), e.stuck = 0;
+		}
+		if (foe && fighter) {
+			if (!engage(e, *foe)) e.foe = 0, stopMoving(e);
+			break;
+		}
+		if (goTo(e, e.order.x, e.order.y, e.order.x, e.order.y, e.order.act == Act::Patrol ? 1 : 0) || e.stuck > 60) {
+			if (e.order.act == Act::Patrol) {
+				Order back = e.order;
+				if (e.queue.empty()) {
+					nextOrder(e);
+					break;
+				}
+				nextOrder(e);
+				if (e.queue.size() < 12) e.queue.push_back(back);
+			} else nextOrder(e);
+		}
+		break;
+	case Act::Attack: {
+		Ent *t = get(e.order.target);
+		if (!t || t->hidden || !canAttack(e, *t) || (allied(t->owner, e.owner) && t->owner != kNeutral)) {
+			if (!e.strikeAt) nextOrder(e);
+			break;
+		}
+		if (t->owner != kNeutral && !sees(e.owner, *t)) {
+			// Perdeu de vista: vai até onde estava.
+			Order go { Act::AttackMove, 0, t->cx, i16(std::min(h - 1, t->cy + (t->kind == Kind::Building ? build(*t).h : 0))), {}, 0 };
+			e.order = go;
+			break;
+		}
+		if (!engage(e, *t)) nextOrder(e);
+		break;
+	}
+	case Act::Build: {
+		const int def = rules->build(e.order.code);
+		if (def < 0) {
+			nextOrder(e);
+			break;
+		}
+		const BuildDef &b = rules->builds[size_t(def)];
+		int x0 = baseLeft(e.order.x, b.w), y0 = e.order.y;
+		// Alguém já começou esta mesma obra: ajuda.
+		if (Ent *site = get(building[at(std::clamp(e.order.x + 0, 0, w - 1), std::clamp(y0 + b.h / 2, 0, h - 1))]);
+			site && !site->built && site->owner == e.owner && site->def == def && site->cx == e.order.x && site->cy == e.order.y) {
+			e.order = { Act::Repair, site->id, site->cx, site->cy, {}, 0 };
+			break;
+		}
+		if (goTo(e, x0, y0, x0 + b.w - 1, y0 + b.h - 1, 1)) {
+			if (!fits(e.order.code, e.order.x, e.order.y, e.owner, e.id)) {
+				emit(Ev::NoRoom, &e, e.owner, e.order.code);
+				nextOrder(e);
+				break;
+			}
+			if (canBuild(e.owner, e.order.code) != Why::Ok || !pay(e.owner, rules->costOf(players[e.owner].race, e.order.code))) {
+				emit(Ev::NoResources, &e, e.owner, e.order.code);
+				nextOrder(e);
+				break;
+			}
+			Ent *site = spawnBuilding(e.order.code, e.owner, e.order.x, e.order.y, false);
+			if (!site) {
+				nextOrder(e);
+				break;
+			}
+			emit(Ev::BuildStart, site, e.owner, e.order.code);
+			occupy(e, false);
+			e.hidden = true;
+			e.inside = site->id;
+			site->guests.push_back(e.id);
+		} else if (e.stuck > 90) {
+			emit(Ev::CantReach, &e, e.owner, e.order.code);
+			nextOrder(e);
+		}
+		break;
+	}
+	case Act::Repair: {
+		Ent *t = get(e.order.target);
+		if (!t || t->kind != Kind::Building || !allied(t->owner, e.owner) || (t->built && t->hp >= t->maxHp)) {
+			nextOrder(e);
+			break;
+		}
+		int x0, y0, x1, y1;
+		base(*t, x0, y0, x1, y1);
+		if (goTo(e, x0, y0, x1, y1, 1)) {
+			if (!t->built) {
+				if (t->owner != e.owner) {
+					nextOrder(e);
+					break;
+				}
+				occupy(e, false);
+				e.hidden = true;
+				e.inside = t->id;
+				t->guests.push_back(e.id);
+				break;
+			}
+			e.dir = u8(dirTo(t->cx - e.cx, t->cy + build(*t).h / 2 - e.cy));
+			setAnim(e, u.anims[kFight].present ? kFight : kStand);
+			if (now % 10 == 0) {
+				// Consertar tudo custa um quarto do preço do prédio.
+				int heal = std::max(1, t->maxHp * std::max(1, u.buildSkill) / (20 * std::max(10, build(*t).time)));
+				Cost c = rules->costOf(players[e.owner].race, build(*t).code);
+				int sum = c[0] + c[1] + c[2] + c[3];
+				t->bank += sum * heal * 256 / (4 * t->maxHp);
+				if (t->bank >= 256) {
+					Cost bill {};
+					bill[size_t(std::max_element(c.begin(), c.end()) - c.begin())] = t->bank >> 8;
+					t->bank &= 255;
+					if (!pay(e.owner, bill)) {
+						emit(Ev::NoResources, &e, e.owner);
+						nextOrder(e);
+						break;
+					}
+				}
+				t->hp = std::min(t->maxHp, t->hp + heal);
+				if (now % 40 == 0) emit(Ev::Repair, t, e.owner);
+			}
+		} else if (e.stuck > 90) nextOrder(e);
+		break;
+	}
+	case Act::Enter: {
+		Ent *t = get(e.order.target);
+		bool ok = t && t->kind == Kind::Building && t->owner == e.owner && t->built && t->guests.size() < 8 && u.layer != 1;
+		if (ok && build(*t).mine >= 0) ok = (u.abilities & kBuilder) != 0;
+		else if (ok) ok = build(*t).garrison && !u.cavalry;
+		if (!ok) {
+			nextOrder(e);
+			break;
+		}
+		int x0, y0, x1, y1;
+		base(*t, x0, y0, x1, y1);
+		if (goTo(e, x0, y0, x1, y1, 1)) {
+			occupy(e, false);
+			e.hidden = true;
+			e.inside = t->id;
+			t->guests.push_back(e.id);
+		} else if (e.stuck > 90) nextOrder(e);
+		break;
+	}
+	case Act::Convert: {
+		Ent *t = get(e.order.target);
+		if (!t || t->kind != Kind::Building || !t->built || allied(t->owner, e.owner) || (t->owner != kNeutral && build(*t).keep)) {
+			nextOrder(e);
+			break;
+		}
+		int x0, y0, x1, y1;
+		base(*t, x0, y0, x1, y1);
+		if (goTo(e, x0, y0, x1, y1, 1)) {
+			e.dir = u8(dirTo(t->cx - e.cx, t->cy + build(*t).h / 2 - e.cy));
+			setAnim(e, u.anims[kConvert].present ? kConvert : u.anims[kAmbient].present ? kAmbient : kStand);
+			if (t->convertBy != e.owner) t->convertBy = e.owner, t->convert = 0;
+			int rate = 100 + players[e.owner].common[kStConvert] + (e.hero ? 5 * e.attr[kCharisma] : 0);
+			if (t->owner != kNeutral && build(*t).mine < 0) rate /= 2;
+			t->convert += rate;
+			t->bank = now; // marca de quando alguém mexeu na conversão
+			if (t->convert >= build(*t).convert * kTicksPerSecond * 100 / 2 || players[e.owner].cheats.instant) {
+				t->bank = 0;
+				changeOwner(*t, e.owner);
+				emit(Ev::Converted, t, e.owner, build(*t).code);
+				gainXp(e, 3);
+				nextOrder(e);
+			}
+		} else if (e.stuck > 90) nextOrder(e);
+		break;
+	}
+	case Act::Cast: {
+		if (!e.hero || e.order.arg >= kSpellCount) {
+			nextOrder(e);
+			break;
+		}
+		const SpellInfo &s = kSpellInfo[e.order.arg];
+		Order o = e.order;
+		if (const Ent *t = get(o.target)) o.x = t->cx, o.y = t->cy;
+		if (!s.needsPoint || goTo(e, o.x, o.y, o.x, o.y, s.range)) {
+			nextOrder(e);
+			castSpell(e, o);
+		} else if (e.stuck > 60) nextOrder(e);
+		break;
+	}
+	}
+	if (e.kind == Kind::None || e.hidden) return;
+	if (!e.strikeAt) stepMove(e);
+	if (e.moving) setAnim(e, kWalk);
+	else if (e.anim == kWalk) setAnim(e, kStand);
+	else if ((e.anim == kFight || e.anim == kSpell) && now - e.animStart > u.anims[e.anim].frames * 2 && e.order.act != Act::Repair) setAnim(e, kStand);
+	else if (e.anim == kConvert && e.order.act != Act::Convert) setAnim(e, kStand);
+	else if (e.anim == kAmbient && e.order.act != Act::Convert && now - e.animStart > u.anims[kAmbient].frames * 2) setAnim(e, kStand);
+	else if (e.anim == kStand && u.anims[kAmbient].present && now - e.animStart > secs(6) && rng.chance(1)) setAnim(e, kAmbient);
+}
+
+// ---------------------------------------------------------------- prédios
+
+void World::thinkBuilding(Ent &e)
+{
+	const BuildDef &b = build(e);
+	if (e.owner >= kNeutral) {
+		if (e.convert && now - e.bank > secs(3)) e.convert = 0, e.convertBy = kNeutral, e.bank = 0;
+		if (e.hp < e.maxHp && now % 40 == 0 && now - e.hurtAt > secs(20)) e.hp++;
+		return;
+	}
+	Player &p = players[e.owner];
+	if (!e.built) {
+		int skill = 0;
+		for (EntId g : e.guests)
+			if (const Ent *u = get(g)) skill += unit(*u).buildSkill;
+		if (p.cheats.instant && skill) skill = 1 << 20;
+		if (!skill) return;
+		i64 before = i64(e.progress) * 9 / 10;
+		e.bank += skill;
+		int done = e.bank / 10;
+		e.bank %= 10;
+		e.progress = std::min(e.work, e.progress + done);
+		i64 after = i64(e.progress) * 9 / 10;
+		e.hp = std::min<i32>(e.maxHp, e.hp + i32(e.maxHp * after / e.work - e.maxHp * before / e.work));
+		if (e.progress >= e.work) finishBuilding(e);
+		return;
+	}
+	if (e.convert && b.mine < 0 && now - e.bank > secs(3)) e.convert = 0, e.convertBy = kNeutral, e.bank = 0;
+	if (b.mine >= 0) {
+		if (e.convertBy != kNeutral && e.convertBy != e.owner) {
+			if (now % 20 == 0 && (e.convert -= 400) <= 0) e.convert = 0, e.convertBy = kNeutral, e.bank = 0;
+		} else {
+			e.bank += (5 << b.mineLevel) + 2 * int(e.guests.size()) + 2 * p.common[kStIncome];
+			if (e.bank >= 200) {
+				int got = e.bank / 200;
+				e.bank %= 200;
+				i32 &r = p.res[size_t(b.mine)];
+				i32 cap = std::max(stockLimit(e.owner), 1000), was = r;
+				r = std::min(cap, r + got);
+				p.gathered += r - was;
+			}
+		}
+	}
+	// Produção: um item por vez.
+	if (!e.items.empty()) {
+		QueueItem &q = e.items.front();
+		if (!q.started) {
+			if (q.kind == kItemUnit && p.armies >= p.limit && !p.cheats.freeArmy) {
+				if (now % secs(10) == 0) emit(Ev::NoArmy, &e, e.owner, q.code);
+			} else {
+				q.started = true;
+				if (q.kind == kItemUnit) p.armies++;
+			}
+		}
+		if (q.started) {
+			q.left -= p.cheats.instant ? q.total : 1;
+			if (q.left <= 0) {
+				QueueItem done = q;
+				e.items.erase(e.items.begin());
+				finishItem(e, done);
+				if (e.kind == Kind::None) return;
+			}
+		}
+	}
+	// Torres e castelos armados.
+	if (b.damage && b.range) {
+		if (e.strikeAt && now >= e.strikeAt) strike(e);
+		if (e.kind == Kind::None) return;
+		if (now >= e.nextAttack && !e.strikeAt && (now + int(e.id & 0xFFFF)) % 4 == 0) {
+			Ent *foe = get(e.foe);
+			if (!foe || foe->kind == Kind::Building || !hostile(e.owner, foe->owner) || distance(e, *foe) > rangeOf(e) || !sees(e.owner, *foe)) {
+				e.foe = findFoe(e, rangeOf(e));
+				foe = get(e.foe);
+				if (foe && foe->kind == Kind::Building) foe = nullptr, e.foe = 0;
+			}
+			if (foe && canAttack(e, *foe)) beginAttack(e, *foe);
+		}
+	}
+	// Gente guardada em prédio comum se cura devagar (tickStatus cuida disso).
+}
+
+void World::finishBuilding(Ent &b)
+{
+	b.built = true;
+	b.bank = 0;
+	auto guests = b.guests;
+	b.guests.clear();
+	Player &p = players[b.owner];
+	p.built++;
+	emit(Ev::BuildDone, &b, b.owner, build(b).code);
+	for (EntId g : guests)
+		if (Ent *u = get(g)) placeOut(*u, b);
+	recount();
+}
+
+void World::finishItem(Ent &b, QueueItem q)
+{
+	const int owner = b.owner;
+	Player &p = players[size_t(owner)];
+	if (q.kind == kItemResearch) {
+		int t = rules->tech(q.code);
+		if (t < 0) return;
+		p.techs[size_t(t)] = true;
+		rebuildBonus(owner);
+		for (int i : alive)
+			if (Ent &e = ents[size_t(i)]; e.owner == owner) refresh(e, false);
+		emit(Ev::ResearchDone, &b, owner, q.code);
+		// Pesquisas que trazem gente na hora.
+		struct Gift {
+			const char *tech, *unit;
+			int count;
+		};
+		static const Gift gifts[] = { { "PSLH", "ABBX", 10 }, { "PBRD", "AVBX", 8 }, { "PSWS", "AHLX", 3 } };
+		for (const Gift &g : gifts)
+			if (q.code == Code(g.tech))
+				for (int i = 0; i < g.count; i++)
+					if (Ent *u = spawnUnit(g.unit, owner, b.cx, b.cy + build(b).h)) emit(Ev::Summon, u, owner, codeOf(*u));
+		static const char *const lesser[] = { "AHKX", "ADIX", "AUIX", "ABIX", "AMIX", "AOIX", "AEIX", "AWIX", "AKIX", "ARJX" };
+		static const char *const strong[] = { "AHFX", "ADOX", "AUXX", "ABCX", "AOMX", "AECX", "AWCX", "AKJX", "ARCX", "ALCX" };
+		static const char *const general[] = { "AHGX", "ADGX", "AUGX", "ABGX", "AMGX", "AEGX", "AWGX", "AKGX", "AVGX", "AFGX" };
+		const char *const *pool = q.code == Code("POMA") ? lesser : q.code == Code("POMB") ? strong : q.code == Code("POMC") ? general : nullptr;
+		if (pool) {
+			if (Ent *u = spawnUnit(pool[rng.range(0, 9)], owner, b.cx, b.cy + build(b).h)) emit(Ev::Summon, u, owner, codeOf(*u));
+			p.techs[size_t(t)] = false; // pode contratar de novo
+		}
+		if (q.code == Code("PSLH") || q.code == Code("PBRD")) p.techs[size_t(t)] = false;
+		if (q.code == Code("PDKL"))
+			if (Ent *hero = get(p.hero)) hero->attr[kCharisma] = u8(std::min(99, hero->attr[kCharisma] + 8));
+		return;
+	}
+	if (q.kind == kItemUpgrade) {
+		int def = rules->build(q.code);
+		if (def < 0) return;
+		blockBase(b, false);
+		b.def = i16(def);
+		blockBase(b, true);
+		refresh(b, false);
+		emit(Ev::UpgradeDone, &b, owner, q.code);
+		recount();
+		return;
+	}
+	Ent *u = spawnUnit(q.code, owner, b.cx, b.cy + build(b).h);
+	if (!u) {
+		refund(owner, q.paid, 100);
+		return;
+	}
+	p.made++;
+	if (b.rally.act != Act::Idle) {
+		Order o = b.rally;
+		if (const Ent *t = get(o.target); o.target && t) {
+			if (t->kind == Kind::Building && t->owner == owner && build(*t).mine >= 0 && (unit(*u).abilities & kBuilder)) o.act = Act::Enter;
+			else o.act = Act::Move, o.x = t->cx, o.y = i16(std::min(h - 1, t->cy + (t->kind == Kind::Building ? build(*t).h : 1)));
+		} else o.target = 0;
+		int x = o.x, y = o.y;
+		if (o.act == Act::Move && nearestFree(*u, x, y)) o.x = i16(x), o.y = i16(y);
+		giveOrder(*u, o, false);
+	}
+	emit(Ev::UnitReady, u, owner, q.code);
+}

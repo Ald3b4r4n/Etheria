@@ -1,0 +1,11 @@
+base = AEMX
+race = Z
+name = Lança-cristal
+description = Atira lascas de cristal de muito longe.
+life = 60
+combat = 10
+damage = 24
+range = 12
+gold = 60
+crystal = 120
+time = 22

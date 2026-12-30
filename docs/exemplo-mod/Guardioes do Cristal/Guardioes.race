@@ -1,0 +1,24 @@
+# Uma raça nova. "letter" é a letra que a identifica: use uma que o jogo não usa (C I J N Q S T X Y Z).
+letter = Z
+name = Guardiões do Cristal
+# Cara da interface e retrato: o nome de uma raça original (Knight, Dwarf, HighElf, Orc...).
+art = HighElf
+hero = AEHX
+
+# O que o construtor levanta. O castelo (BK?0) vem primeiro.
+build = BKE0, BATG, BASR, BPME, BAN0
+towers = BWTM
+
+# O que cada prédio faz: tropas, pesquisas ou o próximo nível dele.
+make.BKE0 = AEBX, AZGX, BKE1
+make.BKE1 = AEBX, AZGX, BKE2
+make.BKE2 = AEBX, AZGX, BKE3
+make.BKE3 = AEBX, AZGX, BKE4
+make.BKE4 = AEBX, AZGX
+make.BATG = AZGX, AEMX, AZLX
+make.BASR = AEDX, AECX
+
+# O que cada coisa exige.
+need.BASR = BKE1
+need.AZLX = BASR
+need.AECX = BKE2

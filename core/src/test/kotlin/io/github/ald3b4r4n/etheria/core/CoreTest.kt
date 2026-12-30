@@ -1,0 +1,141 @@
+package io.github.ald3b4r4n.etheria.core
+
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.nio.file.Files
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+import kotlin.random.Random
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+import org.junit.Test
+
+class CoreTest {
+    private fun temp(block: (File) -> Unit) {
+        val dir = Files.createTempDirectory("etheria").toFile()
+        try {
+            block(dir)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    private fun zip(vararg entries: Pair<String, String>): ByteArray = ByteArrayOutputStream().also { out ->
+        ZipOutputStream(out).use { z -> entries.forEach { (n, t) -> z.putNextEntry(ZipEntry(n)); z.write(t.toByteArray()); z.closeEntry() } }
+    }.toByteArray()
+
+    private val catalog = Catalog(File("."), listOf(Race("H", "Knights", "Lord", listOf("Knight")), Race("U", "Undead", "Lich", emptyList())), listOf(GameMap("A.SCN", "A", 3, 100, 80)))
+
+    @Test
+    fun versionsCompare() {
+        assertTrue(SemVer.parse("v1.10.0")!! > SemVer.parse("1.9.9")!!)
+        assertEquals("1.2.0", SemVer.parse("1.2")!!.toString())
+        assertEquals(null, SemVer.parse("abc"))
+    }
+
+    @Test
+    fun releaseIsParsed() {
+        val json = """{"tag_name":"v1.2.3","html_url":"https://x","body":"notas \"novas\"","assets":[{"name":"SHA256SUMS.txt","browser_download_url":"https://s","size":10},{"name":"Etheria-v1.2.3-android-arm64.apk","browser_download_url":"https://a","size":5}]}"""
+        val r = ReleaseClient("a/b", "t").parse(json)!!
+        assertEquals(SemVer(1, 2, 3), r.version)
+        assertEquals("notas \"novas\"", r.notes)
+        assertEquals("https://a", r.asset { it.endsWith(".apk") }!!.url)
+    }
+
+    @Test
+    fun gameFolderFilters() {
+        assertTrue(GameFolder.wanted("Assets/Units.xcr"))
+        assertTrue(GameFolder.wanted("Music\\Ambient1.mp3"))
+        assertFalse(GameFolder.wanted("Battlecry III.exe"))
+        assertFalse(GameFolder.wanted("Video/intro.bik"))
+        assertFalse(GameFolder.wanted("../fora.xcr"))
+        assertEquals("Jogo/", GameFolder.prefixOf(listOf("Jogo/Assets/a.xcr", "Jogo/English/b.xcr", "Jogo/Scenario/c.scn", "leia.txt")))
+        assertEquals("", GameFolder.prefixOf(listOf("Assets/a.xcr", "English/b.xcr", "Scenario/c.scn")))
+        assertEquals(null, GameFolder.prefixOf(listOf("Assets/a.xcr")))
+    }
+
+    @Test
+    fun zipIsExtracted() = temp { dir ->
+        val data = zip("Jogo/Assets/a.xcr" to "a", "Jogo/English/b.xcr" to "b", "Jogo/Scenario/c.scn" to "c", "Jogo/Battlecry III.exe" to "x")
+        GameFolder.extractZip(ByteArrayInputStream(data), dir, data.size.toLong(), { false }) { _, _ -> }
+        assertTrue(GameFolder.isGame(dir))
+        assertEquals("a", File(dir, "Assets/a.xcr").readText())
+        assertFalse(File(dir, "Battlecry III.exe").exists())
+        assertFalse(File(dir, ".zip").exists())
+        assertFailsWith<java.io.IOException> { GameFolder.extractZip(ByteArrayInputStream(zip("x/leia.txt" to "a")), File(dir, "outro"), 1, { false }) { _, _ -> } }
+    }
+
+    @Test
+    fun zipCannotEscape() = temp { dir ->
+        assertFailsWith<java.io.IOException> { Mods(File(dir, "mods")).install("mau.zip", ByteArrayInputStream(zip("../../fora.txt" to "x"))) }
+        assertFalse(File(dir.parentFile, "fora.txt").exists())
+    }
+
+    @Test
+    fun iniRoundTrip() = temp { dir ->
+        val f = File(dir, "a.ini")
+        IniFile(f).apply { set("video.sharpness", 0.75f); set("ui.touch", true); set("nome", "a\nb"); save() }
+        val i = IniFile(f)
+        assertEquals(0.75f, i.float("video.sharpness"))
+        assertTrue(i.bool("ui.touch"))
+        assertEquals("a b", i.string("nome"))
+    }
+
+    @Test
+    fun battleIsWritten() = temp { dir ->
+        val b = Battle(map = "A.SCN").fit(3)
+        assertTrue(b.valid)
+        assertEquals(b, Battle.decode(b.encode()))
+        val ini = IniFile(File(dir, "match.ini"))
+        b.write(ini, catalog, Random(1))
+        val back = IniFile(ini.file)
+        assertEquals("human", back.string("p0.ctl"))
+        assertEquals("H", back.string("p0.race"))
+        assertEquals("ai", back.string("p1.ctl"))
+        assertTrue(back.string("p1.race") in listOf("H", "U"))
+        assertEquals("", back.string("p2.ctl"))
+        assertFalse(b.copy(seats = b.seats.map { it.copy(team = 0) }).valid)
+        assertEquals(2, Battle(map = "A.SCN", seats = List(8) { Seat(team = it, open = true) }).fit(2).seats.count { it.open })
+    }
+
+    @Test
+    fun heroRoundTrip() = temp { dir ->
+        val f = File(dir, "hero.ini")
+        Hero("Ana", 3, 150, 2, listOf(5, 4, 3, 3), 1, 0).spend(1).save(f)
+        val h = Hero.load(f)
+        assertEquals(5, h.attributes[1])
+        assertEquals(1, h.points)
+        assertEquals("Ana", h.name)
+        assertEquals(h, h.copy(points = 0).spend(0).copy(points = 1))
+    }
+
+    @Test
+    fun modsAndSaves() = temp { dir ->
+        val w = Workspace(dir)
+        w.mods.install("Raça nova.zip", ByteArrayInputStream(zip("pasta/mod.ini" to "name=Elfos do Mar\n", "pasta/mar.race" to "letter=1\n")))
+        val m = w.mods.list().single()
+        assertEquals("Elfos do Mar", m.name)
+        assertTrue(File(m.dir, "mar.race").isFile)
+        w.mods.setEnabled(m, false)
+        assertFalse(w.mods.list().single().enabled)
+        File(dir, "saves").mkdirs()
+        File(dir, "saves/1.sav").writeText("x")
+        IniFile(File(dir, "saves/1.ini")).apply { set("map", "Vale"); set("stamp", 10); save() }
+        assertEquals("Vale", w.saves.list().single().map)
+        w.saves.delete(w.saves.list().single())
+        assertTrue(w.saves.list().isEmpty())
+    }
+
+    @Test
+    fun catalogIsRead() = temp { dir ->
+        File(dir, "catalog.json").writeText("""{"version": 1, "races": [{"id": "H", "name": "Knights", "hero": "Lord", "units": ["Knight", "Archer \"x\""]}], "maps": [{"file": "B.SCN", "name": "B", "players": 4, "w": 10, "h": 20}, {"file": "A.SCN", "name": "A", "players": 2, "w": 1, "h": 2}]}""")
+        val c = assertNotNull(Catalog.load(dir))
+        assertEquals(listOf("Knight", "Archer \"x\""), c.races.single().units)
+        assertEquals("A.SCN", c.maps.first().file)
+        assertEquals(20, c.map("b.scn")!!.height)
+    }
+}

@@ -1,0 +1,34 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Etheria",
+  "repo": "Ald3b4r4n/Etheria",
+  "inputs": [
+    {
+      "id": "game",
+      "label": "Your installed Warlords Battlecry III folder (version 1.03)",
+      "help": "The folder with Assets, English and Scenario inside. It is only read, never changed.",
+      "formats": [{ "type": "folder" }]
+    }
+  ],
+  "start": {
+    "program": ["Etheria.exe"],
+    "args": ["--game", "{input:game}"]
+  },
+  "folders": {
+    "saves": [{ "path": "{data}/user/saves" }],
+    "mods": [{ "path": "{data}/user/mods" }]
+  },
+  "saves": [
+    "{data}/user/saves",
+    "{data}/user/hero.ini"
+  ],
+  "actions": [
+    { "id": "saves", "label": "Saves", "help": "Your saved battles.", "open": "saves" },
+    { "id": "mods", "label": "Mods", "help": "Races, troops, maps and pictures added by you.", "open": "mods" }
+  ],
+  "system": {
+    "windows": { "version": "10.0.17763", "graphics": { "vulkan": "1.0" } },
+    "minimum": { "os": "Windows 10 64-bit", "gpu": "Any graphics card with Vulkan 1.0", "ram": "4 GB", "storage": "250 MB, plus the installed game" }
+  }
+}

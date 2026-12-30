@@ -1,0 +1,116 @@
+// Desenha uma partida sem janela e grava a imagem: para conferir a tela sem abrir o jogo.
+#include "game/game.h"
+#include "game/match.h"
+
+#include <chrono>
+#define STB_IMAGE_WRITE_IMPLEMENTATION
+#define STB_IMAGE_WRITE_STATIC
+#include "stb/stb_image_write.h"
+#define SDL_MAIN_HANDLED
+#include <SDL.h>
+
+int main(int argc, char **argv)
+{
+	SDL_SetMainReady();
+	SDL_Init(SDL_INIT_VIDEO);
+	Ini a;
+	for (int i = 1; i < argc; i++) {
+		std::string s = argv[i];
+		size_t e = s.find('=');
+		if (e != std::string::npos) a.set(s.substr(0, e), s.substr(e + 1));
+	}
+	const std::string data = a.str("data", "original_game/game"), user = a.str("user", "_local/user"), out = a.str("out", "_local/shot.png");
+	Vfs vfs;
+	Rules rules;
+	if (!openData(vfs, data, user) || !rules.load(vfs)) return printf("dados: %s %s\n", vfs.error.c_str(), rules.error.c_str()), 1;
+	Renderer r;
+	Text t;
+	Audio audio;
+	Settings set;
+	set.load(a);
+	if (!r.init(nullptr, a.num("w", 1920), a.num("h", 1080), false)) return printf("video: %s\n", r.error.c_str()), 1;
+	if (!t.init(r)) return puts("texto"), 1;
+	printf("placa: %s\n", r.deviceName.c_str());
+	Ini hero;
+	hero.set("name", "Aldebaran");
+	hero.set("points", 3);
+	MatchConfig m = readMatch(a, hero);
+	if (m.map.empty()) m.map = "THE HILL.SCN";
+	if (a.str("p0.ctl").empty()) {
+		std::string all = a.str("races", "HODU");
+		for (size_t i = 0; i < all.size() && i < 8; i++) {
+			PlayerSetup &p = m.setup.players[i];
+			p.ctl = i == 0 && !a.num("ai", 0) ? Ctl::Human : Ctl::Ai;
+			p.race = raceOf(all[i]), p.team = int(i), p.color = int(i), p.level = 2, p.name = races()[size_t(p.race)].name;
+			if (i == 0) p.hero.name = "Aldebaran", p.hero.points = 3;
+		}
+	}
+	Game g(vfs, rules, r, t, audio, set, user);
+	auto clock = [] { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count(); };
+	double t0 = clock();
+	if (!g.startMatch(m.setup, m.map, 0)) return puts("mapa"), 1;
+	g.demo = a.num("demo", 0);
+	double t1 = clock();
+	g.preload([](float) {});
+	double t2 = clock();
+	printf("mapa %.0f ms, arte %.0f ms, %.1f MB na placa, %d paletas\n", t1 - t0, t2 - t1, double(r.textureBytes()) / 1048576, r.paletteRows());
+	auto shoot = [&](const std::string &file) {
+		r.capture([&](const Bytes &px, int w, int h) { stbi_write_png(file.c_str(), w, h, 4, px.data(), w * 4); });
+		g.frame(0.0001);
+	};
+	World &w = g.world;
+	if (a.num("rich", 0)) {
+		Cmd c;
+		c.type = CmdType::Cheat, c.arg = chResources, w.command(c);
+		c.arg = chFreeCost, c.x = 1, w.command(c);
+	}
+	for (std::string s : split(a.str("spawn"), ",")) { // CODIGOxN
+		Cmd c;
+		c.type = CmdType::Cheat, c.arg = chSpawn, c.code = Code(s.substr(0, 4)), c.x = w.players[0].startX + a.num("sx", 4), c.y = w.players[0].startY + a.num("sy", 3), c.order.arg = u8(s.size() > 5 ? atoi(s.c_str() + 5) : 1);
+		w.command(c);
+	}
+	for (int i = 0; i < a.num("ticks", 40); i++) w.tick();
+	int fightX = -1, fightY = -1;
+	for (int i = 0, hits = 0; a.num("fight", 0) && i < 12000 && hits < a.num("fight", 0); i++) { // segue até uma briga grande
+		w.events.clear(), w.tick();
+		hits = 0;
+		for (const Event &e : w.events) hits += e.type == Ev::Hit, fightX = e.type == Ev::Hit ? e.x : fightX, fightY = e.type == Ev::Hit ? e.y : fightY;
+	}
+	std::vector<EntId> pick;
+	std::string sel = a.str("sel");
+	for (int i : w.alive) {
+		const Ent &e = w.ents[size_t(i)];
+		if (e.owner != 0 || e.hidden) continue;
+		bool unit = e.kind == Kind::Unit;
+		if ((sel == "builder" && unit && (w.unit(e).abilities & kBuilder)) || (sel == "hero" && e.hero) || (sel == "all" && unit) || (sel == "keep" && !unit && w.build(e).keep) || (sel.size() == 4 && w.codeOf(e) == Code(sel))) pick.push_back(e.id);
+	}
+	if (sel == "keep" || sel == "hero") pick.resize(std::min<size_t>(1, pick.size()));
+	g.select(pick);
+	if (a.num("queue", 0) && !pick.empty())
+		for (const ProductItem &it : w.menuOf(*w.get(pick[0]))) {
+			Cmd c;
+			c.type = CmdType::Produce, c.ids = { pick[0] }, c.code = it.code;
+			w.command(c), w.command(c);
+		}
+	if (a.num("cx", -1) >= 0) g.centerOn(float(a.num("cx") * kCellW), float(a.num("cy") * kCellH));
+	if (fightX >= 0) g.centerOn(float(fightX) / 256, float(fightY) / 256);
+	for (int i = 0; i < a.num("settle", 40); i++) g.frame(0.05), SDL_Delay(4); // névoa e folhas que faltam
+	for (std::string s : split(a.str("keys"), ",")) {
+		SDL_Event e {};
+		e.type = SDL_KEYDOWN, e.key.keysym.sym = s == "esc" ? SDLK_ESCAPE : s[0];
+		g.event(e), g.frame(0.01);
+	}
+	if (a.num("mx", -1) >= 0) {
+		SDL_Event e {};
+		e.type = SDL_MOUSEMOTION, e.motion.x = a.num("mx"), e.motion.y = a.num("my");
+		g.event(e);
+	}
+	g.openPanel(a.num("panel", 0));
+	for (int i = 0; i < 12; i++) g.frame(0.02), SDL_Delay(5);
+	double f0 = clock();
+	for (int i = 0; i < 60; i++) g.frame(0.016);
+	printf("quadro %.2f ms, %d chamadas, %d quads\n", (clock() - f0) / 60, r.drawCalls, r.quads);
+	shoot(out);
+	r.shutdown();
+	return 0;
+}

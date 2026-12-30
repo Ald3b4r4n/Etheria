@@ -1,0 +1,14 @@
+# Tropa nova: o nome do arquivo é o código dela. Parte de uma tropa do jogo e muda só o que está aqui.
+base = AEIX
+race = Z
+name = Guardião do Cristal
+description = Infantaria de linha, resistente a magia.
+life = 120
+combat = 8
+armor = 14
+resist = 30
+damage = 16
+speed = 11
+gold = 20
+crystal = 60
+time = 14

@@ -1,0 +1,35 @@
+# Arquivos do jogo e tudo que sai deles: nunca entram no repositório.
+/original_game/
+*.xcr
+*.XCR
+*.rle
+*.RLE
+*.scn
+*.SCN
+*.sav
+
+# Build
+.gradle/
+.gradle-home/
+.kotlin/
+.cxx/
+build/
+/dist/
+/deps/
+/_local/
+local.properties
+*.log
+
+# Assinatura
+keystore/
+keystore.properties
+*.jks
+*.keystore
+
+# IDE e sistema
+.idea/
+.vscode/
+*.iml
+.claude/
+Thumbs.db
+.DS_Store
