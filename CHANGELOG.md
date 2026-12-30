@@ -34,6 +34,8 @@
 - A tela inicial leva direto à campanha e diz qual versão e qual formato do jogo são precisos.
 - README em português, inglês e espanhol.
 
+As partidas salvas na 0.9.x continuam abrindo.
+
 A história e os nomes aparecem no idioma da sua cópia do jogo. Onde a campanha difere da original está em
 [docs/REGRAS.md](https://github.com/Ald3b4r4n/Etheria/blob/main/docs/REGRAS.md#campanha).
 

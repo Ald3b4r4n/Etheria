@@ -510,7 +510,7 @@ void Game::panelHero(Rect r)
 	bar({ r.x, y, ps, 16 * S }, need > from ? float(e->xp - from) / float(need - from) : 1, rgb(0xE8C040));
 	t_.draw(Font::Body, 20 * S, r.x + ps / 2, y + 20 * S, fmt("%d / %d", e->xp, need), kDim, Align::Center);
 	const char *names[] = { tr("Força", "Strength", "Fuerza"), tr("Destreza", "Dexterity", "Destreza"), tr("Inteligência", "Intelligence", "Inteligencia"), tr("Carisma", "Charisma", "Carisma") };
-	const char *what[] = { tr("vida e dano", "life and damage", "vida y daño"), tr("combate e velocidade", "combat and speed", "combate y velocidad"), tr("mana e força das magias", "mana and spell power", "maná y poder de los hechizos"), tr("limite do exército e conversão", "army limit and conversion", "límite del ejército y conversión") };
+	const char *what[] = { tr("vida e dano", "life and damage", "vida y daño"), tr("combate e velocidade", "combat and speed", "combate y velocidad"), tr("mana e força das magias", "mana and spell power", "maná y poder de los hechizos"), tr("exército, raio de comando e conversão", "army, command radius and conversion", "ejército, radio de mando y conversión") };
 	float x = r.x + ps + 44 * S, w = r.x + r.w - x;
 	y = r.y;
 	t_.draw(Font::Bold, 25 * S, x, y, fmt(tr("Pontos para distribuir: %d", "Points to spend: %d", "Puntos por repartir: %d"), e->points), e->points ? rgb(0xFFE080) : kDim);

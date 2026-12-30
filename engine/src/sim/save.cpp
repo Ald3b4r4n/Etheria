@@ -3,10 +3,11 @@
 
 namespace {
 constexpr u32 kMagic = 0x53485445; // "ETHS"
-constexpr u32 kVersion = 2;
+constexpr u32 kVersion = 2; // 1 = 0.9.x, sem os campos da campanha; ainda se lê
 
 struct Writer {
 	Bytes &out;
+	u32 version = kVersion;
 	bool ok = true;
 	template <class T> void raw(const T &v)
 	{
@@ -35,6 +36,7 @@ struct Writer {
 
 struct Reader {
 	const Bytes &in;
+	u32 version = kVersion;
 	size_t at = 0;
 	bool ok = true;
 	template <class T> void operator()(T &v)
@@ -92,14 +94,15 @@ template <class A> void visit(A &a, Ent &e)
 	a(e.xp), a(e.level), a(e.kills), a(e.order), a(e.queue), a(e.path), a(e.moving), a(e.hidden), a(e.stuck), a(e.waitUntil), a(e.goalX), a(e.goalY);
 	a(e.foe), a(e.nextAttack), a(e.strikeAt), a(e.strikeTarget), a(e.anim), a(e.animStart), a(e.until), a(e.inside), a(e.hurtBy), a(e.hurtAt), a(e.bornAt);
 	a(e.progress), a(e.work), a(e.built), a(e.items), a(e.guests), a(e.rally), a(e.convert), a(e.convertBy), a(e.bank);
-	a(e.tag), a(e.title), a(e.hero), a(e.attr), a(e.points), a(e.mana), a(e.maxMana), a(e.ready);
+	if (a.version > 1) a(e.tag), a(e.title);
+	a(e.hero), a(e.attr), a(e.points), a(e.mana), a(e.maxMana), a(e.ready);
 }
 
 template <class A> void visit(A &a, Player &p)
 {
 	a(p.ctl), a(p.race), a(p.team), a(p.color), a(p.level), a(p.name), a(p.heroSetup.name), a(p.heroSetup.level), a(p.heroSetup.xp), a(p.heroSetup.attr), a(p.heroSetup.points);
 	a(p.res), a(p.techs), a(p.hero), a(p.heroBack), a(p.startX), a(p.startY), a(p.armies), a(p.limit), a(p.keepLevel), a(p.defeated);
-	a(p.heroSetup.bonus), a(p.heroFell), a(p.asleep), a(p.mind);
+	if (a.version > 1) a(p.heroSetup.bonus), a(p.heroFell), a(p.asleep), a(p.mind);
 	a(p.kills), a(p.lost), a(p.made), a(p.razed), a(p.built), a(p.gathered), a(p.cheats), a(p.ai), a(p.lastAlarm);
 }
 
@@ -133,16 +136,18 @@ void World::save(Bytes &out) const
 bool World::load(const Rules &r, const Bytes &in)
 {
 	Reader a { in };
-	u32 magic = 0, version = 0, units = 0, builds = 0, techs = 0;
-	a(magic), a(version), a(units), a(builds), a(techs);
-	if (!a.ok || magic != kMagic || version != kVersion || units != r.units.size() || builds != r.builds.size() || techs != r.techs.size()) return false;
+	u32 magic = 0, units = 0, builds = 0, techs = 0;
+	a(magic), a(a.version), a(units), a(builds), a(techs);
+	if (!a.ok || magic != kMagic || a.version < 1 || a.version > kVersion || units != r.units.size() || builds != r.builds.size() || techs != r.techs.size()) return false;
 	World n;
 	n.rules = &r;
 	a(n.w), a(n.h), a(n.now), a(n.rng), a(n.winner), a(n.passiveAi);
 	n.ents.reserve(kMaxEnts);
 	a(n.ents), a(n.alive), a(n.gen_), a(n.free_), a(n.shots);
-	for (Player &p : n.players) visit(a, p);
-	visit(a, n.script), a(n.titles);
+	for (Player &p : n.players)
+		if (a.version > 1 || &p != &n.players[kWild]) visit(a, p);
+	n.players[kWild].defeated = true;
+	if (a.version > 1) visit(a, n.script), a(n.titles);
 	a(n.ground), a(n.building), a(n.onGround), a(n.onAir), a(n.visible), a(n.explored);
 	size_t cells = size_t(n.w) * size_t(n.h);
 	if (!a.ok || n.w <= 0 || n.h <= 0 || n.ents.size() > kMaxEnts || n.gen_.size() != n.ents.size() || n.script.state.size() != n.script.triggers.size()) return false;

@@ -165,13 +165,15 @@ bool Game::saveSlot(const std::string &slot)
 bool Game::loadSlot(const std::string &slot)
 {
 	Bytes in = readFile(user_ + "/saves/" + slot + ".sav");
-	if (in.size() < 16 || rd32(&in[0]) != kSlotMagic || rd32(&in[4]) != 2) return false;
-	u32 who = rd32(&in[8]);
+	if (in.size() < 16 || rd32(&in[0]) != kSlotMagic) return false;
+	const u32 version = rd32(&in[4]), who = rd32(&in[8]);
+	if (version < 1 || version > 2) return false;
 	if (who >= kMaxPlayers) return false;
 	size_t at = 12;
 	std::string file;
 	Quest q;
 	for (std::string *s : { &file, &q.token, &q.slot, &q.title, &q.text }) {
+		if (version == 1 && s != &file) break; // 0.9.x: só o mapa, ainda sem campanha
 		if (at + 4 > in.size()) return false;
 		const size_t n = rd32(&in[at]);
 		at += 4;
