@@ -164,7 +164,7 @@ struct App {
 			MatchConfig mc = readMatch(m, hero);
 			r.releaseMatch();
 			Game g(vfs, rules, r, text, audio, settings, user);
-			g.canRestart = !mc.map.empty();
+			g.canRestart = !mc.map.empty(), g.portrait = mc.portrait;
 			g.onSettings = [&] {
 				Ini c;
 				c.load(config);

@@ -172,6 +172,55 @@ std::unique_ptr<SpriteSheet> Art::build(const Vfs &vfs, const Job &j)
 	return s;
 }
 
+Image Art::strip(const Vfs &vfs, Code c, const AnimSet &anims, bool remade)
+{
+	constexpr int kSteps = 8, kDirs = 8, kTall = 128;
+	Image out;
+	const Anim id = anims[kWalk].present ? kWalk : kStand;
+	const AnimInfo &a = anims[id];
+	Job j { upper(sheetName(c, id)), a.fw, a.fh };
+	if (remade) {
+		if (!(j.art = packArt(c)) || !(j.anim = j.art->find(id))) return out;
+	} else if (!vfs.has(j.name + ".RLE")) return out;
+	const std::unique_ptr<SpriteSheet> s = build(vfs, j);
+	if (s->failed || s->rgba) return out;
+	const int hotX = s->scale > 0 ? s->hotX : a.hotX, hotY = s->scale > 0 ? s->hotY : a.hotY;
+	auto frame = [&](int dir, int step) -> const FrameRect & { return s->frames[size_t(dir % s->rows * s->cols + step * s->cols / kSteps)]; };
+	int side = 1, up = 1, down = 1;
+	for (int d = 0; d < kDirs; d++)
+		for (int k = 0; k < kSteps; k++) {
+			const FrameRect &f = frame(d, k);
+			side = std::max({ side, hotX - f.ox, f.ox + f.w - hotX }), up = std::max(up, hotY - f.oy), down = std::max(down, f.oy + f.h - hotY);
+		}
+	const int tall = std::max((up * 100 + 84) / 85, (down * 100 + 14) / 15), foot = tall * 85 / 100, shrink = std::max(1, (tall + kTall / 2) / kTall);
+	const int cw = (side * 2 + shrink - 1) / shrink, ch = (tall + shrink - 1) / shrink;
+	out.w = cw * kSteps, out.h = ch * kDirs;
+	std::vector<u32> sum(size_t(out.w) * size_t(out.h) * 4);
+	for (int d = 0; d < kDirs; d++)
+		for (int k = 0; k < kSteps; k++) {
+			const FrameRect &f = frame(d, k);
+			for (int y = 0; y < f.h; y++)
+				for (int x = 0; x < f.w; x++) {
+					const u8 v = s->pixels[size_t(f.y + y) * size_t(s->tw) + size_t(f.x + x)];
+					u32 p = s->pal[0][v];
+					if (v == kPixClear || !(p >> 24)) continue;
+					if (s->team && isTeamSlot(v, p)) p = teamColor(p, 0);
+					const int px = (side + f.ox + x - hotX) / shrink, py = (foot + f.oy + y - hotY) / shrink;
+					if (px < 0 || py < 0 || px >= cw || py >= ch) continue;
+					u32 *q = &sum[(size_t(d * ch + py) * size_t(out.w) + size_t(k * cw + px)) * 4];
+					const u32 al = p >> 24;
+					q[0] += (p & 255) * al, q[1] += (p >> 8 & 255) * al, q[2] += (p >> 16 & 255) * al, q[3] += al;
+				}
+		}
+	out.rgba.assign(sum.size(), 0);
+	for (size_t i = 0; i < sum.size(); i += 4)
+		if (const u32 al = sum[i + 3]) {
+			for (size_t n = 0; n < 3; n++) out.rgba[i + n] = u8(std::min(255u, sum[i + n] / al));
+			out.rgba[i + 3] = u8(std::min(255u, al / u32(shrink * shrink)));
+		}
+	return out;
+}
+
 void Art::upload(SpriteSheet &s)
 {
 	if (s.failed || s.tex || s.pixels.empty()) return;

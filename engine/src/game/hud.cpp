@@ -170,9 +170,24 @@ void Game::drawActionIcon(int icon, Rect r, bool enabled)
 	r_.image(p.tex, r.x + m, r.y + m, r.w - m * 2, r.h - m * 2, {}, u, v, u + du, v + dv);
 }
 
+void Game::drawHeroFace(Rect r, Color tint)
+{
+	if (portrait >= 0)
+		if (Art::Pic p = art_->picture(fmt("Portrait%02d.bmp", portrait), true, false); p.tex) return r_.image(p.tex, r.x, r.y, r.w, r.w, tint);
+	const Player &p = world.players[size_t(me)];
+	const int u = rules_.unit(rules_.heroOf(p.race));
+	if (u >= 0) art_->portrait(rules_.units[size_t(u)].art, r.x, r.y, r.w, p.color, tint);
+}
+
 void Game::drawIcon(Code item, Rect r, bool enabled)
 {
 	Color tint = enabled ? Color {} : rgb(0x6A6A6A);
+	if (item == rules_.heroOf(world.players[size_t(me)].race)) {
+		r_.clip(r.x, r.y, r.w, r.h);
+		drawHeroFace(r, tint);
+		r_.noClip();
+		return;
+	}
 	int team = world.players[size_t(me)].color, u = rules_.unit(item), b = rules_.build(item);
 	if (u >= 0 || b >= 0) {
 		Code art = u >= 0 ? rules_.units[size_t(u)].art : rules_.builds[size_t(b)].art;
@@ -398,7 +413,8 @@ void Game::drawSelection()
 	r_.rect(pr.x - S, pr.y - S, pr.w + 2 * S, pr.h + 2 * S, kEdge), r_.gradient(pr.x, pr.y, pr.w, pr.h, rgb(0x3A3228), rgb(0x14100C));
 	r_.clip(pr.x, pr.y, pr.w, pr.h);
 	Code art = e.kind == Kind::Unit ? world.unit(e).art : world.build(e).art;
-	art_->portrait(art, pr.x, pr.y, pr.w, e.owner >= kNeutral ? 8 : world.players[e.owner].color);
+	if (e.hero && mine) drawHeroFace(pr);
+	else art_->portrait(art, pr.x, pr.y, pr.w, e.owner >= kNeutral ? 8 : world.players[e.owner].color);
 	r_.noClip();
 	x += ps + 16 * S;
 	const float w = r.x + r.w - pad - x;

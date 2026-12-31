@@ -36,7 +36,6 @@ import io.github.ald3b4r4n.etheria.ui.components.RaceImage
 import io.github.ald3b4r4n.etheria.ui.components.ConfirmDialog
 import io.github.ald3b4r4n.etheria.ui.components.DangerButton
 import io.github.ald3b4r4n.etheria.ui.components.EtheriaCard
-import io.github.ald3b4r4n.etheria.ui.components.Framed
 import io.github.ald3b4r4n.etheria.ui.components.GoldButton
 import io.github.ald3b4r4n.etheria.ui.components.LocalRemade
 import io.github.ald3b4r4n.etheria.ui.theme.Brand
@@ -65,7 +64,7 @@ fun HeroScreen(state: AppState, wide: Boolean) {
         SectionTitle(tr("Seu herói", "Tu héroe", "Your hero"))
         EtheriaCard(Modifier.fillMaxWidth()) {
             Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
-                RaceImage(catalog, race, if (wide) 148.dp else 108.dp)
+                HeroFace(catalog, race, hero.portrait, if (wide) 148.dp else 108.dp)
                 Spacer(Modifier.width(18.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
@@ -81,9 +80,11 @@ fun HeroScreen(state: AppState, wide: Boolean) {
                     }
                     GoldProgressBar(hero.progress)
                     Muted(tr("${hero.wins} vitórias · ${hero.losses} derrotas", "${hero.wins} victorias · ${hero.losses} derrotas", "${hero.wins} wins · ${hero.losses} losses"))
+                    PortraitButton(catalog, race, hero.portrait) { n -> state.updateHero { it.copy(portrait = n) } }
                 }
             }
         }
+        HeroChoice(state, catalog, race, wide)
         SectionTitle(if (hero.points > 0) tr("Atributos: ${hero.points} pontos para gastar", "Atributos: ${hero.points} puntos para gastar", "Attributes: ${hero.points} points to spend") else tr("Atributos", "Atributos", "Attributes"))
         AttributesCard(hero) { i -> state.updateHero { it.spend(i) } }
         HeroLook(state, catalog, race)
@@ -100,6 +101,18 @@ fun HeroScreen(state: AppState, wide: Boolean) {
             tr("Nível, experiência, atributos e vitórias somem para sempre. Os heróis das campanhas não mudam.", "El nivel, la experiencia, los atributos y las victorias desaparecen para siempre. Los héroes de las campañas no cambian.", "Level, experience, attributes and wins will be gone for good. Campaign heroes do not change."),
             tr("Excluir", "Eliminar", "Delete"), { confirm = false },
         ) { state.deleteHero() }
+    }
+}
+
+/** Quem luta na próxima partida rápida: um herói por raça. */
+@Composable
+private fun HeroChoice(state: AppState, catalog: Catalog?, race: String, wide: Boolean) {
+    SectionTitle(tr("Escolha o herói", "Elige el héroe", "Choose the hero"))
+    EtheriaCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            RaceGrid(catalog, race, wide, heroRaces(catalog)) { state.chooseRace(it) }
+            Muted(tr("A raça vale para a próxima batalha rápida.", "La raza vale para la próxima batalla rápida.", "The race applies to your next quick battle."))
+        }
     }
 }
 
@@ -156,7 +169,7 @@ private fun NewHero(state: AppState, catalog: Catalog?, race: String, wide: Bool
         SectionTitle(tr("Criar um herói", "Crear un héroe", "Create a hero"))
         EtheriaCard(Modifier.fillMaxWidth()) {
             Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
-                RaceImage(catalog, race, if (wide) 148.dp else 108.dp)
+                HeroFace(catalog, race, draft.portrait, if (wide) 148.dp else 108.dp)
                 Spacer(Modifier.width(18.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
@@ -164,14 +177,16 @@ private fun NewHero(state: AppState, catalog: Catalog?, race: String, wide: Bool
                         singleLine = true, shape = CutCornerShape(6.dp), label = { Text(tr("Nome", "Nombre", "Name")) },
                     )
                     Muted(tr("Ele luta nas partidas rápidas, com a raça que você escolher em cada uma.", "Lucha en las partidas rápidas, con la raza que elijas en cada una.", "This hero fights in quick battles, with whichever race you pick for each one."))
+                    PortraitButton(catalog, race, draft.portrait) { draft = draft.copy(portrait = it) }
                 }
             }
         }
+        HeroChoice(state, catalog, race, wide)
         SectionTitle(tr("Atributos: ${draft.points} pontos para gastar", "Atributos: ${draft.points} puntos para gastar", "Attributes: ${draft.points} points to spend"))
         AttributesCard(draft) { draft = draft.spend(it) }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             GoldButton(tr("Criar herói", "Crear héroe", "Create hero"), { state.updateHero { draft.copy(name = draft.name.trim().ifEmpty { tr("Herói", "Héroe", "Hero") }) } }, icon = Icons.Rounded.Add)
-            if (draft.points < Hero.START_POINTS) OutlineButton(tr("Refazer os pontos", "Rehacer los puntos", "Reset points"), { draft = Hero(name = draft.name, points = Hero.START_POINTS) })
+            if (draft.points < Hero.START_POINTS) OutlineButton(tr("Refazer os pontos", "Rehacer los puntos", "Reset points"), { draft = Hero(name = draft.name, points = Hero.START_POINTS, portrait = draft.portrait) })
         }
         Spacer(Modifier.height(8.dp))
     }

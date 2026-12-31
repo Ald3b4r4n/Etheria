@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -104,7 +105,7 @@ private fun Frame(state: AppState) {
             snackbarHost = { SnackbarHost(snackbar) },
             bottomBar = { if (!wide) BottomBar(state, screen) },
         ) { padding ->
-            Row(Modifier.fillMaxSize().padding(padding).windowInsetsPadding(WindowInsets.safeDrawing)) {
+            Row(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).windowInsetsPadding(WindowInsets.safeDrawing)) {
                 if (wide) SideBar(state, screen, fullBar, low)
                 AnimatedContent(screen, Modifier.weight(1f).fillMaxHeight(), transitionSpec = { fadeIn() togetherWith fadeOut() }) { s ->
                     when (s) {

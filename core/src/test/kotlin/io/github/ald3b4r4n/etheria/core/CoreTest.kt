@@ -157,6 +157,23 @@ class CoreTest {
         assertEquals(1, h.points)
         assertEquals("Ana", h.name)
         assertEquals(h, h.copy(points = 0).spend(0).copy(points = 1))
+        assertEquals(-1, h.portrait) // sem escolha, vale o retrato da raça
+        h.copy(portrait = 57).save(f)
+        assertEquals(57, Hero.load(f).portrait)
+    }
+
+    /** As folhas do herói andando e os retratos podem faltar: vêm da cópia do jogador. */
+    @Test
+    fun heroArt() = temp { dir ->
+        val c = Catalog(dir, emptyList(), emptyList())
+        assertEquals(null, c.walk("D", true))
+        assertEquals(emptyList(), c.portraits)
+        for (n in listOf("campaign/walk_D.png", "campaign/walk_H.png", "campaign/walk_H_new.png", "portraits/00.png", "portraits/57.png")) File(dir, n).apply { parentFile.mkdirs() }.writeText("x")
+        assertEquals("walk_H_new.png", c.walk("H", true)?.name)
+        assertEquals("walk_H.png", c.walk("H", false)?.name)
+        assertEquals("walk_D.png", c.walk("D", true)?.name)
+        assertEquals(listOf(0, 57), Catalog(dir, emptyList(), emptyList()).portraits)
+        assertEquals(File(dir, "portraits/07.png"), c.portrait(7))
     }
 
     @Test

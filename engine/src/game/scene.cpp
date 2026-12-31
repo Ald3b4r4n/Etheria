@@ -140,10 +140,8 @@ void Game::panelScene()
 	r_.rect(face.x - 2 * S, face.y - 2 * S, ps + 4 * S, ps + 4 * S, rgb(0x7D6538));
 	r_.gradient(face.x, face.y, ps, ps, rgb(0x3A3228), rgb(0x14100C));
 	if (own) {
-		const Player &p = world.players[size_t(me)];
-		const int u = rules_.unit(rules_.heroOf(p.race));
 		r_.clip(face.x, face.y, ps, ps);
-		if (u >= 0) art_->portrait(rules_.units[size_t(u)].art, face.x, face.y, ps, p.color);
+		drawHeroFace(face);
 		r_.noClip();
 	} else if (Art::Pic p = art_->picture(fmt("Portrait%02d.bmp", l.portrait), true, false); p.tex) r_.image(p.tex, face.x, face.y, ps, ps);
 	const float x = own ? r.x + pad : face.x + ps + pad, tw = w - ps - pad * 3;

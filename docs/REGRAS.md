@@ -67,12 +67,16 @@ lugares, ações, textos, itens e condições vêm dos arquivos do jogo ([FORMAT
 - A campanha começa na Ilha Partida, com 0 coroas e as relações iniciais da raça do herói.
 - Viajar custa os dias da estrada, que valem nos dois sentidos. Ao sair ou chegar pode haver emboscada: a
   chance vem do arquivo do lugar e depende da relação com o dono dele.
+- Na viagem o marcador segue em linha reta, com `Land.wav` ou `Sail.wav`. Com emboscada, para no meio, toca
+  `ambush.wav` e só então ela aparece.
 - Uma mudança de relação é somada e, se não chegou ao limite dela, somada mais uma vez até ele.
 - Treinar dá 10 pontos de experiência por pagamento.
 
 **Escolhas do Etheria**
 
 - O herói começa no nível 1 com 2 pontos de atributo e é separado do herói das batalhas avulsas.
+- **Viagem à vista.** O marcador do original é um anel que leva 1 segundo. Aqui o herói anda, ou um barco navega,
+  por 1,8 segundo, com a câmera e a contagem dos dias; um toque no mapa apressa a chegada.
 - **Pontos de exército.** Cada batalha dá os pontos do arquivo do mapa, mais 10 no fácil ou 4 no normal e
   mais a diferença de nível para o herói inimigo, até 10. Uma tropa custa `(soma dos recursos + 30) / 60`,
   de 1 a 12. O que sobra vira tropas sorteadas da raça. Mercenários não custam pontos.

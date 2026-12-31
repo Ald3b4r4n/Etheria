@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
+import android.graphics.Color
 import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
@@ -14,10 +15,12 @@ import android.os.Bundle
 import android.provider.OpenableColumns
 import android.provider.Settings as AndroidSettings
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -128,6 +131,13 @@ class MainActivity : ComponentActivity() {
             voice = runCatching { MediaPlayer().apply { setDataSource(file.path); prepare(); start() } }.getOrNull()
         }
 
+        private var effect: MediaPlayer? = null
+
+        override fun playSound(file: File, volume: Float) {
+            effect?.release()
+            effect = if (volume <= 0f || !visible) null else runCatching { MediaPlayer().apply { setDataSource(file.path); setVolume(volume, volume); prepare(); start() } }.getOrNull()
+        }
+
         private var theme: MediaPlayer? = null
         private var themeVolume = 0f
 
@@ -176,6 +186,12 @@ class MainActivity : ComponentActivity() {
         setContent {
             val scope = rememberCoroutineScope()
             val state = remember { AppState(platform, scope) }
+            // As barras do sistema seguem o tema do Etheria, não o do celular.
+            val dark by state.dark.collectAsState()
+            LaunchedEffect(dark) {
+                val bars = if (dark) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                enableEdgeToEdge(bars, bars)
+            }
             val screen by state.screen.collectAsState()
             BackHandler(screen != Screen.HOME) { state.go(Screen.HOME) }
             EtheriaApp(state)

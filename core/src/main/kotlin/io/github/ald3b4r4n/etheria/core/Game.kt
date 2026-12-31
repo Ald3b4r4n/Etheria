@@ -208,6 +208,14 @@ data class Catalog(val dir: File, val races: List<Race>, val maps: List<GameMap>
     fun unitImage(code: String) = File(dir, "units/$code.png")
     fun art(name: String) = File(dir, "art/$name.png")
     fun campaignArt(name: String) = File(dir, "campaign/$name.png")
+    fun portrait(n: Int) = File(dir, "portraits/${"$n".padStart(2, '0')}.png")
+    fun sound(name: String) = File(dir, "sounds/$name.wav")
+
+    /** O herói da raça andando: 8 passos por 8 direções, com os pés a 85% da altura. Sem a versão pedida, serve a outra. */
+    fun walk(id: String, remade: Boolean): File? = listOf("campaign/walk_${id}_new.png", "campaign/walk_$id.png").let { if (remade) it else it.reversed() }.map { File(dir, it) }.firstOrNull { it.isFile }
+
+    /** Os retratos de herói que o jogo traz, pelo número. */
+    val portraits: List<Int> by lazy { File(dir, "portraits").list().orEmpty().mapNotNull { it.removeSuffix(".png").toIntOrNull() }.sorted() }
     fun unit(code: String) = byCode[code]
     fun race(id: String) = races.firstOrNull { it.id == id }
     fun map(file: String) = maps.firstOrNull { it.file.equals(file, ignoreCase = true) }
@@ -313,6 +321,8 @@ data class Hero(
     val attributes: List<Int> = listOf(3, 3, 3, 3),
     val wins: Int = 0,
     val losses: Int = 0,
+    /** Um dos retratos do jogo; -1 é o da raça. */
+    val portrait: Int = -1,
 ) {
     val nextXp: Int get() = 15 * level * (level + 1)
     val lastXp: Int get() = if (level > 1) 15 * (level - 1) * level else 0
@@ -340,6 +350,7 @@ data class Hero(
         attributes.forEachIndexed { i, v -> ini.set("attr$i", v) }
         ini.set("wins", wins)
         ini.set("losses", losses)
+        ini.set("portrait", portrait)
         ini.save()
     }
 
@@ -351,7 +362,7 @@ data class Hero(
             val i = IniFile(file)
             return Hero(
                 i.string("name"), i.int("level", 1).coerceIn(1, 50), i.int("xp"), i.int("points"),
-                List(4) { a -> i.int("attr$a", 3) }, i.int("wins"), i.int("losses"),
+                List(4) { a -> i.int("attr$a", 3) }, i.int("wins"), i.int("losses"), i.int("portrait", -1),
             )
         }
     }

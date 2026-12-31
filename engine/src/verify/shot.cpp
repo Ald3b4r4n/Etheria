@@ -57,7 +57,7 @@ int main(int argc, char **argv)
 	auto clock = [] { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count(); };
 	double t0 = clock();
 	if (m.load.empty() ? !g.startMatch(m) : !g.loadSlot(m.load)) return puts("mapa"), 1;
-	g.demo = a.num("demo", 0);
+	g.demo = a.num("demo", 0), g.portrait = m.portrait;
 	double t1 = clock();
 	g.preload([](float) {});
 	double t2 = clock();

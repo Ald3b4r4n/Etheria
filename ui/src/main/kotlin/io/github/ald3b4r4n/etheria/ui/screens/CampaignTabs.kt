@@ -76,7 +76,7 @@ fun HeroTab(host: CampaignHost, c: Campaign, catalog: Catalog, s: CampaignState,
     Page {
         EtheriaCard(Modifier.fillMaxWidth()) {
             Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                RaceImage(catalog, raceLetter(s.race), if (wide) 128.dp else 92.dp)
+                HeroFace(catalog, raceLetter(s.race), h.portrait, if (wide) 128.dp else 92.dp)
                 Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     Text(h.name, style = MaterialTheme.typography.titleLarge)
@@ -89,6 +89,7 @@ fun HeroTab(host: CampaignHost, c: Campaign, catalog: Catalog, s: CampaignState,
                 }
             }
         }
+        PortraitButton(catalog, raceLetter(s.race), h.portrait) { n -> host.update { _, now -> now.copy(hero = now.hero.copy(portrait = n)) } }
         SectionTitle(if (h.points > 0) tr("Atributos: ${h.points} pontos para gastar", "Atributos: ${h.points} puntos para gastar", "Attributes: ${h.points} points to spend") else tr("Atributos", "Atributos", "Attributes"))
         EtheriaCard(Modifier.fillMaxWidth()) {
             val names = listOf(tr("Força", "Fuerza", "Strength"), tr("Destreza", "Destreza", "Dexterity"), tr("Inteligência", "Inteligencia", "Intelligence"), tr("Carisma", "Carisma", "Charisma"))

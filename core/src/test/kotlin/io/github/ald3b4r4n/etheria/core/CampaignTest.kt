@@ -154,6 +154,7 @@ class CampaignTest {
 
         // A espera sobrevive a fechar o aplicativo.
         val file = File(dir, "1.ini")
+        s = s.copy(hero = s.hero.copy(portrait = 33))
         s.save(file)
         assertEquals(s, CampaignState.load(file))
 

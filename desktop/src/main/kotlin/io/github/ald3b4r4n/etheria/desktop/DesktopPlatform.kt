@@ -26,9 +26,11 @@ import java.io.IOException
 import javax.imageio.ImageIO
 import javax.sound.sampled.AudioSystem
 import javax.sound.sampled.Clip
+import javax.sound.sampled.FloatControl
 import javax.swing.JFileChooser
 import javax.swing.SwingUtilities
 import javax.swing.UIManager
+import kotlin.math.log10
 import kotlin.system.exitProcess
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -201,6 +203,21 @@ class DesktopPlatform(gameArgument: String?, private val window: () -> Frame?) :
         if (file == null) return
         // Sem placa de som ou com um formato estranho, a cena segue só com o texto.
         voice = runCatching { AudioSystem.getAudioInputStream(file).use { sound -> AudioSystem.getClip().apply { open(sound); start() } } }.getOrNull()
+    }
+
+    private var effect: Clip? = null
+
+    override fun playSound(file: File, volume: Float) {
+        effect?.close()
+        effect = if (volume <= 0f) null else runCatching {
+            AudioSystem.getAudioInputStream(file).use { sound ->
+                AudioSystem.getClip().apply {
+                    open(sound)
+                    (getControl(FloatControl.Type.MASTER_GAIN) as? FloatControl)?.let { it.value = (20 * log10(volume)).coerceIn(it.minimum, it.maximum) }
+                    start()
+                }
+            }
+        }.getOrNull()
     }
 
     private var theme: Process? = null

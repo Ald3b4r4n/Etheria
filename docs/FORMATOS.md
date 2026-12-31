@@ -124,13 +124,19 @@ As condições e os efeitos conhecidos são os `enum` `Cond` e `Effect` de
 | `English/Campaign/*.xml` | cenas: textos, tempo de cada um e o arquivo da narração |
 | `NamingSets/*.nam` | regras para sortear nomes |
 | `RandomData.xcr` | blocos de 3 × 3 ladrilhos dos mapas aleatórios |
+| `Assets/Heroes/Portraits.xcr` | 90 retratos de herói, de `Portrait00.bmp` a `Portrait89.bmp` |
 
 O XML do jogo não é bem formado (marcas sem barra ou sem fechamento, fechamentos com espaço, como
 `</ Action >`, e texto fora de lugar), por isso há um leitor tolerante em [`LooseXml.kt`](../core/src/main/kotlin/io/github/ald3b4r4n/etheria/core/campaign/LooseXml.kt).
 
 O aplicativo e o motor conversam por dois arquivos de texto: `match.ini`, com a batalha a jogar, e
 `result.ini`, com o que aconteceu. Na campanha os dois levam a mesma marca (`campanha:ação:semente`), e um
-resultado com outra marca é ignorado.
+resultado com outra marca é ignorado. O retrato escolhido vai em `portrait` (−1 é o da raça), no `match.ini`, no
+`hero.ini` e, como `hero.portrait`, no arquivo da campanha.
+
+Na primeira abertura de cada versão o motor tira da cópia do jogador o que o aplicativo mostra e guarda no cache,
+nunca no pacote. Para a campanha são `campaign/` (mapa-múndi, itens e as folhas `walk_<raça>.png` e
+`walk_<raça>_new.png`, com 8 passos por 8 direções a partir do norte), `portraits/` e `sounds/`.
 
 ## Arquivos próprios do Etheria
 

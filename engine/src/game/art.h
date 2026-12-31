@@ -45,6 +45,9 @@ public:
 	void draw(const SpriteSheet &s, int col, int row, float x, float y, int team, Color c = {}, int mode = 2, int state = 0, bool turned = false);
 	/// Retrato de unidade ou prédio, ampliado com suavização.
 	bool portrait(Code c, float x, float y, float size, int team, Color tint = {});
+	/// O boneco andando, numa grade de 8 passos por 8 direções (norte primeiro, no sentido horário): os pés ficam no
+	/// meio da célula, a 85% da altura. Não usa a placa de vídeo.
+	static Image strip(const Vfs &vfs, Code c, const AnimSet &anims, bool remade);
 	/// Imagem BMP/PNG inteira.
 	struct Pic {
 		TexId tex = 0;

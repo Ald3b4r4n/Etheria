@@ -70,8 +70,9 @@ objetos, misiones e historia. La narración de la campaña sigue en inglés, com
 ## Qué funciona
 
 - **Campaña**: la historia del juego, con el mapa de Etheria, 42 lugares, batallas con diálogos y objetivos,
-  emboscadas, séquito, mercenarios, objetos, bendiciones, tiendas y la relación con las 16 razas. Se guardan tres
-  campañas, en cuatro dificultades. Los textos y la narración salen de tu copia del juego.
+  emboscadas, séquito, mercenarios, objetos, bendiciones, tiendas y la relación con las 16 razas. El héroe viaja
+  por el mapa a la vista, a pie o en barco. Se guardan tres campañas, en cuatro dificultades. Los textos y la
+  narración salen de tu copia del juego.
 - **Cazadores de Demonios**, la raza que nació en Etheria: 7 tropas, 7 construcciones, torre, voces en los tres
   idiomas y Antonius Ravel, del juego Mistress of Blood, como héroe.
 - **Héroes rehechos** en alta resolución para las 17 razas, en el retrato y en la partida. Los originales siguen a
@@ -82,7 +83,8 @@ objetos, misiones e historia. La narración de la campaña sigue en inglés, com
 - **Economía y base**: los cuatro recursos, minas, conversión, construcción, niveles del castillo, torres, muros
   e investigaciones de cada raza.
 - **Ejército**: tropas de todas las razas, con atributos leídos de tus archivos, experiencia, hechizos y grupos.
-- **Un héroe que continúa de una batalla a otra**, con nivel, atributos y clase.
+- **Un héroe que continúa de una batalla a otra**, con nivel, atributos, clase y uno de los
+  90 retratos del juego original.
 - **Partidas guardadas**, guardado rápido y automático. Partidas, campañas y héroes se pueden borrar y empezar
   de nuevo.
 - **Mods**: razas, tropas, edificios, mapas e imágenes en archivos de texto y PNG. Consulta

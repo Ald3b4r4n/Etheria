@@ -147,13 +147,22 @@ class AppState(val platform: Platform, scope: CoroutineScope) {
         }
         updateBattle { b }
         val title = catalog.map(b.map)?.takeIf { it.campaign }?.title(campaign.rules.value?.data?.battleNames.orEmpty()).orEmpty()
-        launch { b.write(IniFile(work.match), catalog, title = title) }
+        launch(_hero.value.portrait) { b.write(IniFile(work.match), catalog, title = title) }
     }
 
-    fun load(s: SavedGame) = launch { work.writeLoad(s.slot) }
+    fun load(s: SavedGame) = launch(_hero.value.portrait) { work.writeLoad(s.slot) }
+
+    /** A raça do jogador na próxima batalha, que é também a do herói mostrado. */
+    fun chooseRace(id: String) = updateBattle { b -> b.copy(seats = b.seats.mapIndexed { i, s -> if (i == 0) s.copy(race = id) else s }) }
+
+    /** Um som do mapa da campanha original, no volume dos efeitos. */
+    fun sound(name: String) {
+        val file = (platform.dataState.value as? DataState.Ready)?.catalog?.sound(name)?.takeIf { it.isFile } ?: return
+        platform.playSound(file, (_config.value["audio.effects"]?.toFloatOrNull() ?: 0.8f).coerceIn(0f, 1f))
+    }
 
     /** Abre o motor com o que [prepare] gravar no match.ini. */
-    internal fun launch(prepare: () -> Unit) {
+    internal fun launch(portrait: Int, prepare: () -> Unit) {
         if (platform.dataState.value !is DataState.Ready) {
             toast(tr("Traga os arquivos do jogo primeiro, na tela Início.", "Trae primero los archivos del juego, en la pantalla Inicio.", "Bring the game files first, on the Home screen."))
             go(Screen.HOME)
@@ -163,6 +172,7 @@ class AppState(val platform: Platform, scope: CoroutineScope) {
             if (!_hero.value.exists) updateHero { it.copy(name = tr("Herói", "Héroe", "Hero"), points = if (it == Hero()) Hero.START_POINTS else it.points) }
             work.result.delete()
             prepare()
+            IniFile(work.match).apply { set("portrait", portrait) }.save()
             platform.play()
         }.onFailure { toast(it.message ?: tr("Não foi possível iniciar o jogo", "No se pudo iniciar el juego", "Could not start the game")) }
     }

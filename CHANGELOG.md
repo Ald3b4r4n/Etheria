@@ -1,5 +1,30 @@
 # Mudanças
 
+## [0.12.0]
+
+**Escolha do herói**
+
+- A tela Herói mostra os 17 heróis, um por raça, e o escolhido luta na próxima batalha avulsa. Antes só aparecia
+  o da última partida.
+- Os 90 retratos do jogo original podem ser usados pelo herói das batalhas avulsas e pelo da campanha. O retrato
+  aparece no aplicativo e na partida.
+
+**Viagem pelo mapa, como no original**
+
+- O herói da sua raça anda pela estrada, e um barco faz os trechos de mar, com os sons de viagem do jogo e os
+  anéis vermelhos do marcador.
+- Durante a viagem o mapa ocupa a tela, a câmera acompanha e os dias passam um a um. Um toque no mapa apressa a
+  chegada.
+- Numa emboscada o herói para no meio do caminho.
+- Batalhas, conversas, tavernas, lojas, séquito e treinos tocam os sons do original ao abrir.
+
+**Correções**
+
+- Android: a barra de navegação e o relógio do sistema seguem as cores do aplicativo, e sumiu a faixa vazia acima
+  da barra de baixo.
+- O mapa da campanha não interrompe mais o gesto de aproximar com dois dedos.
+- O botão Continuar da lista de campanhas não quebra mais a palavra em telas estreitas.
+
 ## [0.11.0]
 
 **Caçadores de Demônios**, a 17ª raça, feita para o Etheria.

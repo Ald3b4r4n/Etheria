@@ -56,6 +56,7 @@ public:
 	void frame(double dt); // simula e desenha
 	Exit exit = Exit::None;
 	bool canRestart = true;
+	int portrait = -1; // o retrato que o jogador escolheu para o herói; -1 = o da raça
 	bool demo = false;
 	World world;
 	int me = 0; // jogador desta tela
@@ -183,6 +184,7 @@ private:
 	void toggle(Rect r, int id, const std::string &label, bool on);
 	void costLine(float x, float y, float size, const Cost &c, bool check);
 	void drawIcon(Code item, Rect r, bool enabled);
+	void drawHeroFace(Rect r, Color tint = {});
 	void drawActionIcon(int icon, Rect r, bool enabled);
 	void resIcon(int res, float x, float y, float size);
 	std::string whyText(Why w, Code missing) const;

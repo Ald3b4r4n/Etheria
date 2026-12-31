@@ -14,10 +14,11 @@ struct MatchConfig {
 	GameSetup setup;
 	Quest quest;
 	int me = 0;
+	int portrait = -1; // retrato escolhido entre os do jogo; -1 = o da raça
 };
 Goal goalOf(const std::string &name);
 MatchConfig readMatch(const Ini &match, const Ini &hero);
 /// Abre a pasta do jogo mais os mods de <user>/mods.
 bool openData(Vfs &vfs, const std::string &data, const std::string &user);
-/// Escreve em `out` o que o aplicativo mostra antes da partida: mapas, raças e imagens.
+/// Escreve em `out` o que o aplicativo mostra antes da partida: mapas, raças, imagens e sons.
 bool exportCatalog(const std::string &data, const std::string &user, const std::string &out, std::string &error);

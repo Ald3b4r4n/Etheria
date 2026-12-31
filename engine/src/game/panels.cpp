@@ -513,7 +513,7 @@ void Game::panelHero(Rect r)
 	}
 	const float ps = 230 * S;
 	r_.gradient(r.x, r.y, ps, ps, rgb(0x3A3228), rgb(0x14100C));
-	art_->portrait(world.unit(*e).art, r.x, r.y, ps, p.color);
+	drawHeroFace({ r.x, r.y, ps, ps });
 	float y = r.y + ps + 14 * S;
 	t_.draw(Font::Title, 27 * S, r.x + ps / 2, y, t_.fit(Font::Title, 27 * S, p.heroSetup.name.empty() ? rules_.nameOf(world.codeOf(*e)) : p.heroSetup.name, ps + 30 * S), kAmber, Align::Center);
 	y += 40 * S;

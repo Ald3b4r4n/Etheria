@@ -1,22 +1,29 @@
 package io.github.ald3b4r4n.etheria.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -46,14 +53,18 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.ald3b4r4n.etheria.core.Catalog
@@ -63,12 +74,13 @@ import io.github.ald3b4r4n.etheria.core.campaign.CampaignState
 import io.github.ald3b4r4n.etheria.core.campaign.Deed
 import io.github.ald3b4r4n.etheria.core.campaign.DeedKind
 import io.github.ald3b4r4n.etheria.core.campaign.Place
+import io.github.ald3b4r4n.etheria.core.campaign.Relations
 import io.github.ald3b4r4n.etheria.core.campaign.attitude
 import io.github.ald3b4r4n.etheria.core.tr
 import io.github.ald3b4r4n.etheria.ui.AppState
 import io.github.ald3b4r4n.etheria.ui.CampaignHost
 import io.github.ald3b4r4n.etheria.ui.DataState
-import io.github.ald3b4r4n.etheria.ui.components.RaceImage
+import io.github.ald3b4r4n.etheria.ui.Trip
 import io.github.ald3b4r4n.etheria.ui.components.CardHeader
 import io.github.ald3b4r4n.etheria.ui.components.ChoiceChips
 import io.github.ald3b4r4n.etheria.ui.components.ConfirmDialog
@@ -78,6 +90,7 @@ import io.github.ald3b4r4n.etheria.ui.components.EtheriaCard
 import io.github.ald3b4r4n.etheria.ui.components.Framed
 import io.github.ald3b4r4n.etheria.ui.components.FullDialog
 import io.github.ald3b4r4n.etheria.ui.components.GoldButton
+import io.github.ald3b4r4n.etheria.ui.components.GoldProgressBar
 import io.github.ald3b4r4n.etheria.ui.components.IconBadge
 import io.github.ald3b4r4n.etheria.ui.components.Muted
 import io.github.ald3b4r4n.etheria.ui.components.OutlineButton
@@ -117,15 +130,15 @@ private fun SlotList(host: CampaignHost, c: Campaign, catalog: Catalog, slots: L
     Page {
         SectionTitle(tr("Campanha", "Campaña", "Campaign"))
         Text(
-            tr("Viaje por Etheria, faça alianças, junte um séquito e descubra o que saiu do portal da Ilha Partida. Cada campanha tem o seu próprio herói, e os textos da história aparecem no idioma da sua cópia do jogo.",
-                "Viaja por Etheria, haz alianzas, reúne un séquito y descubre qué salió del portal de la Isla Partida. Cada campaña tiene su propio héroe, y los textos de la historia aparecen en el idioma de tu copia del juego.",
-                "Travel across Etheria, forge alliances, gather a retinue and find out what came through the portal on the Sundered Isle. Each campaign has its own hero, and the story appears in the language of your copy of the game."),
+            tr("Viaje por Etheria, faça alianças, junte um séquito e descubra o que saiu do portal da Ilha Partida. Cada campanha tem o seu próprio herói.",
+                "Viaja por Etheria, haz alianzas, reúne un séquito y descubre qué salió del portal de la Isla Partida. Cada campaña tiene su propio héroe.",
+                "Travel across Etheria, forge alliances, gather a retinue and find out what came through the portal on the Sundered Isle. Each campaign has its own hero."),
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         slots.forEachIndexed { i, s ->
             EtheriaCard(Modifier.fillMaxWidth().clickable { if (s != null) host.open(i + 1) else creating = i + 1 }, highlight = s != null) {
                 Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (s == null) IconBadge(Icons.Rounded.Add, size = 72.dp) else RaceImage(catalog, raceLetter(s.race), 72.dp)
+                    if (s == null) IconBadge(Icons.Rounded.Add, size = 72.dp) else HeroFace(catalog, raceLetter(s.race), s.hero.portrait, 72.dp)
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
                         if (s == null) {
@@ -139,14 +152,14 @@ private fun SlotList(host: CampaignHost, c: Campaign, catalog: Catalog, slots: L
                     }
                 }
                 if (s != null) Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
-                    DangerButton(tr("Excluir campanha", "Eliminar campaña", "Delete campaign"), { deleting = i + 1 })
+                    DangerButton(tr("Excluir", "Eliminar", "Delete"), { deleting = i + 1 })
                     GoldButton(tr("Continuar", "Continuar", "Continue"), { host.open(i + 1) }, icon = Icons.Rounded.PlayArrow)
                 }
             }
         }
     }
-    if (creating > 0) NewCampaign(catalog, wide, { creating = 0 }) { name, race, level ->
-        host.begin(creating, name, race, level)
+    if (creating > 0) NewCampaign(catalog, wide, { creating = 0 }) { name, race, level, portrait ->
+        host.begin(creating, name, race, level, portrait)
         creating = 0
     }
     if (deleting > 0) slots[deleting - 1]?.let { s ->
@@ -166,37 +179,34 @@ private fun DeleteCampaign(s: CampaignState, onDismiss: () -> Unit, onDelete: ()
     tr("Excluir", "Eliminar", "Delete"), onDismiss, onDelete,
 )
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun NewCampaign(catalog: Catalog, wide: Boolean, onDismiss: () -> Unit, onCreate: (String, Int, Level) -> Unit) {
+private fun NewCampaign(catalog: Catalog, wide: Boolean, onDismiss: () -> Unit, onCreate: (String, Int, Level, Int) -> Unit) {
     var name by remember { mutableStateOf("") }
     var race by remember { mutableIntStateOf(0) }
     var level by remember { mutableStateOf(Level.NORMAL) }
+    var portrait by remember { mutableIntStateOf(-1) }
     FullDialog(onDismiss) {
         Column(Modifier.padding(16.dp)) {
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(tr("Nova campanha", "Nueva campaña", "New campaign"), style = MaterialTheme.typography.headlineSmall)
-                OutlinedTextField(
-                    name, { v -> name = v.filter { it >= ' ' && it != '=' }.take(24) }, Modifier.fillMaxWidth(), singleLine = true, shape = CutCornerShape(6.dp),
-                    label = { Text(tr("Nome do herói", "Nombre del héroe", "Hero's name")) },
-                )
-                ChoiceChips(tr("Dificuldade", "Dificultad", "Difficulty"), Level.entries.map { it to it.label }, level) { level = it }
-                Text(tr("Raça: ${raceName(catalog, race)}", "Raza: ${raceName(catalog, race)}", "Race: ${raceName(catalog, race)}"), Modifier.padding(horizontal = 18.dp), style = MaterialTheme.typography.titleSmall)
-                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (i in 0 until 16) {
-                        Column(Modifier.width(if (wide) 92.dp else 74.dp).clickable { race = i }, horizontalAlignment = Alignment.CenterHorizontally) {
-                            RaceImage(catalog, raceLetter(i), if (wide) 80.dp else 66.dp, border = if (i == race) Brand.GoldLight else Brand.GoldDark,
-                                modifier = if (i == race) Modifier.border(3.dp, Brand.gold, CutCornerShape(5.dp)) else Modifier)
-                            Text(raceName(catalog, i), style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center, maxLines = 2, minLines = 2,
-                                color = if (i == race) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
+                Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    HeroFace(catalog, raceLetter(race), portrait, 112.dp)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            name, { v -> name = v.filter { it >= ' ' && it != '=' }.take(24) }, Modifier.fillMaxWidth(), singleLine = true, shape = CutCornerShape(6.dp),
+                            label = { Text(tr("Nome do herói", "Nombre del héroe", "Hero's name")) },
+                        )
+                        PortraitButton(catalog, raceLetter(race), portrait) { portrait = it }
                     }
                 }
+                ChoiceChips(tr("Dificuldade", "Dificultad", "Difficulty"), Level.entries.map { it to it.label }, level) { level = it }
+                Text(tr("Raça: ${raceName(catalog, race)}", "Raza: ${raceName(catalog, race)}", "Race: ${raceName(catalog, race)}"), Modifier.padding(horizontal = 18.dp), style = MaterialTheme.typography.titleSmall)
+                RaceGrid(catalog, raceLetter(race), wide) { id -> race = Relations.LETTERS.indexOf(id) }
                 Muted(tr("A raça decide as suas tropas e como os outros povos recebem o herói no começo.", "La raza decide tus tropas y cómo reciben al héroe los demás pueblos al comienzo.", "Your race decides your troops and how other peoples see the hero at the start."))
             }
             Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 OutlineButton(tr("Cancelar", "Cancelar", "Cancel"), onDismiss)
-                GoldButton(tr("Partir", "Partir", "Set out"), { onCreate(name.ifBlank { tr("Herói", "Héroe", "Hero") }, race, level) }, Modifier.weight(1f), icon = Icons.Rounded.PlayArrow)
+                GoldButton(tr("Partir", "Partir", "Set out"), { onCreate(name.ifBlank { tr("Herói", "Héroe", "Hero") }, race, level, portrait) }, Modifier.weight(1f), icon = Icons.Rounded.PlayArrow)
             }
         }
     }
@@ -219,12 +229,13 @@ private fun Journey(host: CampaignHost, c: Campaign, catalog: Catalog, s: Campai
     var tab by remember { mutableStateOf(Tab.MAP) }
     var deleting by remember { mutableStateOf(false) }
     val slot by host.slot.collectAsState()
+    val trip by host.trip.collectAsState()
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton({ host.close() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, tr("Campanhas", "Campañas", "Campaigns")) }
             Column(Modifier.weight(1f)) {
                 Text(s.hero.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Muted("${date(s.time)} · ${episodeText(s)}")
+                Muted("${date(s.time + daysGone(trip))} · ${episodeText(s)}")
             }
             Icon(Icons.Rounded.Paid, null, Modifier.size(20.dp), tint = Brand.Gold)
             Spacer(Modifier.width(6.dp))
@@ -265,15 +276,59 @@ private fun Journey(host: CampaignHost, c: Campaign, catalog: Catalog, s: Campai
 private fun MapTab(host: CampaignHost, c: Campaign, catalog: Catalog, s: CampaignState, wide: Boolean) {
     var chosen by remember(s.place) { mutableStateOf(s.place) }
     val place = c.data.places[chosen] ?: c.data.places.getValue(s.place)
-    if (wide) {
-        Row(Modifier.fillMaxSize().padding(10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            WorldMap(catalog, c, s, place.code, Modifier.weight(0.6f).fillMaxHeight()) { chosen = it }
-            Column(Modifier.weight(0.4f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) { PlacePanel(host, c, catalog, s, place) }
+    val trip by host.trip.collectAsState()
+    // Na estrada o mapa ocupa tudo, como no original: o painel sai de lado (ou para baixo) e volta na chegada.
+    val away by animateFloatAsState(if (trip != null) 1f else 0f, tween(320))
+    val pick: (String) -> Unit = { if (trip == null) chosen = it else host.hurry() }
+    val density = LocalDensity.current
+    var card by remember { mutableStateOf(0.dp) } // a altura do cartão da viagem, que fica embaixo do mapa
+    BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = if (wide) 10.dp else 0.dp).clipToBounds()) {
+        val gone = away > 0.999f
+        if (wide) {
+            val side = maxWidth * 0.4f
+            WorldMap(catalog, c, s, place.code, trip, Modifier.height(maxHeight - card * away).width(maxWidth - side * (1 - away)), pick)
+            if (!gone) Column(Modifier.align(Alignment.TopEnd).offset(x = side * away).width(side).fillMaxHeight().padding(start = 12.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) { PlacePanel(host, c, catalog, s, place) }
+        } else {
+            val low = maxHeight * 0.54f
+            WorldMap(catalog, c, s, place.code, trip, Modifier.fillMaxWidth().height(maxHeight - low * (1 - away) - card * away), pick)
+            if (!gone) Column(Modifier.align(Alignment.BottomCenter).offset(y = low * away).fillMaxWidth().height(low).verticalScroll(rememberScrollState()).padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { PlacePanel(host, c, catalog, s, place) }
         }
-    } else {
-        Column(Modifier.fillMaxSize().padding(horizontal = 10.dp)) {
-            WorldMap(catalog, c, s, place.code, Modifier.fillMaxWidth().weight(0.46f)) { chosen = it }
-            Column(Modifier.fillMaxWidth().weight(0.54f).verticalScroll(rememberScrollState()).padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { PlacePanel(host, c, catalog, s, place) }
+        TripCard(c, trip, Modifier.align(Alignment.BottomCenter).onSizeChanged { if (it.height > 0) card = with(density) { it.height.toDp() } }.padding(vertical = 10.dp).widthIn(max = 460.dp))
+    }
+}
+
+/** Quantos dias da viagem já passaram. */
+@Composable
+private fun daysGone(trip: Trip?): Int {
+    val days by produceState(0, trip) {
+        value = 0
+        while (trip != null) withFrameNanos { value = (trip.at(System.nanoTime()) * trip.road.days).toInt() }
+    }
+    return if (trip == null) 0 else days
+}
+
+/** Para onde se vai e em que dia da viagem se está. */
+@Composable
+private fun TripCard(c: Campaign, trip: Trip?, modifier: Modifier) {
+    var shown by remember { mutableStateOf(trip) }
+    if (trip != null) shown = trip
+    AnimatedVisibility(trip != null, modifier, enter = fadeIn() + slideInVertically { it }, exit = fadeOut()) {
+        val t = shown ?: return@AnimatedVisibility
+        val done by produceState(0f, t) { while (true) withFrameNanos { value = t.at(System.nanoTime()) } }
+        val name = c.data.places[t.road.to]?.name.orEmpty()
+        Column(
+            Modifier.fillMaxWidth().clip(CutShape).background(Color(0xE6120D09)).border(1.dp, Brand.gold, CutShape).padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(if (t.road.sea) Icons.Rounded.DirectionsBoat else Icons.AutoMirrored.Rounded.DirectionsWalk, null, tint = if (t.road.sea) Brand.Ether else Brand.Gold)
+                Spacer(Modifier.width(10.dp))
+                Text(tr("A caminho: $name", "De camino: $name", "On the way: $name"), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = Brand.GoldLight, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.width(10.dp))
+                val day = (done * t.road.days).toInt().coerceIn(0, t.road.days)
+                Text(tr("Dia $day de ${t.road.days}", "Día $day de ${t.road.days}", "Day $day of ${t.road.days}"), style = MaterialTheme.typography.labelLarge, color = Color(0xFFF0E6D4))
+            }
+            GoldProgressBar(done)
         }
     }
 }
@@ -301,7 +356,7 @@ private fun ColumnScope.PlacePanel(host: CampaignHost, c: Campaign, catalog: Cat
     val road = c.roads(s).firstOrNull { it.to == place.code }
     if (!here) {
         if (road != null) GoldButton(
-            tr("Viajar", "Viajar", "Travel"), { host.act(show = false) { r, now -> r.travel(now, place.code) } }, Modifier.fillMaxWidth(),
+            tr("Viajar", "Viajar", "Travel"), { host.travel(place.code) }, Modifier.fillMaxWidth(),
             icon = if (road.sea) Icons.Rounded.DirectionsBoat else Icons.AutoMirrored.Rounded.DirectionsWalk, subtitle = travelText(road.days, road.sea),
         ) else Muted(tr("Longe demais para ir direto: viaje de lugar em lugar.", "Demasiado lejos para ir directo: viaja de lugar en lugar.", "Too far to go directly: travel from place to place."))
     }
@@ -309,14 +364,14 @@ private fun ColumnScope.PlacePanel(host: CampaignHost, c: Campaign, catalog: Cat
     if (!here) return
     val deeds = c.deeds(s)
     if (deeds.isEmpty()) Muted(tr("Não há nada a fazer aqui por enquanto.", "No hay nada que hacer aquí por ahora.", "There is nothing to do here for now."))
-    deeds.forEach { d -> DeedCard(d) { DeedChoice.open(d) } }
+    deeds.forEach { d -> DeedCard(d) { host.announce(d); DeedChoice.open(d) } }
     val roads = c.roads(s)
     if (roads.isNotEmpty()) {
         SectionTitle(tr("Caminhos", "Caminos", "Roads"))
         roads.forEach { r ->
             val to = c.data.places.getValue(r.to)
             val feeling = attitude(s.relation(to.owner))
-            Row(Modifier.fillMaxWidth().clip(CutShape).clickable { host.act(show = false) { rules, now -> rules.travel(now, r.to) } }.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().clip(CutShape).clickable { host.travel(r.to) }.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(if (r.sea) Icons.Rounded.DirectionsBoat else Icons.AutoMirrored.Rounded.DirectionsWalk, null, tint = if (r.sea) Brand.Ether else Brand.Gold)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {

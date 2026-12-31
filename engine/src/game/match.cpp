@@ -2,7 +2,9 @@
 #include "game/art.h"
 #include "game/lang.h"
 
+#include <atomic>
 #include <filesystem>
+#include <thread>
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #define STB_IMAGE_WRITE_STATIC
 #ifdef __GNUC__
@@ -48,7 +50,7 @@ MatchConfig readMatch(const Ini &m, const Ini &own)
 	c.quest = { m.str("campaign"), m.str("slot"), m.str("title"), m.str("text") };
 	const Ini &hero = c.quest.on() ? m : own; // na campanha o herói vem junto com a batalha
 	const std::string h = c.quest.on() ? "hero." : "";
-	c.map = m.str("map"), c.load = m.str("load");
+	c.map = m.str("map"), c.load = m.str("load"), c.portrait = std::clamp(m.num("portrait", -1), -1, 99);
 	GameSetup &g = c.setup;
 	g.resources = std::clamp(m.num("resources", 500), 0, 20000);
 	g.heroes = m.num("heroes", 1), g.explored = m.num("explored", 0);
@@ -147,6 +149,11 @@ void sheetPng(const Vfs &vfs, const std::string &name, const std::string &path, 
 	Image im = decodeImage(vfs.read(name), key);
 	if (im) png(path, im.w, im.h, im.rgba);
 }
+/// O herói andando, para o mapa da campanha.
+void walkPng(const Vfs &vfs, const UnitDef &u, bool remade, const std::string &path)
+{
+	if (Image im = Art::strip(vfs, u.art, u.anims, remade); im) png(path, im.w, im.h, im.rgba);
+}
 } // namespace
 
 bool exportCatalog(const std::string &data, const std::string &user, const std::string &out, std::string &error)
@@ -164,6 +171,8 @@ bool exportCatalog(const std::string &data, const std::string &user, const std::
 	std::error_code ec;
 	fs::create_directories(fs::path(out + "/maps"), ec), fs::create_directories(fs::path(out + "/races"), ec), fs::create_directories(fs::path(out + "/art"), ec);
 	fs::create_directories(fs::path(out + "/units"), ec), fs::create_directories(fs::path(out + "/campaign"), ec);
+	fs::create_directories(fs::path(out + "/portraits"), ec), fs::create_directories(fs::path(out + "/sounds"), ec);
+	std::vector<std::pair<std::string, const UnitDef *>> walkers;
 	std::string j = "{\n\"version\": 2,\n\"races\": [\n";
 	bool first = true;
 	for (size_t i = 0; i < races().size(); i++) {
@@ -174,6 +183,7 @@ bool exportCatalog(const std::string &data, const std::string &user, const std::
 		std::string id(1, r.letter);
 		portraitPng(vfs, rules.units[size_t(h)].art, out + "/races/" + id + ".png");
 		portraitPng(vfs, rules.builds[size_t(k)].art, out + "/races/" + id + "_keep.png");
+		walkers.emplace_back(id, rules.units.data() + h);
 		std::string army;
 		int n = 0;
 		for (const UnitDef &u : rules.units)
@@ -182,6 +192,16 @@ bool exportCatalog(const std::string &data, const std::string &user, const std::
 		first = false;
 	}
 	j += "\n],\n\"army\": [\n";
+	// As folhas do herói andando são a parte demorada: saem em paralelo com o resto.
+	std::atomic<size_t> next { 0 };
+	std::vector<std::thread> crew;
+	for (int n = std::clamp(int(std::thread::hardware_concurrency()) - 2, 1, 4); n > 0; n--)
+		crew.emplace_back([&] {
+			for (size_t i; (i = next++) < walkers.size() * 2;) {
+				const auto &[race, u] = walkers[i / 2];
+				walkPng(vfs, *u, i % 2, out + "/campaign/walk_" + race + (i % 2 ? "_new.png" : ".png"));
+			}
+		});
 	first = true;
 	for (const UnitDef &u : rules.units) {
 		if (u.hero) continue;
@@ -220,5 +240,11 @@ bool exportCatalog(const std::string &data, const std::string &user, const std::
 		if (Image im = decodeImage(vfs.read(n), false)) png(out + "/art/" + lower(std::string(n, strlen(n) - 4)) + ".png", im.w, im.h, im.rgba);
 	for (const char *n : { "WorldMap", "CampaignLocation", "CampaignMercenaries", "CampaignXP", "Items" })
 		sheetPng(vfs, std::string(n) + ".bmp", out + "/campaign/" + lower(n) + ".png", strcmp(n, "WorldMap") != 0);
+	for (std::thread &t : crew) t.join();
+	for (int i = 0; i < 100; i++)
+		if (const std::string n = fmt("Portrait%02d.bmp", i); vfs.has(n)) sheetPng(vfs, n, out + fmt("/portraits/%02d.png", i), false);
+	// Os sons do mapa da campanha original.
+	for (const char *n : { "Land", "Sail", "Ambush", "Merchant", "Tavern", "Message", "Battle", "Retinue", "XP" })
+		if (const Bytes b = vfs.read(std::string(n) + ".wav"); !b.empty()) writeFile(out + "/sounds/" + lower(n) + ".wav", b.data(), b.size());
 	return writeFile(out + "/catalog.json", j.data(), j.size());
 }

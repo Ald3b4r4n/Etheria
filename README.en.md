@@ -70,8 +70,9 @@ items, quests and story. The campaign narration stays in English, as in your cop
 ## What works
 
 - **Campaign**: the game's story, with the map of Etheria, 42 places, battles with dialogue and objectives,
-  ambushes, a retinue, mercenaries, items, blessings, shops and your standing with the 16 races. Three campaigns
-  can be kept, at four difficulty levels. Text and narration come from your copy of the game.
+  ambushes, a retinue, mercenaries, items, blessings, shops and your standing with the 16 races. You watch your
+  hero travel the map, on foot or by ship. Three campaigns can be kept, at four difficulty levels. Text and
+  narration come from your copy of the game.
 - **Skirmish** on the game's maps, with up to 8 sides, teams, 17 races and several AI levels.
 - **Demon Hunters**, a race born in Etheria: 7 troops, 7 buildings, a tower, voices in three languages and
   Antonius Ravel, from the game Mistress of Blood, as their hero.
@@ -81,7 +82,8 @@ items, quests and story. The campaign narration stays in English, as in your cop
 - **Economy and base**: the four resources, mines, conversion, building, castle levels, towers, walls and each
   race's research.
 - **Army**: troops of every race, with stats read from your files, experience, spells and groups.
-- **A hero who carries over from one battle to the next**, with levels, attributes and a class.
+- **A hero who carries over from one battle to the next**, with levels, attributes, a class and one of the
+  original game's 90 portraits.
 - **Saved games**, quick saves and autosaves. Saves, campaigns and heroes can be deleted and started over.
 - **Mods**: races, troops, buildings, maps and pictures in text files and PNG. See [docs/MODS.md](docs/MODS.md)
   (in Portuguese).

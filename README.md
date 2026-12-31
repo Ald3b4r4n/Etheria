@@ -70,8 +70,9 @@ itens, missões e história. A narração da campanha continua em inglês, como 
 ## O que funciona
 
 - **Campanha**: a história do jogo, com o mapa de Etheria, 42 lugares, batalhas com conversas e
-  objetivos, emboscadas, séquito, mercenários, itens, bênçãos, lojas e a relação com as 16 raças. São três
-  campanhas guardadas, em quatro dificuldades. Os textos e a narração saem da sua cópia do jogo.
+  objetivos, emboscadas, séquito, mercenários, itens, bênçãos, lojas e a relação com as 16 raças. O herói
+  viaja pelo mapa à vista, a pé ou de barco. São três campanhas guardadas, em quatro dificuldades. Os textos e
+  a narração saem da sua cópia do jogo.
 - **Batalha avulsa** nos mapas do jogo, com até 8 lados, times, 17 raças e a máquina em vários
   níveis de dificuldade.
 - **Caçadores de Demônios**, a raça que nasceu no Etheria: 7 tropas, 7 construções, torre, vozes nas três línguas
@@ -83,7 +84,8 @@ itens, missões e história. A narração da campanha continua em inglês, como 
   muros e pesquisas de cada raça.
 - **Exército**: tropas de todas as raças, atributos lidos dos seus arquivos, experiência, magias e
   grupos.
-- **Herói que continua de uma batalha para a outra**, com nível, atributos e classe.
+- **Herói que continua de uma batalha para a outra**, com nível, atributos, classe e um dos
+  90 retratos do jogo original.
 - **Partidas salvas**, salvamento rápido e automático. Partidas, campanhas e heróis podem ser apagados e
   recomeçados.
 - **Mods**: raças, tropas, prédios, mapas e imagens em arquivos de texto e PNG. Veja
