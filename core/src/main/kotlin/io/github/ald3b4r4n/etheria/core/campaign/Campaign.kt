@@ -4,7 +4,7 @@ import io.github.ald3b4r4n.etheria.core.Catalog
 import io.github.ald3b4r4n.etheria.core.Hero
 import io.github.ald3b4r4n.etheria.core.IniFile
 import io.github.ald3b4r4n.etheria.core.Level
-import io.github.ald3b4r4n.etheria.core.Magic
+import io.github.ald3b4r4n.etheria.core.HeroBook
 import io.github.ald3b4r4n.etheria.core.MapSeat
 import io.github.ald3b4r4n.etheria.core.Pack
 import java.util.zip.CRC32
@@ -40,8 +40,8 @@ data class BattlePlan(
 /** As regras da campanha (docs/REGRAS.md). Não guarda nada: cada jogada recebe um estado e devolve o próximo. */
 class Campaign(val data: CampaignData, private val catalog: Catalog) {
 
-    fun begin(name: String, race: Int, level: Level, seed: Int): CampaignState {
-        val s = CampaignState(Hero(name = name, points = 2), race, level, seed, vars = data.globals, journal = listOf(Entry(0, "", "prologue")))
+    fun begin(name: String, race: Int, level: Level, seed: Int, cls: String = HeroBook.FIRST): CampaignState {
+        val s = CampaignState(Hero.create(name, Relations.LETTERS[race].toString(), cls), race, level, seed, vars = data.globals, journal = listOf(Entry(0, "", "prologue")))
         return arrive(s, CampaignData.START)
     }
 
@@ -250,6 +250,9 @@ class Campaign(val data: CampaignData, private val catalog: Catalog) {
     /** Tira o item de onde ele estiver. */
     fun take(s: CampaignState, item: Int): CampaignState = s.copy(pack = s.pack - item, worn = s.worn - item)
 
+    /** Troca o herói e o povo que ele comanda. */
+    fun reborn(s: CampaignState, race: Int): CampaignState = s.copy(race = race, hero = if (s.hero.cls.isEmpty()) s.hero else s.hero.recast(Relations.LETTERS[race].toString(), s.hero.cls))
+
     /** Muda como os povos [sides] veem o herói; caminhos que dependiam disso aparecem na hora. */
     fun regard(s: CampaignState, sides: Collection<Int>, value: Int): CampaignState =
         look(s.copy(relations = s.relations.mapIndexed { i, old -> if (i in sides) value.coerceIn(-REGARD, REGARD) else old }))
@@ -351,7 +354,9 @@ class Campaign(val data: CampaignData, private val catalog: Catalog) {
             ini.set("$p.heroname", f.heroName)
         }
         s.hero.copy(pack = Pack(Gear.places(data, s.worn), potions = s.hero.pack.potions)).write(ini, "hero.")
-        ini.set("hero.bonus", Gear.blessings(data, s).joinToString(","))
+        val gifts = Gear.blessings(data, s)
+        ini.set("hero.bonus", gifts.bonus.joinToString(","))
+        ini.set("hero.gifts", gifts.skills.entries.joinToString(",") { "${it.key}:${it.value}" })
         ini.save()
         return s.copy(crowns = maxOf(0, s.crowns - plan.deed.entry), pending = pending, veterans = emptyList())
     }
@@ -371,11 +376,8 @@ class Campaign(val data: CampaignData, private val catalog: Catalog) {
     fun finish(s: CampaignState, slot: Int, result: IniFile): Outcome? {
         val p = s.pending ?: return null
         if (result.string("campaign") != token(slot, p)) return null
-        val h = s.hero.copy(
-            level = result.int("hero.level", s.hero.level), xp = result.string("hero.xp").toIntOrNull() ?: s.hero.xp, points = result.int("hero.points", s.hero.points),
-            attributes = List(4) { result.int("hero.attr$it", s.hero.attributes[it]) },
-            // Um resultado gravado antes da 0.14 não fala de itens nem de magias: fica tudo como estava.
-            spells = if ("hero.spells" in result.values) Magic.decode(result.string("hero.spells")) else s.hero.spells,
+        // Um resultado gravado por uma versão antiga não fala de tudo: o resto fica como estava.
+        val h = s.hero.reread(result, "hero.").copy(
             pack = if ("hero.potions" in result.values) Pack(potions = Pack.read(result, "hero.").potions) else s.hero.pack,
         )
         val back = Soldier.decode(result.string("retinue")).filter { it.first > 0 }.associate { it.first - 1 to it.second }

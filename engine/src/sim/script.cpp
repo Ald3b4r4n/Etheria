@@ -217,7 +217,7 @@ std::vector<Troop> World::troopsOf(int player, bool retinue) const
 	std::vector<Troop> out;
 	for (int i : alive) {
 		const Ent &e = ents[size_t(i)];
-		if (e.kind != Kind::Unit || e.owner != player || e.hero || (e.tag > 0) != retinue || (!retinue && (unit(e).abilities & kBuilder))) continue;
+		if (e.kind != Kind::Unit || e.owner != player || e.hero || e.fades || (e.tag > 0) != retinue || (!retinue && (unit(e).abilities & kBuilder))) continue;
 		const std::string *name = titleOf(e);
 		out.push_back({ codeOf(e), e.level, e.xp, e.tag, name ? *name : "" });
 	}
@@ -240,7 +240,7 @@ void World::checkVictory()
 	std::array<bool, kMaxPlayers> house {}, keep {}, army {}, any {};
 	for (int i : alive) {
 		const Ent &e = ents[size_t(i)];
-		if (e.owner >= kNeutral) continue;
+		if (e.owner >= kNeutral || e.fades) continue; // o que é de magia não segura ninguém no jogo
 		any[e.owner] = true;
 		if (e.kind == Kind::Unit) {
 			army[e.owner] = true;

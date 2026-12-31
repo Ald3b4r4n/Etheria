@@ -88,9 +88,9 @@ itens, missões e história. A narração da campanha continua em inglês, como 
   muros e pesquisas de cada raça.
 - **Exército**: tropas de todas as raças, atributos lidos dos seus arquivos, experiência, magias,
   grupos, formações, atitudes, guarda e produção contínua.
-- **Herói que continua de uma batalha para a outra**, com nível, atributos, classe e um dos
-  90 retratos do jogo original.
-- **18 magias**, cada uma com visual próprio.
+- **Herói que continua de uma batalha para a outra**, com raça, uma das 28 classes, atributos, dez habilidades que
+  abrem com o nível e um dos 90 retratos do jogo original.
+- **As 130 magias** das 13 escolas, com livro de magias e efeitos próprios.
 - **Trapaças** na partida e fora dela: dinheiro, itens, magias, pontos de exército, amizade com os povos e o
   herói. Dá para desligar em **Ajustes**.
 - **Partidas salvas**, salvamento rápido e automático. Partidas, campanhas e heróis podem ser apagados e
@@ -100,7 +100,6 @@ itens, missões e história. A narração da campanha continua em inglês, como 
 
 ## O que ainda não existe
 
-- As 28 classes de herói, suas habilidades e as outras 112 magias do original.
 - Jogo em rede e editor de mapas.
 - Um comportamento idêntico ao original: as fórmulas de combate, as magias e a máquina foram escritas
   para este motor. As diferenças estão em [docs/REGRAS.md](docs/REGRAS.md).
@@ -131,6 +130,7 @@ O mundo é desenhado em 1:1 e ampliado na placa de vídeo até a resolução da 
 | Mandar tropas pelo minimapa | botão direito nele | Mover ou Atacar, e tocar nele |
 | Aproximar | roda | pinça |
 | Bolsa do herói e poções | I, H e M | botões acima do minimapa |
+| Ficha do herói e livro de magias | F6 e F7 | botão Pontos do herói e o livro no menu de magias |
 | Treinar sem parar | botão direito na tropa da grade | botão da espiral e a tropa |
 | Herói, construtor parado, exército | F1, F2, F3 | botões na tela |
 | Ver o raio de comando do herói | R | botão do anel |

@@ -155,7 +155,7 @@ class CoreTest {
     fun battleRulesAreWritten() = temp { dir ->
         val catalog = Catalog(dir, listOf(Race("H", "Knights", "Lord", emptyList()), Race("D", "Dwarves", "Thane", emptyList())), listOf(GameMap("A.SCN", "A", 3, 64, 64)))
         val ini = IniFile(File(dir, "match.ini"))
-        fun written(b: Battle) = ini.also { b.write(it, catalog, Random(1), guest = "Ana"); it.reload() }
+        fun written(b: Battle) = ini.also { b.write(it, catalog, Random(1), hero = Hero.create("Ana", "E", "healer")); it.reload() }
         val plain = Battle(map = "A.SCN").fit(3)
         assertEquals(plain, Battle.decode("A.SCN|500|1|0|" + plain.seats.joinToString(",") { "${it.race}:${it.team}:${it.color}:${it.level.ordinal}:${if (it.open) 1 else 0}" }))
         assertNull(Battle.decode("A.SCN|500"))
@@ -234,20 +234,58 @@ class CoreTest {
         assertEquals(-1, h.portrait) // sem escolha, vale o retrato da raça
         h.copy(portrait = 57).save(f)
         assertEquals(57, Hero.load(f).portrait)
-        val wizard = h.copy(spells = setOf(Magic.ARMAGEDDON, Magic.FIRE_RING))
+        val wizard = Hero.create("Ana", "E", "healer").copy(omni = true)
         wizard.save(f)
-        assertEquals("6,17", IniFile(f).string("spells")) // os números do motor
+        assertEquals(listOf("E", "healer", "1"), listOf("race", "class", "skillpoints").map(IniFile(f)::string))
         assertEquals(wizard, Hero.load(f))
         val packed = wizard.copy(pack = Pack(List(Pack.WORN) { it }, listOf(7, 9), listOf(4, 0)))
         packed.save(f)
         assertEquals(packed, Hero.load(f))
-        assertEquals(setOf(Magic.STUN), Magic.decode("9, 3,,x,99")) // as que todo herói sabe e as que não existem ficam de fora
+        assertEquals(mapOf(10 to 3, 7 to 99), Hero.decodeSkills("10:3, ,7:400,x:1,0:5"))
+    }
+
+    /** A tabela dos heróis é a do motor; a mesma habilidade na raça e na classe junta os pontos. */
+    @Test
+    fun heroBook() {
+        assertEquals(28, HeroBook.classes.size)
+        assertEquals(listOf(7, 5, 7, 9), Calling.entries.map { c -> HeroBook.classes.count { HeroBook.calling(it) == c } })
+        assertEquals(listOf(1, 4, 7, 8), HeroBook.attributes("E", "healer"))
+        val healer = HeroBook.skillsOf("E", "healer")
+        assertEquals(SkillSlot(10, 1, 5), healer.single { it.skill == 10 }) // 0 da raça, 3 da classe e mais 2
+        assertEquals(healer, healer.sortedBy { it.opens })
+        assertEquals("+20 de vida", HeroBook.text(2, 2))
+        assertEquals("+10 de vida", HeroBook.text(2, 0))
+        assertEquals(100, HeroBook.mana(22, 9))
+        for (race in "HDUBMOEWKFAVPLRGXZ") for (cls in HeroBook.classes) assertTrue(HeroBook.skillsOf("$race", cls).let { s -> s.size in 6..10 && s.map { it.skill }.distinct().size == s.size && s.any { it.opens == 1 } }, "$race $cls")
+    }
+
+    /** Trocar de raça ou de classe devolve o que foi gasto; um herói antigo troca as magias por pontos de habilidade. */
+    @Test
+    fun heroIsRecast() = temp { dir ->
+        val fresh = Hero.create("Ana", "E", "healer")
+        assertEquals(1 to 1, fresh.points to fresh.skillPoints)
+        val grown = fresh.atLevel(6).spend(2).spend(2).learn(10).learn(10).learn(10)
+        assertEquals(listOf(4, 3, 8), listOf(grown.points, grown.skillPoints, grown.slots.single { it.skill == 10 }.points))
+        assertEquals(grown, grown.learn(3)) // só abre no nível 25
+        assertEquals(fresh.atLevel(6), grown.recast("E", "healer"))
+        val orc = grown.recast("O", "warrior")
+        assertEquals(listOf(6, 6, 6), listOf(orc.level, orc.points, orc.skillPoints))
+        assertEquals(HeroBook.attributes("O", "warrior"), orc.attributes)
+
+        val f = File(dir, "hero.ini")
+        f.writeText("name=Bia\nlevel=5\nxp=400\npoints=2\nattr0=9\nattr1=3\nattr2=5\nattr3=3\nspells=8,15,17\nwins=4\n")
+        val old = Hero.load(f)
+        assertEquals(listOf("", 3, 9), listOf(old.cls, old.skillPoints, old.attributes[0]))
+        assertTrue(old.slots.isEmpty())
+        old.save(f)
+        val now = Hero.load(f).recast("H", "archmage")
+        assertEquals(listOf(5, 5, 8, 400, 4), listOf(now.level, now.points, now.skillPoints, now.xp, now.wins))
     }
 
     /** Subir por trapaça dá no mesmo que ganhar a experiência. */
     @Test
     fun heroLevelIsSet() {
-        val h = Hero("Ana", points = 2)
+        val h = Hero.create("Ana", "H", "warrior")
         val up = h.atLevel(10)
         assertEquals(h.gain(up.xp), up)
         assertEquals(0f, up.progress)
@@ -256,7 +294,7 @@ class CoreTest {
         assertEquals(Hero.MAX_LEVEL, h.atLevel(400).level)
         assertEquals(1, h.atLevel(-3).level)
         assertEquals(0, h.atLevel(9).copy(points = 1).atLevel(1).points)
-        assertEquals(62, h.mana) // setHeroStats no motor
+        assertEquals(10 to 10, up.points to up.skillPoints) // um de cada por nível, como no motor
     }
 
     /** As folhas do herói andando e os retratos podem faltar: vêm da cópia do jogador. */

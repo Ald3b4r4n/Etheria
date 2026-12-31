@@ -1,5 +1,6 @@
 // Desenho do mundo: terreno, sprites em ordem de profundidade, efeitos e névoa.
 #include "game/game.h"
+#include "game/gametext.h"
 
 #include <cmath>
 
@@ -148,7 +149,7 @@ void Game::preload(const std::function<void(float)> &progress)
 		const Player &p = world.players[size_t(i)];
 		if (p.ctl == Ctl::Closed) continue;
 		unit(rules_.builderOf(p.race), true);
-		unit(rules_.heroOf(p.race), true);
+		unit(heroCode(p), true);
 		build(rules_.keepOf(p.race));
 		for (const BuildOption &o : rules_.options(p.race)) {
 			if (i != me && o.keepLevel > 0) continue;
@@ -219,7 +220,9 @@ void Game::drawEntity(const Ent &e, float alpha)
 		else if (world.has(e, stDisease)) tint = rgb(0xD8D090);
 		else if (world.has(e, stFury)) tint = rgb(0xFFB0A0);
 		else if (world.has(e, stBurning)) tint = rgb(0xFFC890);
-		if (u.ghost) tint.a = 200;
+		if (u.ghost || world.has(e, stEthereal)) tint.a = 200;
+		if (world.has(e, stInvisible)) tint.a = 110; // quem não pode vê-lo nem chega aqui
+		else if (e.illusion && (demo || world.allied(me, e.owner))) tint = rgb(0xB8D0FF, 170); // o inimigo não sabe
 		art_->draw(*s, f, e.dir, x - float(a->hotX), y - float(a->hotY), team, tint, 2, state);
 		if (s_.newEffects && world.has(e, stBurning)) {
 			const float big = u.size == 'H' ? 26.f : u.cavalry || u.size == 'L' ? 20.f : 15.f;
@@ -579,12 +582,11 @@ void Game::drawOverlay()
 			for (const Piece &p : wallLine(cx, cy)) ghost(p.code, p.x, p.y, false);
 		else ghost(placing_, cx, cy, turned_);
 	}
-	if (mode_ == kAimSpell) {
-		float wx, wy;
-		screenToWorld(mx_, my_, wx, wy);
-		float r = float(std::max(1, kSpellInfo[aimSpell_].radius)) * kCellW;
-		r_.ring(wx, wy, r, r * 0.75f, 2, rgb(0x90C0FF, 200));
-	}
+	if (menu_ == kSpellMenu || menu_ == kChoiceMenu) // até onde vão as magias
+		if (const Ent *h = world.get(world.players[size_t(me)].hero); h && !h->hidden && std::find(selection_.begin(), selection_.end(), h->id) != selection_.end()) {
+			const float r = float(world.spellRadius(*h)) + 0.5f;
+			r_.ring((float(h->px) + float(h->x - h->px) * alpha) / 256, (float(h->py) + float(h->y - h->py) * alpha) / 256, r * kCellW, r * kCellH, 2, rgb(0x90B0FF, 190));
+		}
 }
 
 // ---------------------------------------------------------------- eventos da simulação
@@ -738,18 +740,35 @@ void Game::consumeEvents()
 				a_.play("HeroLevelUp.wav", 0.8f);
 			} else if (mine) soundAt("GainedLevel.wav", e.x, e.y, 0.35f);
 			break;
-		case Ev::Cast: {
-			if (!seen) break;
-			static const char *const fx[kSpellCount] = { "EZ65", "EZ09", "EZ76", "EZ35", "EZ11", "EZ52", "EZ00", "EZ01", "EZ02", "EZ03", "EZ04", "EZ05", "EZ06", "EZ07", "EZ08", "EZ10", "EZ12", "EZ13" };
-			static const char *const snd[kSpellCount] = { "Sparkles.wav", "LightningH1.wav", "Magic.wav", "battle.wav", "Morph.wav", "Scream.wav",
-				"fireball.wav", "Crystallize.wav", "Poison.wav", "electric.wav", "Magic.wav", "Fire.wav", "Build.wav", "KeepConversion.wav", "DragonBreath0.wav", "Stomp.wav", "Skeleton.wav", "Boom.wav" };
-			if (e.arg >= 0 && e.arg < kSpellCount) {
-				if (neu) effects_.cast(e.arg, x, y, (float(kSpellInfo[e.arg].radius) + 0.5f) * kCellW);
-				else addFx(fx[e.arg], e.x, e.y, false, 2, 0, 14);
-				soundAt(snd[e.arg], e.x, e.y, 0.9f);
+		case Ev::Cast:
+		case Ev::Fizzle: {
+			if (mine && ent && ent->hero) waited_ = std::max(1, ent->spellReady - world.now);
+			if (!seen || e.arg < 0 || e.arg >= kSpells) break;
+			if (e.type == Ev::Fizzle) {
+				if (neu) effects_.fizzle(x, y - 18);
+				soundAt("Fade.wav", e.x, e.y, 0.8f);
+				if (mine) say(fmt(tr("A magia falhou: %s", "The spell failed: %s", "El hechizo falló: %s"), spellName(e.arg).c_str()), rgb(0xFFC060), e.x, e.y);
+				break;
+			}
+			const float reach = ent && ent->hero ? float(world.spellRadius(*ent)) : 8;
+			if (neu) effects_.cast(e.arg, x, y, (reach + 0.5f) * kCellW);
+			else addFx(spellSheet(e.arg), e.x, e.y, false, 2, 0, 14);
+			soundAt(spellSound(e.arg), e.x, e.y, 0.9f);
+			if (mine && ent && ent->hero) {
+				voice(world.codeOf(*ent), "Spell", 3);
+				if (e.arg == spIncrease) say(fmt(tr("Mais forte por um tempo: %s", "Stronger for a while: %s", "Más fuerte por un tiempo: %s"), gameName(names_.schools[size_t(world.players[size_t(me)].boon)]).c_str()), rgb(0x9AD0FF), e.x, e.y);
 			}
 			break;
 		}
+		case Ev::Struck:
+			if (!seen || e.arg < 0 || e.arg >= kSpells) break;
+			if (neu) effects_.touch(e.arg, x, y);
+			else if (strchr("AC", World::spellKind(e.arg))) addFx(spellSheet(e.arg), e.x, e.y, false, 2, 0, 14);
+			break;
+		case Ev::Vanish:
+			if (seen && neu) effects_.vanish(x, y);
+			else if (seen) addFx("EZ66", e.x, e.y, true, 2, 0, 14);
+			break;
 		case Ev::Summon:
 			if (seen && neu) effects_.circle(x, y + 4, 30, Element::Electric, 1.2f), effects_.rise(x, y, 20, Element::Electric, 9);
 			else if (seen) addFx("EZ66", e.x, e.y, true, 2, 0, 14);

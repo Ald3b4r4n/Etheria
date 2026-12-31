@@ -162,7 +162,7 @@ private fun ShopDialog(host: CampaignHost, c: Campaign, catalog: Catalog, s: Cam
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(i.name, style = MaterialTheme.typography.titleSmall)
-                        Muted(powersText(i.powers))
+                        Muted(powersText(catalog, i.powers))
                     }
                     OutlineButton("+${c.sellPrice(d, i)}", { host.update { r, now -> r.sell(now, d, i.id) } }, icon = Icons.Rounded.Paid)
                 }
@@ -344,7 +344,7 @@ private fun OutcomeDialog(c: Campaign, catalog: Catalog, o: Outcome, close: () -
             val item = if (p.kind == "item") c.data.items[p.amount] else null
             if (item != null) ItemHeader(catalog, item)
             if (p.text.isNotEmpty()) Text(p.text, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.primary)
-            if (p.kind == "bonus") c.data.blessings[p.amount]?.let { Muted(powersText(listOf(it.power)).ifEmpty { it.description }) }
+            if (p.kind == "bonus") c.data.blessings[p.amount]?.let { Muted(powersText(catalog, listOf(it.power)).ifEmpty { it.description }) }
         }
         if (o.levels > 0) Text(tr("O herói chegou ao nível ${o.state.hero.level}! Gaste os pontos na aba Herói.", "¡El héroe alcanzó el nivel ${o.state.hero.level}! Gasta los puntos en la pestaña Héroe.", "The hero reached level ${o.state.hero.level}! Spend the points on the Hero tab."), style = MaterialTheme.typography.titleSmall)
         o.shifts.forEach { (race, by) ->

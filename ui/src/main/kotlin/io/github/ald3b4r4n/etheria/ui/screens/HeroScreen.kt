@@ -13,8 +13,6 @@ import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoFixHigh
-import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -31,10 +29,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.github.ald3b4r4n.etheria.core.Catalog
 import io.github.ald3b4r4n.etheria.core.Hero
+import io.github.ald3b4r4n.etheria.core.HeroBook
 import io.github.ald3b4r4n.etheria.core.campaign.Item
 import io.github.ald3b4r4n.etheria.core.tr
 import io.github.ald3b4r4n.etheria.ui.AppState
 import io.github.ald3b4r4n.etheria.ui.DataState
+import io.github.ald3b4r4n.etheria.ui.components.CardHeader
 import io.github.ald3b4r4n.etheria.ui.components.RaceImage
 import io.github.ald3b4r4n.etheria.ui.components.ConfirmDialog
 import io.github.ald3b4r4n.etheria.ui.components.DangerButton
@@ -54,17 +54,32 @@ fun HeroScreen(state: AppState, wide: Boolean) {
     val data by state.platform.dataState.collectAsState()
     val battle by state.battle.collectAsState()
     val catalog = (data as? DataState.Ready)?.catalog
-    val race = battle.seats.first().race.ifEmpty { "H" } // o retrato acompanha a raça escolhida na batalha
+    val army = battle.seats.first().race.ifEmpty { "H" }
+    val race = hero.race.ifEmpty { army } // um herói de antes das classes mostrava a raça da batalha
     val config by state.config.collectAsState()
     var confirm by remember { mutableStateOf(false) }
+    var recasting by remember { mutableStateOf(false) }
     if (!hero.exists) {
-        NewHero(state, catalog, race, wide)
+        NewHero(state, catalog, army, wide)
         return
     }
 
     // O campo pode ficar vazio enquanto se digita; o herói mantém o último nome.
     var name by remember { mutableStateOf(hero.name) }
     Page {
+        if (hero.cls.isEmpty()) EtheriaCard(Modifier.fillMaxWidth(), highlight = true) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                CardHeader(
+                    Icons.Rounded.AutoFixHigh, tr("${hero.name} precisa de uma classe", "${hero.name} necesita una clase", "${hero.name} needs a class"),
+                    tr(
+                        "Agora os heróis têm raça, classe e habilidades, como no jogo original. Ele guarda o nível, os itens e as vitórias; os pontos voltam para você distribuir.",
+                        "Ahora los héroes tienen raza, clase y habilidades, como en el juego original. Conserva el nivel, los objetos y las victorias; los puntos vuelven para que los repartas.",
+                        "Heroes now have a race, a class and skills, as in the original game. The level, items and wins stay; the points come back for you to spend.",
+                    ),
+                )
+                GoldButton(tr("Escolher raça e classe", "Elegir raza y clase", "Choose race and class"), { recasting = true }, icon = Icons.Rounded.AutoFixHigh)
+            }
+        }
         SectionTitle(tr("Seu herói", "Tu héroe", "Your hero"))
         EtheriaCard(Modifier.fillMaxWidth()) {
             Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -78,6 +93,7 @@ fun HeroScreen(state: AppState, wide: Boolean) {
                         }, Modifier.fillMaxWidth(),
                         singleLine = true, shape = CutCornerShape(6.dp), label = { Text(tr("Nome", "Nombre", "Name")) },
                     )
+                    if (hero.cls.isNotEmpty()) Text(callingText(catalog, hero), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
                     Row {
                         Text(tr("Nível ${hero.level}", "Nivel ${hero.level}", "Level ${hero.level}"), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                         Muted("${hero.xp} / ${hero.nextXp} xp")
@@ -88,23 +104,29 @@ fun HeroScreen(state: AppState, wide: Boolean) {
                 }
             }
         }
-        HeroChoice(state, catalog, race, wide)
-        SectionTitle(if (hero.points > 0) tr("Atributos: ${hero.points} pontos para gastar", "Atributos: ${hero.points} puntos para gastar", "Attributes: ${hero.points} points to spend") else tr("Atributos", "Atributos", "Attributes"))
-        AttributesCard(hero) { i -> state.updateHero { it.spend(i) } }
+        if (hero.cls.isNotEmpty()) {
+            HeroGrowth(catalog, hero, state::updateHero)
+            OutlineButton(tr("Mudar a raça ou a classe", "Cambiar la raza o la clase", "Change race or class"), { recasting = true }, icon = Icons.Rounded.AutoFixHigh)
+        }
         HeroPack(state, catalog, hero)
-        if (config["ui.cheats"] != "0") HeroCheats(hero, state::updateHero)
+        if (config["ui.cheats"] != "0" && hero.cls.isNotEmpty()) HeroCheats(catalog, hero, state::updateHero)
         HeroLook(state, catalog, race)
         Text(
-            tr("O herói ganha experiência nas batalhas e guarda o nível para as próximas, com qualquer raça. Se ele cair, a base o revive.", "El héroe gana experiencia en las batallas y conserva el nivel para las siguientes, con cualquier raza. Si cae, la base lo revive.", "The hero gains experience in battle and keeps the level for the next ones, with any race. If the hero falls, your base brings them back."),
+            tr("O herói ganha experiência nas batalhas e guarda o nível para as próximas, no comando de qualquer raça. Se ele cair, a base o revive.", "El héroe gana experiencia en las batallas y conserva el nivel para las siguientes, al mando de cualquier raza. Si cae, la base lo revive.", "The hero gains experience in battle and keeps the level for the next ones, leading any race. If the hero falls, your base brings them back."),
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         DangerButton(tr("Excluir este herói e criar outro", "Eliminar este héroe y crear otro", "Delete this hero and create another"), { confirm = true })
         Spacer(Modifier.height(8.dp))
     }
+    if (recasting) CallingDialog(catalog, hero, race, freeRace = true, wide, { recasting = false }) { r, c ->
+        state.updateHero { it.recast(r, c) }
+        state.chooseRace(r)
+        recasting = false
+    }
     if (confirm) {
         ConfirmDialog(
             tr("Excluir ${hero.name}?", "¿Eliminar a ${hero.name}?", "Delete ${hero.name}?"),
-            tr("Nível, experiência, atributos e vitórias somem para sempre. Os heróis das campanhas não mudam.", "El nivel, la experiencia, los atributos y las victorias desaparecen para siempre. Los héroes de las campañas no cambian.", "Level, experience, attributes and wins will be gone for good. Campaign heroes do not change."),
+            tr("Nível, habilidades, itens e vitórias somem para sempre. Os heróis das campanhas não mudam.", "El nivel, las habilidades, los objetos y las victorias desaparecen para siempre. Los héroes de las campañas no cambian.", "Level, skills, items and wins will be gone for good. Campaign heroes do not change."),
             tr("Excluir", "Eliminar", "Delete"), { confirm = false },
         ) { state.deleteHero() }
     }
@@ -137,27 +159,15 @@ private fun HeroPack(state: AppState, catalog: Catalog?, hero: Hero) {
 
 /** As trapaças do herói das partidas rápidas, fechadas até o jogador pedir. */
 @Composable
-private fun HeroCheats(hero: Hero, onChange: ((Hero) -> Hero) -> Unit) {
+private fun HeroCheats(catalog: Catalog?, hero: Hero, onChange: ((Hero) -> Hero) -> Unit) {
     var open by rememberSaveable { mutableStateOf(false) }
     OutlineButton(
-        if (open) tr("Fechar as trapaças", "Cerrar los trucos", "Close the cheats") else tr("Trapaças: nível, atributos e magias", "Trucos: nivel, atributos y hechizos", "Cheats: level, attributes and spells"),
+        if (open) tr("Fechar as trapaças", "Cerrar los trucos", "Close the cheats") else tr("Trapaças: nível, atributos e habilidades", "Trucos: nivel, atributos y habilidades", "Cheats: level, attributes and skills"),
         { open = !open }, icon = Icons.Rounded.AutoFixHigh,
     )
     if (!open) return
     HeroDials(hero, onChange)
-    SpellCheats(hero, onChange)
-}
-
-/** Quem luta na próxima partida rápida: um herói por raça. */
-@Composable
-private fun HeroChoice(state: AppState, catalog: Catalog?, race: String, wide: Boolean) {
-    SectionTitle(tr("Escolha o herói", "Elige el héroe", "Choose the hero"))
-    EtheriaCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            RaceGrid(catalog, race, wide, heroRaces(catalog)) { state.chooseRace(it) }
-            Muted(tr("A raça vale para a próxima batalha rápida.", "La raza vale para la próxima batalla rápida.", "The race applies to your next quick battle."))
-        }
-    }
+    SkillCheats(catalog, hero, onChange)
 }
 
 /** Os mesmos heróis, com a arte do aplicativo ou a da cópia do jogador. */
@@ -180,57 +190,38 @@ private fun HeroLook(state: AppState, catalog: Catalog?, race: String) {
 
 fun heroName(v: String) = v.filter { it >= ' ' && it != '=' }.take(24)
 
-@Composable
-private fun AttributesCard(hero: Hero, onSpend: (Int) -> Unit) {
-    val names = listOf(
-        tr("Força", "Fuerza", "Strength") to tr("vida e dano", "vida y daño", "life and damage"),
-        tr("Destreza", "Destreza", "Dexterity") to tr("combate e velocidade", "combate y velocidad", "combat and speed"),
-        tr("Inteligência", "Inteligencia", "Intelligence") to tr("mana e poder das magias", "maná y poder de los hechizos", "mana and spell power"),
-        tr("Carisma", "Carisma", "Charisma") to tr("exército, raio de comando e conversão", "ejército, radio de mando y conversión", "army, command radius and conversion"),
-    )
-    EtheriaCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(vertical = 10.dp)) {
-            names.forEachIndexed { i, (name, what) ->
-                Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(name, style = MaterialTheme.typography.titleMedium)
-                        Muted(what)
-                    }
-                    Text("${hero.attributes[i]}", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
-                    Spacer(Modifier.width(16.dp))
-                    FilledIconButton({ onSpend(i) }, enabled = hero.points > 0, shape = CutCornerShape(6.dp)) { Icon(Icons.Rounded.Add, name) }
-                }
-            }
-        }
-    }
-}
-
 /** Criação do zero: nada é gravado até confirmar. */
 @Composable
 private fun NewHero(state: AppState, catalog: Catalog?, race: String, wide: Boolean) {
-    var draft by remember { mutableStateOf(Hero(points = Hero.START_POINTS)) }
+    var draft by remember { mutableStateOf(Hero.create("", race, HeroBook.FIRST)) }
     Page {
         SectionTitle(tr("Criar um herói", "Crear un héroe", "Create a hero"))
         EtheriaCard(Modifier.fillMaxWidth()) {
             Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
-                HeroFace(catalog, race, draft.portrait, if (wide) 148.dp else 108.dp)
+                HeroFace(catalog, draft.race, draft.portrait, if (wide) 148.dp else 108.dp)
                 Spacer(Modifier.width(18.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         draft.name, { draft = draft.copy(name = heroName(it)) }, Modifier.fillMaxWidth(),
                         singleLine = true, shape = CutCornerShape(6.dp), label = { Text(tr("Nome", "Nombre", "Name")) },
                     )
-                    Muted(tr("Ele luta nas partidas rápidas, com a raça que você escolher em cada uma.", "Lucha en las partidas rápidas, con la raza que elijas en cada una.", "This hero fights in quick battles, with whichever race you pick for each one."))
-                    PortraitButton(catalog, race, draft.portrait) { draft = draft.copy(portrait = it) }
+                    Text(callingText(catalog, draft), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                    Muted(tr("Ele luta nas partidas rápidas e pode comandar o exército de qualquer raça.", "Lucha en las partidas rápidas y puede mandar el ejército de cualquier raza.", "This hero fights in quick battles and can lead the army of any race."))
+                    PortraitButton(catalog, draft.race, draft.portrait) { draft = draft.copy(portrait = it) }
                 }
             }
         }
-        HeroChoice(state, catalog, race, wide)
-        SectionTitle(tr("Atributos: ${draft.points} pontos para gastar", "Atributos: ${draft.points} puntos para gastar", "Attributes: ${draft.points} points to spend"))
-        AttributesCard(draft) { draft = draft.spend(it) }
+        SectionTitle(tr("Raça", "Raza", "Race"))
+        EtheriaCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(14.dp)) { RaceGrid(catalog, draft.race, wide, heroRaces(catalog)) { draft = draft.recast(it, draft.cls) } } }
+        ClassPicker(catalog, draft.race, draft.cls) { draft = draft.recast(draft.race, it) }
+        HeroGrowth(catalog, draft) { change -> draft = change(draft) }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            GoldButton(tr("Criar herói", "Crear héroe", "Create hero"), { state.updateHero { draft.copy(name = draft.name.trim().ifEmpty { tr("Herói", "Héroe", "Hero") }) } }, icon = Icons.Rounded.Add)
-            if (draft.points < Hero.START_POINTS) OutlineButton(tr("Refazer os pontos", "Rehacer los puntos", "Reset points"), { draft = Hero(name = draft.name, points = Hero.START_POINTS, portrait = draft.portrait) })
+            GoldButton(tr("Criar herói", "Crear héroe", "Create hero"), {
+                state.updateHero { draft.copy(name = draft.name.trim().ifEmpty { tr("Herói", "Héroe", "Hero") }) }
+                state.chooseRace(draft.race)
+            }, icon = Icons.Rounded.Add)
+            val fresh = draft.recast(draft.race, draft.cls)
+            if (draft != fresh) OutlineButton(tr("Refazer os pontos", "Rehacer los puntos", "Reset points"), { draft = fresh })
         }
         Spacer(Modifier.height(8.dp))
     }

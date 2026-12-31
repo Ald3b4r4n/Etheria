@@ -1,5 +1,6 @@
 // A interface da partida: recursos, minimapa, seleção, comandos, mensagens e explicações.
 #include "game/game.h"
+#include "game/gametext.h"
 #include "game/ids.h"
 
 #include <SDL.h>
@@ -35,53 +36,6 @@ const char *typeName(int t)
 	default: return tr("corte", "slashing", "corte");
 	}
 }
-const char *spellName(int s)
-{
-	switch (s) {
-	case kSpellHeal: return tr("Cura", "Healing", "Curación");
-	case kSpellBolt: return tr("Raio", "Lightning", "Rayo");
-	case kSpellSummon: return tr("Convocação", "Summoning", "Invocación");
-	case kSpellFury: return tr("Fúria", "Battle fury", "Furia");
-	case kSpellRecall: return tr("Retorno", "Recall", "Retorno");
-	case kSpellFireRing: return tr("Anel de Fogo", "Ring of Fire", "Anillo de Fuego");
-	case kSpellIceStorm: return tr("Tempestade de Gelo", "Ice Storm", "Tormenta de Hielo");
-	case kSpellPoison: return tr("Nuvem de Veneno", "Poison Cloud", "Nube de Veneno");
-	case kSpellStun: return tr("Rajada Psíquica", "Psychic Blast", "Ráfaga Psíquica");
-	case kSpellAwe: return tr("Assombro", "Awe", "Asombro");
-	case kSpellLearn: return tr("Chama da Alma", "Soul Flame", "Llama del Alma");
-	case kSpellRepair: return tr("Poder da Terra", "Earthpower", "Poder de la Tierra");
-	case kSpellAcquire: return tr("Tomar Minas", "Acquire", "Tomar Minas");
-	case kSpellDaemon: return tr("Portão Demoníaco", "Daemongate", "Portal Demoníaco");
-	case kSpellGolem: return tr("Chamado das Pedras", "Stonecall", "Llamada de las Piedras");
-	case kSpellSpiders: return tr("Chamado de Kargoth", "Call of Kargoth", "Llamada de Kargoth");
-	case kSpellArmageddon: return tr("Armagedom", "Armageddon", "Armagedón");
-	default: return tr("Pavor", "Dread", "Pavor");
-	}
-}
-const char *spellText(int s)
-{
-	switch (s) {
-	case kSpellHeal: return tr("Cura as tropas em volta do herói e tira veneno e doença.", "Heals troops around the hero and removes poison and disease.", "Cura a las tropas cercanas al héroe y quita veneno y enfermedad.");
-	case kSpellBolt: return tr("Um raio atinge os inimigos no ponto escolhido.", "Lightning strikes the enemies at the chosen spot.", "Un rayo golpea a los enemigos en el punto elegido.");
-	case kSpellSummon: return tr("Chama criaturas para lutar ao seu lado.", "Calls creatures to fight by your side.", "Llama criaturas para luchar a tu lado.");
-	case kSpellFury: return tr("As tropas em volta do herói atacam com mais força por um tempo.", "Troops around the hero hit harder for a while.", "Las tropas cercanas al héroe atacan con más fuerza por un tiempo.");
-	case kSpellRecall: return tr("Leva o herói e as tropas próximas de volta ao castelo.", "Takes the hero and nearby troops back to the keep.", "Lleva al héroe y las tropas cercanas de vuelta al castillo.");
-	case kSpellFireRing: return tr("Queima os inimigos colados ao herói e os deixa em chamas.", "Burns the enemies next to the hero and sets them ablaze.", "Quema a los enemigos pegados al héroe y los deja en llamas.");
-	case kSpellIceStorm: return tr("Granizo fere e congela os inimigos no ponto escolhido.", "Hail hurts and freezes the enemies at the chosen spot.", "El granizo hiere y congela a los enemigos en el punto elegido.");
-	case kSpellPoison: return tr("Envenena e adoece os inimigos em volta do herói.", "Poisons and sickens the enemies around the hero.", "Envenena y enferma a los enemigos cercanos al héroe.");
-	case kSpellStun: return tr("Atordoa os inimigos em volta do herói por alguns segundos.", "Stuns the enemies around the hero for a few seconds.", "Aturde a los enemigos cercanos al héroe unos segundos.");
-	case kSpellAwe: return tr("Os inimigos em volta do herói ficam lentos e param de atirar.", "Enemies around the hero slow down and stop shooting.", "Los enemigos cercanos al héroe se vuelven lentos y dejan de disparar.");
-	case kSpellLearn: return tr("Dá experiência às tropas em volta do herói.", "Gives experience to the troops around the hero.", "Da experiencia a las tropas cercanas al héroe.");
-	case kSpellRepair: return tr("Conserta as construções em volta do herói.", "Repairs the buildings around the hero.", "Repara las construcciones cercanas al héroe.");
-	case kSpellAcquire: return tr("Toma na hora todas as minas em volta do herói.", "Instantly takes every mine around the hero.", "Toma al instante todas las minas cercanas al héroe.");
-	case kSpellDaemon: return tr("Chama um demônio para lutar ao seu lado.", "Calls a daemon to fight by your side.", "Llama a un demonio para luchar a tu lado.");
-	case kSpellGolem: return tr("Chama um elemental da terra.", "Calls an earth elemental.", "Llama a un elemental de tierra.");
-	case kSpellSpiders: return tr("Chama oito aranhas e oito rainhas.", "Calls eight spiders and eight queens.", "Llama a ocho arañas y ocho reinas.");
-	case kSpellArmageddon: return tr("Fogo do céu castiga tropas e construções inimigas numa área enorme.", "Fire from the sky batters enemy troops and buildings over a huge area.", "Fuego del cielo castiga tropas y construcciones enemigas en un área enorme.");
-	default: return tr("Os inimigos no ponto escolhido fogem apavorados.", "Enemies at the chosen spot flee in terror.", "Los enemigos en el punto elegido huyen aterrados.");
-	}
-}
-const int kSpellIcons[kSpellCount] = { 23, 7, 46, 2, 30, 53, 49, 86, 87, 22, 8, 20, 26, 28, 47, 6, 78, 93 };
 std::string clockOf(int seconds) { return seconds >= 3600 ? fmt("%d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60) : fmt("%02d:%02d", seconds / 60, seconds % 60); }
 
 struct Choice {
@@ -114,8 +68,6 @@ Choice moodInfo(Mood m)
 	}
 }
 } // namespace
-
-const char *spellTitle(int spell) { return spellName(spell); }
 
 // ---------------------------------------------------------------- peças
 
@@ -224,8 +176,9 @@ void Game::drawActionIcon(int icon, Rect r, bool enabled)
 {
 	Art::Pic p = art_->picture("Panel_Icons.bmp", false);
 	if (!p.tex) return;
-	float u = float(icon * 32) / float(p.w), du = 32.f / float(p.w), v = enabled ? 0.f : 64.f / float(p.h), dv = 32.f / float(p.h), m = r.w * 0.08f;
-	r_.image(p.tex, r.x + m, r.y + m, r.w - m * 2, r.h - m * 2, {}, u, v, u + du, v + dv);
+	const bool noGray = icon <= 6 || (icon >= 13 && icon <= 15) || icon == 18 || icon == 20 || (icon >= 33 && icon <= 42); // o original não tem a versão apagada destes
+	float u = float(icon * 32) / float(p.w), du = 32.f / float(p.w), v = enabled || noGray ? 0.f : 64.f / float(p.h), dv = 32.f / float(p.h), m = r.w * 0.08f;
+	r_.image(p.tex, r.x + m, r.y + m, r.w - m * 2, r.h - m * 2, enabled || !noGray ? Color {} : rgb(0x7E8290), u, v, u + du, v + dv);
 }
 
 void Game::drawHeroFace(Rect r, Color tint)
@@ -233,14 +186,14 @@ void Game::drawHeroFace(Rect r, Color tint)
 	if (portrait >= 0)
 		if (Art::Pic p = art_->picture(fmt("Portrait%02d.bmp", portrait), true, false); p.tex) return r_.image(p.tex, r.x, r.y, r.w, r.w, tint);
 	const Player &p = world.players[size_t(me)];
-	const int u = rules_.unit(rules_.heroOf(p.race));
+	const int u = rules_.unit(heroCode(p));
 	if (u >= 0) art_->portrait(rules_.units[size_t(u)].art, r.x, r.y, r.w, p.color, tint);
 }
 
 void Game::drawIcon(Code item, Rect r, bool enabled)
 {
 	Color tint = enabled ? Color {} : rgb(0x6A6A6A);
-	if (item == rules_.heroOf(world.players[size_t(me)].race)) {
+	if (item == heroCode(world.players[size_t(me)])) {
 		r_.clip(r.x, r.y, r.w, r.h);
 		drawHeroFace(r, tint);
 		r_.noClip();
@@ -530,7 +483,8 @@ void Game::drawSelection()
 		stat(x + col + 40 * S, y, tr("Alcance", "Range", "Alcance"), world.rangeOf(e) ? std::to_string(world.rangeOf(e)) : tr("corpo a corpo", "melee", "cuerpo a cuerpo"));
 		y += row;
 		int need = e.hero ? world.heroXp(e.level) : world.levelXp(e.level + 1), from = e.hero ? (e.level > 1 ? world.heroXp(e.level - 1) : 0) : world.levelXp(e.level);
-		const bool spend = mine && e.hero && e.points > 0 && w > 420 * S;
+		const int unspent = mine && e.hero ? e.points + world.players[size_t(me)].heroSetup.skillPoints : 0;
+		const bool spend = unspent > 0 && w > 420 * S;
 		const std::string deeds = fmt(tr("%d exp.   %d abates", "%d xp   %d kills", "%d exp.   %d bajas"), e.xp, e.kills);
 		// A barra cede lugar ao texto, que não pode entrar embaixo do botão dos atributos.
 		float xw = std::min({ w * 0.45f, 230 * S, std::max(40 * S, w - (spend ? 200 * S : 0) - t_.width(Font::Body, mid, deeds) - 10 * S) });
@@ -541,10 +495,14 @@ void Game::drawSelection()
 		if (world.has(e, stDisease)) flags += tr("doente ", "diseased ", "enfermo ");
 		if (world.has(e, stFrozen)) flags += tr("congelado ", "frozen ", "congelado ");
 		if (world.has(e, stTerror) || world.has(e, stFear)) flags += tr("apavorado ", "terrified ", "aterrado ");
-		if (world.has(e, stFury)) flags += tr("furioso ", "furious ", "furioso ");
+		if (world.has(e, stStun)) flags += tr("atordoado ", "stunned ", "aturdido ");
+		if (world.has(e, stAwe)) flags += tr("assombrado ", "awed ", "asombrado ");
+		if (e.illusion && world.allied(me, e.owner)) flags += tr("ilusão ", "illusion ", "ilusión ");
+		if (e.fades && world.allied(me, e.owner)) flags += clockOf((e.fades - world.now) / kTicksPerSecond) + " ";
+		drawBlessings(e, selBox_);
 		if (!flags.empty()) t_.draw(Font::Bold, mid, x + w, y - S, flags, kBad, Align::Right);
 		else if (spend) {
-			button({ x + w - 190 * S, y - 3 * S, 190 * S, (T ? 46 : 36) * S }, bHeroPanel, fmt(tr("Atributos +%d", "Attributes +%d", "Atributos +%d"), e.points), true);
+			button({ x + w - 190 * S, y - 3 * S, 190 * S, (T ? 46 : 36) * S }, bHeroPanel, fmt(tr("Pontos: %d", "Points: %d", "Puntos: %d"), unspent), true);
 		}
 		return;
 	}
@@ -657,20 +615,28 @@ void Game::drawCommands()
 				cells.push_back(c);
 			}
 			act(bBack, 15, tr("Voltar", "Back", "Volver"), "");
+		} else if (menu_ == kChoiceMenu && e->hero && choosing_ >= 0) {
+			for (int i = 0; i < World::choices(choosing_); i++) act(bSpellChoice, i, "", "", false, i), cells.back().b.tipTitle = choiceName(choosing_, i);
+			act(bBack, 15, tr("Voltar", "Back", "Volver"), "");
 		} else if (menu_ == kSpellMenu && e->hero) {
-			for (int i = 0; i < kSpellCount; i++) {
-				if (!world.learned(*e, i)) continue;
-				const SpellInfo &s = kSpellInfo[i];
-				const int price = world.manaCost(*e, i);
-				act(bSpell, kSpellIcons[i], spellName(i), "", mode_ == kAimSpell && aimSpell_ == i, i);
-				Cell &c = cells.back();
-				int left = std::max(0, e->ready[size_t(i)] - world.now);
-				c.b.enabled = p.cheats.mana || (e->mana >= price && left == 0);
-				c.wait = float(left) / float(secs(s.cooldown));
-				c.b.tipText = std::string(spellText(i)) + fmt(tr("\nMana %d   Recarga %d s", "\nMana %d   Cooldown %d s", "\nManá %d   Recarga %d s"), price, s.cooldown);
-				if (left) c.b.tipText += fmt(tr("\n!Pronta em %d s", "\n!Ready in %d s", "\n!Lista en %d s"), left / kTicksPerSecond + 1);
-				else if (!c.b.enabled) c.b.tipText += tr("\n!Mana insuficiente", "\n!Not enough mana", "\n!Maná insuficiente");
+			// Todas de uma vez enquanto couberem; daí em diante, uma escola por vez.
+			std::vector<int> all = knownSpells();
+			const auto put = [&](int s) {
+				Cell c;
+				describeSpell(c.b, s);
+				c.wait = spellWait();
+				cells.push_back(c);
+			};
+			if (all.size() <= 19) for (int s : all) put(s);
+			else {
+				const auto has = [&](int k) { return std::any_of(all.begin(), all.end(), [&](int s) { return s / kSpellsPerSchool == k; }); };
+				if (bookSchool_ < 0 || !has(bookSchool_)) bookSchool_ = all[0] / kSpellsPerSchool;
+				for (int s : all)
+					if (s / kSpellsPerSchool == bookSchool_) put(s);
+				for (int k = 0; k < kSchools; k++)
+					if (k != bookSchool_ && has(k)) act(bSchool, k, "", "", false, k), cells.back().b.tipTitle = gameName(names_.schools[size_t(k)]);
 			}
+			act(bPanel, 20, tr("Livro de magias", "Spellbook", "Libro de hechizos"), tr("As dez magias de cada escola, com o custo e a chance de cada uma.", "The ten spells of each school, with their cost and chance.", "Los diez hechizos de cada escuela, con su coste y su probabilidad."), false, kBook);
 			act(bBack, 15, tr("Voltar", "Back", "Volver"), "");
 		} else {
 			act(bMove, 1, tr("Mover", "Move", "Mover"), tr("Vai até o ponto sem parar para lutar.", "Goes to the spot without stopping to fight.", "Va al punto sin detenerse a luchar."), mode_ == kAimMove);
@@ -685,8 +651,8 @@ void Game::drawCommands()
 			if (converter) act(bRadius, -1, tr("Raio de comando", "Command radius", "Radio de mando"), tr("Mostra até onde vai o comando: as tropas dentro dele lutam melhor.\nTecla R", "Shows how far the command reaches: troops inside it fight better.\nR key", "Muestra hasta dónde llega el mando: las tropas dentro luchan mejor.\nTecla R"), radius_);
 			act(bEnterCmd, 14, tr("Entrar", "Enter", "Entrar"), tr("Entra numa mina, torre ou guarnição.", "Enters a mine, tower or garrison.", "Entra en una mina, torre o guarnición."), mode_ == kAimEnter);
 			if (e->hero) {
-				act(bSpellMenu, 7, tr("Magias", "Spells", "Hechizos"), tr("Abre as magias do herói.", "Opens the hero's spells.", "Abre los hechizos del héroe."));
-				act(bHeroPanel, 46, tr("Herói", "Hero", "Héroe"), tr("Atributos e progresso do herói.", "Hero attributes and progress.", "Atributos y progreso del héroe."), e->points > 0);
+				act(bSpellMenu, 7, tr("Magias", "Spells", "Hechizos"), tr("As magias que o herói sabe. Sem nenhuma, abre o livro.", "The spells the hero knows. With none, opens the book.", "Los hechizos que sabe el héroe. Sin ninguno, abre el libro."));
+				act(bHeroPanel, 46, tr("Herói", "Hero", "Héroe"), tr("Atributos e habilidades do herói.", "Hero attributes and skills.", "Atributos y habilidades del héroe."), e->points > 0 || p.heroSetup.skillPoints > 0);
 				act(bBag, 19, tr("Inventário", "Inventory", "Inventario"), tr("Itens vestidos, mochila e poções do herói.\nTecla I", "Worn items, bag and potions of the hero.\nI key", "Objetos puestos, mochila y pociones del héroe.\nTecla I"));
 			}
 			const Choice f = formInfo(form_), m = moodInfo(e->mood);
@@ -753,6 +719,9 @@ void Game::drawCommands()
 		Rect in { q.x + 3 * S, q.y + 3 * S, c - 6 * S, c - 6 * S };
 		if (cell.item) drawIcon(cell.item, in, cell.b.enabled);
 		else if (cell.b.id == bBag) drawBagIcon(in);
+		else if (cell.b.id == bSpell) drawSpell(cell.b.arg, in, cell.b.enabled || cell.wait > 0);
+		else if (cell.b.id == bSchool) drawSchool(cell.b.arg, in, true);
+		else if (cell.b.id == bSpellChoice) drawChoice(choosing_, cell.b.arg, in);
 		else if (cell.icon < 0) { // sem desenho no jogo original: o próprio anel
 			const float cx = in.x + in.w / 2, cy = in.y + in.h / 2;
 			r_.disc(cx, cy, in.w * 0.44f, in.h * 0.33f, rgb(0xFFD870, 50));
@@ -790,7 +759,7 @@ void Game::drawTouchKeys()
 	const Player &p = world.players[size_t(me)];
 	if (p.hero || p.heroBack) {
 		const Ent *h = world.get(p.hero);
-		Rect q = one(bHeroKey, -1, false, tr("Herói", "Hero", "Héroe"), tr("Seleciona o herói. Com ele já selecionado, leva a câmera até ele.", "Selects the hero. If already selected, moves the camera there.", "Selecciona al héroe. Si ya está seleccionado, lleva la cámara hasta él."), rules_.heroOf(p.race));
+		Rect q = one(bHeroKey, -1, false, tr("Herói", "Hero", "Héroe"), tr("Seleciona o herói. Com ele já selecionado, leva a câmera até ele.", "Selects the hero. If already selected, moves the camera there.", "Selecciona al héroe. Si ya está seleccionado, lleva la cámara hasta él."), heroCode(p));
 		if (h) bar({ q.x, q.y + q.h - 10 * S, q.w, 10 * S }, float(h->hp) / float(std::max(1, h->maxHp)), rgb(0x3BD84A));
 		else {
 			r_.rect(q.x, q.y, q.w, q.h, rgb(0, 170));
@@ -891,7 +860,7 @@ void Game::drawTooltip()
 	}
 	Cost cost {};
 	bool paid = b.code && (b.id == bProduce || b.id == bBuildItem);
-	if (paid) cost = rules_.costOf(world.players[size_t(me)].race, b.code);
+	if (paid) cost = world.costOf(me, b.code);
 	float w = t_.width(Font::Title, big, b.tipTitle);
 	for (auto &l : lines) w = std::max(w, t_.width(Font::Body, mid, l.first));
 	if (paid) w = std::max(w, 330 * S);

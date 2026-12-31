@@ -14,6 +14,7 @@ private:
 	void produce();
 	void research();
 	void heroWork(Ent &hero, int army);
+	bool magic(Ent &hero, int army);
 	bool errand(Ent &hero, int army);
 	void march(std::vector<Ent *> &army);
 	void war(std::vector<Ent *> &army);

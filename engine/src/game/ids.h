@@ -3,7 +3,7 @@
 enum ButtonId {
 	bNone, bMenu, bPause, bFaster, bSlower, bCheatPanel, bArmy, bIdle, bHeroKey, bBox, bCancel, bConfirm, bAdd,
 	bMove, bAttack, bStop, bHold, bPatrol, bConvertCmd, bRepair, bEnterCmd, bBuildMenu, bSpellMenu, bBack, bDemolish, bHeroPanel,
-	bRally, bEject, bProduce, bBuildItem, bSpell, bQueue, bOne, bTrade, bAllyTip,
+	bRally, bEject, bProduce, bBuildItem, bSpell, bSpellChoice, bSchool, bQueue, bOne, bTrade, bAllyTip,
 	bFormMenu, bMoodMenu, bForm, bFormTurn, bTogether, bMood, bGuard, bLoop, bMend,
 	bClose, bPanel, bSaveSlot, bLoadSlot, bDropSlot, bRestart, bResign, bQuit, bTab, bPage, bToggle, bChoice, bCheat, bSpawnUnit, bSpawnRace, bSpawnCount, bSpend, bKeep, bNext, bSkip, bGoals, bQuickSave, bQuickLoad, bTurn, bRadius, bDeselect,
 	bGive, bBagFirst, // daqui até bBagLast: Game::pressBag

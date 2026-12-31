@@ -39,7 +39,7 @@ template <class F> void elements(const std::string &x, F f)
 	}
 }
 
-/// As falas mudam com quem é o herói: raça, índole e vocação (o atributo mais alto).
+/// As falas mudam com quem é o herói: raça, índole e vocação (a classe).
 bool heroIs(const std::string &what, char race, const HeroSetup &h)
 {
 	auto any = [&](const char *letters) { return strchr(letters, race) != nullptr; };
@@ -48,12 +48,9 @@ bool heroIs(const std::string &what, char race, const HeroSetup &h)
 		{ "good", "HDEW" }, { "evil", "UOKAVRG" }, { "immortal", "UEWKFV" } };
 	for (auto &[name, letters] : races)
 		if (what == name) return any(letters);
-	const size_t top = size_t(std::max_element(h.attr.begin(), h.attr.end()) - h.attr.begin());
-	if (what == "wizard") return top == kIntelligence;
-	if (what == "priest") return top == kCharisma;
-	if (what == "warrior") return top == kStrength;
-	if (what == "rogue") return top == kDexterity;
-	return false;
+	// Guerreiros, ladinos, sacerdotes e magos, na ordem das classes; o paladino é guerreiro e o funileiro, ladino.
+	const int kind = h.cls < 0 ? -1 : h.cls < 6 || h.cls == 12 ? 0 : h.cls < 10 || h.cls == 11 ? 1 : h.cls < 19 ? 2 : 3;
+	return (what == "warrior" && kind == 0) || (what == "rogue" && kind == 1) || (what == "priest" && kind == 2) || (what == "wizard" && kind == 3);
 }
 bool holds(const std::string &cond, char race, const HeroSetup &h)
 {
@@ -82,9 +79,8 @@ void Game::openScene(const std::string &file)
 	const std::string x = vfs_.text(file);
 	if (x.empty()) return; // o jogo original cita uma cena que não existe
 	const Player &p = world.players[size_t(me)];
-	const char race = races()[size_t(p.race)].letter;
-	HeroSetup hero = p.heroSetup;
-	if (const Ent *e = world.get(p.hero)) hero.attr = e->attr;
+	const char race = races()[size_t(p.heroSetup.race >= 0 ? p.heroSetup.race : p.race)].letter;
+	const HeroSetup &hero = p.heroSetup;
 	std::map<std::string, std::pair<std::string, int>> who;
 	Scene s;
 	elements(x, [&](const std::string &name, const std::string &tag, const std::string &body) {
@@ -98,7 +94,7 @@ void Game::openScene(const std::string &file)
 			Line l;
 			l.text = gameText(latin1ToUtf8(plain(body)));
 			const std::string id = attr(tag, "character");
-			if (id == "0" || id.empty()) l.name = p.heroSetup.name.empty() ? rules_.nameOf(rules_.heroOf(p.race)) : p.heroSetup.name;
+			if (id == "0" || id.empty()) l.name = p.heroSetup.name.empty() ? rules_.nameOf(heroCode(p)) : p.heroSetup.name;
 			else l.name = who[id].first, l.portrait = who[id].second;
 			if (!l.text.empty()) s.lines.push_back(l);
 		}

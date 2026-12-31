@@ -88,9 +88,9 @@ objetos, misiones e historia. La narración de la campaña sigue en inglés, com
   e investigaciones de cada raza.
 - **Ejército**: tropas de todas las razas, con atributos leídos de tus archivos, experiencia, hechizos, grupos,
   formaciones, actitudes, guardia y producción continua.
-- **Un héroe que continúa de una batalla a otra**, con nivel, atributos, clase y uno de los
-  90 retratos del juego original.
-- **18 hechizos**, cada uno con su propio aspecto.
+- **Un héroe que continúa de una batalla a otra**, con raza, una de las 28 clases, atributos, diez habilidades que
+  se abren con el nivel y uno de los 90 retratos del juego original.
+- **Los 130 hechizos** de las 13 escuelas, con libro de hechizos y efectos propios.
 - **Trucos** en la partida y fuera de ella: dinero, objetos, hechizos, puntos de ejército, amistad con los pueblos
   y el héroe. Se pueden apagar en **Ajustes**.
 - **Partidas guardadas**, guardado rápido y automático. Partidas, campañas y héroes se pueden borrar y empezar
@@ -100,7 +100,6 @@ objetos, misiones e historia. La narración de la campaña sigue en inglés, com
 
 ## Qué falta
 
-- Las 28 clases de héroe, sus habilidades y los otros 112 hechizos del original.
 - Juego en red y editor de mapas.
 - Un comportamiento idéntico al original: las fórmulas de combate, los hechizos y la máquina se escribieron para
   este motor. Las diferencias están en [docs/REGRAS.md](docs/REGRAS.md).
@@ -132,6 +131,7 @@ formato (16:9, 21:9, pantallas de móvil).
 | Enviar tropas por el minimapa | botón derecho en él | Mover o Atacar, y tocarlo |
 | Acercar | rueda | pellizcar |
 | Bolsa del héroe y pociones | I, H y M | botones encima del minimapa |
+| Ficha del héroe y libro de hechizos | F6 y F7 | botón Puntos del héroe y el libro en el menú de hechizos |
 | Entrenar sin parar | botón derecho en la tropa de la cuadrícula | botón de la espiral y la tropa |
 | Héroe, constructor libre, ejército | F1, F2, F3 | botones en pantalla |
 | Ver el radio de mando del héroe | R | botón del anillo |

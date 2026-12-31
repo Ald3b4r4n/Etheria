@@ -60,16 +60,17 @@ foreach(s sprite.vert sprite.frag fx.frag screen.vert easu.frag smooth.frag blur
 endforeach()
 
 add_library(rules_core STATIC
-	src/core/base.cpp src/data/vfs.cpp src/data/sprite.cpp src/data/pack.cpp src/data/rules.cpp src/data/items.cpp src/data/scenario.cpp
-	src/sim/world.cpp src/sim/path.cpp src/sim/combat.cpp src/sim/loot.cpp src/sim/ai.cpp src/sim/script.cpp src/sim/save.cpp)
+	src/core/base.cpp src/data/vfs.cpp src/data/sprite.cpp src/data/pack.cpp src/data/rules.cpp src/data/items.cpp src/data/heroes.cpp src/data/scenario.cpp
+	src/sim/world.cpp src/sim/path.cpp src/sim/combat.cpp src/sim/magic.cpp src/sim/loot.cpp src/sim/ai.cpp src/sim/script.cpp src/sim/save.cpp)
 target_include_directories(rules_core PUBLIC src PRIVATE third_party)
-target_compile_definitions(rules_core PRIVATE PACK_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets/pack")
+target_compile_definitions(rules_core PRIVATE PACK_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets/pack" SHARED_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../shared")
+set_source_files_properties(src/data/heroes.cpp PROPERTIES OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/../shared/heroes.txt")
 set_source_files_properties(src/data/pack.cpp PROPERTIES OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/pack/heroes.pack;${CMAKE_CURRENT_SOURCE_DIR}/assets/pack/files.pack")
 set_target_properties(rules_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 add_library(game_core STATIC
 	src/gfx/renderer.cpp src/hal/text.cpp src/hal/audio.cpp
-	src/game/art.cpp src/game/effects.cpp src/game/view.cpp src/game/game.cpp src/game/hud.cpp src/game/panels.cpp src/game/bag.cpp src/game/lesson.cpp src/game/scene.cpp src/game/match.cpp src/game/gametext.cpp ${SHADER_FILES})
+	src/game/art.cpp src/game/effects.cpp src/game/view.cpp src/game/game.cpp src/game/hud.cpp src/game/panels.cpp src/game/bag.cpp src/game/book.cpp src/game/lesson.cpp src/game/scene.cpp src/game/match.cpp src/game/gametext.cpp ${SHADER_FILES})
 target_include_directories(game_core PUBLIC src third_party third_party/vulkan PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
 target_compile_definitions(game_core PRIVATE FONT_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets/fonts" I18N_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../i18n")
 target_link_libraries(game_core PUBLIC rules_core ${ETHERIA_SDL})
@@ -107,6 +108,8 @@ if(ETHERIA_TESTS)
 	target_link_libraries(camp_test PRIVATE rules_core)
 	add_executable(order_test src/verify/order_test.cpp)
 	target_link_libraries(order_test PRIVATE rules_core)
+	add_executable(magic_test src/verify/magic_test.cpp)
+	target_link_libraries(magic_test PRIVATE rules_core)
 	add_executable(loot_test src/verify/loot_test.cpp)
 	target_link_libraries(loot_test PRIVATE rules_core)
 	add_executable(lang_test src/verify/lang_test.cpp)
@@ -116,7 +119,7 @@ if(ETHERIA_TESTS)
 	add_executable(shot src/verify/shot.cpp)
 	target_link_libraries(shot PRIVATE game_core)
 	if(WIN32)
-		foreach(t rules_test sim_test camp_test order_test loot_test lang_test goal_test shot)
+		foreach(t rules_test sim_test camp_test order_test magic_test loot_test lang_test goal_test shot)
 			target_link_options(${t} PRIVATE -static)
 		endforeach()
 	endif()

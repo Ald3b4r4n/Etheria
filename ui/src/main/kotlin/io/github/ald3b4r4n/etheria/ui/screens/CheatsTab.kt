@@ -23,7 +23,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Paid
 import androidx.compose.material.icons.rounded.Remove
@@ -51,7 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.ald3b4r4n.etheria.core.Catalog
 import io.github.ald3b4r4n.etheria.core.Hero
-import io.github.ald3b4r4n.etheria.core.Magic
+import io.github.ald3b4r4n.etheria.core.HeroBook
 import io.github.ald3b4r4n.etheria.core.campaign.Campaign
 import io.github.ald3b4r4n.etheria.core.campaign.CampaignState
 import io.github.ald3b4r4n.etheria.core.campaign.Item
@@ -79,7 +78,7 @@ private enum class Cheat(private val pt: String, private val es: String, private
     PURSE("Geral", "General", "General"),
     HERO("Herói", "Héroe", "Hero"),
     ITEMS("Itens", "Objetos", "Items"),
-    SPELLS("Magias", "Hechizos", "Spells"),
+    SKILLS("Habilidades", "Habilidades", "Skills"),
     PEOPLES("Povos", "Pueblos", "Peoples");
 
     val label get() = tr(pt, es, en)
@@ -94,7 +93,7 @@ fun CheatsTab(host: CampaignHost, c: Campaign, catalog: Catalog, s: CampaignStat
             Cheat.PURSE -> PurseCheats(host, s)
             Cheat.HERO -> HeroCheats(host, catalog, s, wide)
             Cheat.ITEMS -> ItemCheats(host, c, catalog, s)
-            Cheat.SPELLS -> Page(760.dp) { SpellCheats(s.hero) { change -> host.update { _, now -> now.copy(hero = change(now.hero)) } } }
+            Cheat.SKILLS -> Page(760.dp) { SkillCheats(catalog, s.hero) { change -> host.update { _, now -> now.copy(hero = change(now.hero)) } } }
             Cheat.PEOPLES -> PeopleCheats(host, catalog, s)
         }
     }
@@ -167,7 +166,9 @@ private fun HeroCheats(host: CampaignHost, catalog: Catalog, s: CampaignState, w
     HeroDials(s.hero, ::edit)
     SectionTitle(tr("Raça", "Raza", "Race"))
     Muted(tr("Muda o herói e as tropas que ele leva às próximas batalhas. A história e o séquito continuam.", "Cambia al héroe y las tropas que lleva a las próximas batallas. La historia y el séquito continúan.", "Changes the hero and the troops taken to the next battles. The story and the retinue go on."))
-    RaceGrid(catalog, raceLetter(s.race), wide) { id -> Relations.LETTERS.indexOf(id).takeIf { it >= 0 }?.let { r -> host.update { _, now -> now.copy(race = r) } } }
+    RaceGrid(catalog, raceLetter(s.race), wide) { id -> Relations.LETTERS.indexOf(id).takeIf { it >= 0 }?.let { r -> host.update { c, now -> c.reborn(now, r) } } }
+    ClassPicker(catalog, raceLetter(s.race), s.hero.cls) { cls -> edit { it.recast(raceLetter(s.race), cls) } }
+    Muted(tr("Ao mudar a raça ou a classe, os pontos gastos voltam para distribuir.", "Al cambiar la raza o la clase, los puntos gastados vuelven para repartirlos.", "When the race or the class changes, the points already spent come back."))
     Spacer(Modifier.padding(4.dp))
 }
 
@@ -178,15 +179,13 @@ fun HeroDials(hero: Hero, onChange: ((Hero) -> Hero) -> Unit) {
     EtheriaCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(vertical = 10.dp)) {
             Dial(tr("Nível", "Nivel", "Level"), hero.level, 1..Hero.MAX_LEVEL) { n -> onChange { it.atLevel(n) } }
-            Dial(tr("Pontos para gastar", "Puntos para gastar", "Points to spend"), hero.points, 0..Hero.MAX_POINTS) { n -> onChange { it.copy(points = n) } }
+            Dial(tr("Pontos de atributo", "Puntos de atributo", "Attribute points"), hero.points, 0..Hero.MAX_POINTS) { n -> onChange { it.copy(points = n) } }
             attributeNames().forEachIndexed { i, name ->
                 Dial(name, hero.attributes[i], 1..Hero.MAX_ATTRIBUTE) { n -> onChange { h -> h.copy(attributes = h.attributes.mapIndexed { k, v -> if (k == i) n else v }) } }
             }
         }
     }
 }
-
-fun attributeNames() = listOf(tr("Força", "Fuerza", "Strength"), tr("Destreza", "Destreza", "Dexterity"), tr("Inteligência", "Inteligencia", "Intelligence"), tr("Carisma", "Carisma", "Charisma"))
 
 /** Um número com menos, mais e um controle para arrastar. Só grava quando o dedo solta. */
 @Composable
@@ -212,26 +211,20 @@ private fun DialSlider(live: MutableIntState, range: IntRange, onChange: (Int) -
     IconButton({ onChange(live.intValue + 1) }, enabled = live.intValue < range.last) { Icon(Icons.Rounded.Add, tr("Mais", "Más", "More")) }
 }
 
-// ---- magias
+// ---- habilidades
 
+/** Os pontos de cada habilidade à vontade, e todas as magias de uma vez. */
 @Composable
-fun SpellCheats(hero: Hero, onChange: ((Hero) -> Hero) -> Unit) {
-    val all = hero.spells.size == Magic.entries.size
-    SectionTitle(tr("Magias aprendidas: ${hero.spells.size} de ${Magic.entries.size}", "Hechizos aprendidos: ${hero.spells.size} de ${Magic.entries.size}", "Spells learned: ${hero.spells.size} of ${Magic.entries.size}"))
-    Muted(
-        tr(
-            "As seis primeiras todo herói sabe; estas se somam a elas. O herói tem ${hero.mana} de mana sem os itens: mais Inteligência, mais mana.",
-            "Las seis primeras las sabe todo héroe; estas se suman a ellas. El héroe tiene ${hero.mana} de maná sin los objetos: más Inteligencia, más maná.",
-            "Every hero knows the first six; these add to them. The hero has ${hero.mana} mana without items: more Intelligence, more mana.",
-        ),
-    )
-    OutlineButton(if (all) tr("Esquecer todas", "Olvidar todos", "Forget all") else tr("Aprender todas", "Aprender todos", "Learn all"), { onChange { it.copy(spells = if (all) emptySet() else Magic.entries.toSet()) } }, icon = Icons.Rounded.AutoFixHigh)
+fun SkillCheats(catalog: Catalog?, hero: Hero, onChange: ((Hero) -> Hero) -> Unit) {
+    SectionTitle(tr("Magias e habilidades", "Hechizos y habilidades", "Spells and skills"))
     EtheriaCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(vertical = 6.dp)) {
-            Magic.entries.forEach { m ->
-                val short = if (m.mana > hero.mana) tr(" · falta mana ao herói", " · al héroe le falta maná", " · the hero lacks the mana") else ""
-                SwitchRow(tr("${m.label} · ${m.mana} de mana", "${m.label} · ${m.mana} de maná", "${m.label} · ${m.mana} mana"), m.hint + short, m in hero.spells) { on -> onChange { it.copy(spells = if (on) it.spells + m else it.spells - m) } }
-            }
+        Column(Modifier.padding(vertical = 10.dp)) {
+            SwitchRow(
+                tr("Todas as magias", "Todos los hechizos", "Every spell"),
+                tr("As 130, das 13 escolas, sem precisar aprender. O mana e a chance de acerto continuam valendo.", "Los 130, de las 13 escuelas, sin aprenderlos. El maná y el acierto siguen contando.", "All 130, from the 13 schools, without learning them. Mana and casting chance still apply."), hero.omni,
+            ) { on -> onChange { it.copy(omni = on) } }
+            Dial(tr("Pontos de habilidade", "Puntos de habilidad", "Skill points"), minOf(hero.skillPoints, Hero.MAX_POINTS), 0..Hero.MAX_POINTS) { n -> onChange { it.copy(skillPoints = n) } }
+            hero.slots.forEach { s -> Dial(catalog?.skillName(s.skill) ?: "#${s.skill}", s.points, 0..HeroBook.MAX_POINTS) { n -> onChange { it.copy(skills = it.skills + (s.skill to n)) } } }
         }
     }
     Spacer(Modifier.padding(4.dp))
@@ -278,7 +271,7 @@ private fun ItemCheats(host: CampaignHost, c: Campaign, catalog: Catalog, s: Cam
                 Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(set.name, style = MaterialTheme.typography.titleMedium)
-                        Muted(powersText(set.powers).ifEmpty { tr("Sem efeito no Etheria", "Sin efecto en Etheria", "No effect in Etheria") })
+                        Muted(powersText(catalog, set.powers).ifEmpty { tr("Sem efeito no Etheria", "Sin efecto en Etheria", "No effect in Etheria") })
                     }
                     Spacer(Modifier.width(10.dp))
                     if (missing.isEmpty()) Muted(tr("completo", "completo", "complete"))

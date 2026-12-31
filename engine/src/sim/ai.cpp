@@ -283,7 +283,7 @@ void Ai::research()
 			int t = w.rules->tech(m.code);
 			if (t < 0 || w.rules->techs[size_t(t)].effects.empty() || w.canMake(me, e, m.code) != Why::Ok) continue;
 			// Só pesquisa com folga: tropa vem antes.
-			Cost c = w.rules->costOf(p.race, m.code);
+			Cost c = w.costOf(me, m.code);
 			bool rich = true;
 			for (size_t k = 0; k < kResCount; k++) rich &= !c[k] || p.res[k] >= c[k] + 150;
 			if (rich) can.push_back({ e.id, m.code });
@@ -323,21 +323,48 @@ bool Ai::errand(Ent &hero, int army)
 	return house != nullptr;
 }
 
+/// Escolhe a magia pela hora: curar quem precisa, ferir e amaldiçoar quem está perto, chamar ajuda na calma.
+bool Ai::magic(Ent &hero, int army)
+{
+	if (hero.spellReady > w.now) return false;
+	const Player &p = w.players[size_t(me)];
+	const int radius = w.spellRadius(hero);
+	int foes = 0, friends = 0, hurt = 0, mines = 0, broken = 0;
+	for (int i : w.alive) {
+		const Ent &e = w.ents[size_t(i)];
+		if (e.hidden || e.id == hero.id || w.distance(hero, e) > radius) continue;
+		if (e.kind == Kind::Building) mines += w.build(e).mine >= 0 && w.convertible(me, e), broken += e.owner == me && e.built && e.hp < e.maxHp / 2;
+		else if (w.hostile(me, e.owner)) foes += w.sees(me, e);
+		else if (w.allied(me, e.owner)) friends++, hurt += e.hp < e.maxHp * 2 / 3;
+	}
+	const bool weak = hero.hp < hero.maxHp / 2;
+	int best = 0, pick = -1;
+	for (int s = 0; s < kSpells; s++) {
+		if (!w.spellGrade(hero, s) || w.manaCost(hero, s) > hero.mana) continue;
+		int score = 0;
+		switch (World::spellKind(s)) {
+		case 'H': score = s == spHealSelf ? (weak ? 90 : 0) : (weak ? 60 : 0) + 15 * std::min(hurt, 5); break;
+		case 'A': score = s == spDestruction ? 0 : foes >= 2 ? 40 + 8 * std::min(foes, 8) : foes ? 25 : 0; break;
+		case 'C': score = foes >= 3 ? 35 + 5 * std::min(foes, 8) : 0; break;
+		case 'S': score = s == spResurrection || s == spCallDead ? (w.bones.size() > 2 && foes ? 45 : 0) : s == spEyeOfOros ? 0 : foes ? 60 : hero.mana * 10 >= hero.maxMana * 8 && (p.armies < p.limit || army < 6) ? 45 : 0; break;
+		case 'B': score = foes >= 2 && friends >= 2 ? 45 : 0; break;
+		default: score = s == spAcquire ? 80 * std::min(mines, 1) : s == spEarthpower ? 60 * std::min(broken, 1) : s == spBrew && !p.heroSetup.pack.potions[kHealing] ? 40 : (s == spCreateItem || s == spRuneItem) && !foes && hero.mana == hero.maxMana ? 40 : 0; break;
+		}
+		if (!score) continue;
+		score = score * w.rng.range(60, 140) / 100;
+		if (score > best) best = score, pick = s;
+	}
+	// Com pouco em jogo, guarda o mana para depois.
+	if (pick < 0 || !w.rng.chance(20 + 10 * p.level + best / 2)) return false;
+	const int n = World::choices(pick);
+	order(hero, { Act::Cast, 0, i16(n ? w.rng.range(0, n - 1) : 0), 0, {}, u8(pick) });
+	return true;
+}
+
 void Ai::heroWork(Ent &hero, int army)
 {
 	Player &p = w.players[size_t(me)];
-	auto cast = [&](int spell, EntId target, int x, int y) {
-		if (hero.mana < w.manaCost(hero, spell) || hero.ready[size_t(spell)] > w.now) return false;
-		order(hero, { Act::Cast, target, i16(x), i16(y), {}, u8(spell) });
-		return true;
-	};
-	if (p.level >= 1 && hero.order.act != Act::Cast) {
-		Ent *foe = nearest(hero.cx, hero.cy, [&](const Ent &e) { return w.hostile(me, e.owner) && w.sees(me, e) && e.kind == Kind::Unit; });
-		int near = foe ? w.distance(hero, *foe) : 999;
-		if (hero.hp < hero.maxHp / 2 && cast(kSpellHeal, 0, 0, 0)) return;
-		if (near <= 9 && (cast(kSpellBolt, foe->id, foe->cx, foe->cy) || (p.level >= 2 && army > 4 && cast(kSpellFury, 0, 0, 0)))) return;
-		if (hero.hp < hero.maxHp / 4 && near <= 6 && cast(kSpellRecall, 0, 0, 0)) return;
-	}
+	if (p.level >= 1 && hero.order.act != Act::Cast && magic(hero, army)) return;
 	if (hero.hp < hero.maxHp / 3 && p.heroSetup.pack.potions[kHealing] && p.level >= 1) {
 		Cmd c;
 		c.type = CmdType::Pack, c.player = u8(me), c.arg = paDrink, c.x = kHealing;

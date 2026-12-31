@@ -14,11 +14,13 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import io.github.ald3b4r4n.etheria.core.Battle
 import io.github.ald3b4r4n.etheria.core.Catalog
 import io.github.ald3b4r4n.etheria.core.Hero
+import io.github.ald3b4r4n.etheria.core.HeroBook
 import io.github.ald3b4r4n.etheria.core.IniFile
 import io.github.ald3b4r4n.etheria.core.Language
 import io.github.ald3b4r4n.etheria.core.RandomMap
 import io.github.ald3b4r4n.etheria.core.SavedGame
 import io.github.ald3b4r4n.etheria.core.Tutorial
+import io.github.ald3b4r4n.etheria.core.Victory
 import io.github.ald3b4r4n.etheria.core.tr
 import io.github.ald3b4r4n.etheria.core.video.Movie
 import kotlinx.coroutines.CoroutineScope
@@ -179,9 +181,15 @@ class AppState(val platform: Platform, scope: CoroutineScope) {
             toast(tr("Coloque pelo menos dois times na batalha.", "Pon al menos dos equipos en la batalla.", "Put at least two teams in the battle."))
             return
         }
+        val hero = _hero.value
+        if (hero.exists && hero.cls.isEmpty() && b.rules.guest == 0 && (b.heroes || b.rules.victory == Victory.ASSASSINS)) {
+            toast(tr("Antes da batalha, escolha a raça e a classe do seu herói.", "Antes de la batalla, elige la raza y la clase de tu héroe.", "Before the battle, choose your hero's race and class."))
+            go(Screen.HERO)
+            return
+        }
         updateBattle { b }
         val title = catalog.map(b.map)?.takeIf { it.campaign }?.title(campaign.rules.value?.data?.battleNames.orEmpty()).orEmpty()
-        launch(_hero.value.portrait) { b.write(IniFile(work.match), catalog, title = title, guest = _hero.value.name) }
+        launch(hero.portrait) { b.write(IniFile(work.match), catalog, title = title, hero = hero) }
     }
 
     /** O tutorial do jogo original, com um herói emprestado que leva o nome do seu. */
@@ -206,7 +214,7 @@ class AppState(val platform: Platform, scope: CoroutineScope) {
             return
         }
         runCatching {
-            if (needsHero && !_hero.value.exists) updateHero { it.copy(name = tr("Herói", "Héroe", "Hero"), points = if (it == Hero()) Hero.START_POINTS else it.points) }
+            if (needsHero && !_hero.value.exists) updateHero { it.copy(name = tr("Herói", "Héroe", "Hero")).recast(_battle.value.seats.first().race.ifEmpty { "H" }, HeroBook.FIRST) }
             work.result.delete()
             prepare()
             IniFile(work.match).apply { set("portrait", portrait) }.save()

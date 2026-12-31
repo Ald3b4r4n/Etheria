@@ -1,0 +1,159 @@
+# O herói: raças, classes, habilidades e o mana das magias. O motor e o aplicativo leem este mesmo arquivo.
+# Os números seguem as regras do jogo original (docs/REGRAS.md); os nomes vêm da cópia do jogador.
+
+# race letra  FOR DES INT CAR (somados a 5)  habilidade:nível em que abre:pontos com que começa
+race H  0 -1 0 1  67:1:1 8:1:1 33:10:0 21:20:0 23:30:0
+race D  2 -2 0 0  68:1:1 2:1:1 23:10:0 17:20:0 87:30:0
+race U  0 0 2 -2  69:1:1 24:1:1 14:10:0 93:20:0 53:30:0
+race B  1 1 -1 -1  45:1:1 70:1:1 4:10:0 18:20:0 56:30:0
+race M  3 -1 -1 -1  71:1:1 1:1:1 32:10:0 34:20:0 15:30:0
+race O  1 0 -1 0  40:1:1 72:1:1 1:10:0 19:20:0 46:30:0
+race E  -2 0 1 1  73:1:1 5:1:1 61:10:0 10:20:0 6:30:0
+race W  -1 1 0 0  74:1:1 5:1:1 62:10:0 12:20:0 63:30:0
+race K  -1 0 1 0  75:1:1 5:1:1 64:10:0 11:20:0 51:30:0
+race F  -3 1 1 1  76:1:1 24:1:1 13:10:0 6:20:0 25:30:0
+race A  1 0 0 -1  77:1:1 2:1:1 66:10:0 19:20:0 99:30:0
+race V  2 -1 0 -1  78:1:1 1:1:1 3:10:0 15:20:0 31:30:0
+race P  0 0 0 0  79:1:1 47:1:1 59:10:0 16:20:0 55:30:0
+race L  0 1 0 -1  82:1:1 4:1:1 30:10:0 20:20:0 96:30:0
+race R  0 2 -1 -1  81:1:1 2:1:1 35:10:0 14:20:0 42:30:0
+race G  -1 0 3 -2  80:1:1 24:1:1 101:10:0 11:20:0 52:30:0
+# Os Caçadores de Demônios são do Etheria. "?" vale para as raças dos mods.
+race X  1 1 0 -2  102:1:1 38:1:1 54:10:0 22:20:0 53:30:0
+race ?  0 0 0 0  8:1:1 2:1:1 3:10:0 5:20:0 55:30:0
+
+# class  FOR DES INT CAR  vida vida-por-nível mana armadura  habilidades; na ordem do jogo original
+class warrior  2 0 -2 0  240 4 5 10  1:1:3 2:1:0 3:5:0 33:15:0 42:25:0
+class chieftain  2 1 -3 0  240 3 5 5  1:1:1 83:1:1 8:5:0 48:15:0 34:25:0
+class ranger  2 1 -1 -2  220 3 10 5  41:1:1 4:1:1 12:5:0 100:15:0 84:25:0
+class deathknight  2 -1 1 -2  220 3 10 10  1:1:1 35:1:1 19:5:0 14:15:0 43:25:0
+class dragonslayer  2 -2 0 0  240 3 5 10  37:1:1 1:1:1 27:5:0 28:15:0 55:25:0
+class daemonslayer  2 -2 1 -1  240 3 5 10  38:1:1 1:1:1 24:5:0 57:15:0 11:25:0
+class thief  -1 2 0 -1  200 3 5 5  4:1:3 24:5:0 25:15:0 13:25:0
+class assassin  1 2 0 -3  200 3 5 5  51:1:3 54:5:0 55:15:0 42:25:0
+class bard  -2 2 -1 1  200 3 10 5  8:1:3 55:5:0 21:15:0 26:25:0
+class merchant  -2 2 0 0  200 3 5 0  9:1:3 55:5:0 59:15:0 58:25:0
+class priest  -1 -1 1 1  180 2 20 0  10:1:1 7:1:1 21:5:0 5:15:0 25:25:0
+class tinker  0 0 0 0  180 2 10 0  66:1:3 16:5:0 57:15:0 56:25:0
+class paladin  1 -2 -1 2  200 3 10 10  36:1:1 1:1:1 10:5:0 88:15:0 44:25:0
+class healer  -2 -1 1 2  160 2 20 0  10:1:3 7:1:0 60:5:0 24:15:0 3:25:0
+class druid  -2 1 -1 2  160 1 20 5  12:1:3 7:1:0 89:5:0 91:15:0 22:25:0
+class runemaster  1 -3 0 2  160 2 20 5  17:1:3 7:1:0 90:5:0 56:15:0 22:25:0
+class shaman  -1 -1 0 2  160 2 20 0  19:1:3 7:1:0 24:5:0 25:15:0 22:25:0
+class elementalist  0 -2 0 2  160 2 20 0  15:1:1 18:1:1 17:5:0 5:15:0 26:25:0
+class defiler  -1 1 2 -2  160 1 20 0  20:1:3 7:1:0 98:5:0 97:15:0 22:25:0
+class archmage  -2 0 2 0  150 1 20 0  11:1:1 16:1:1 21:5:0 13:15:0 25:25:0
+class necromancer  0 0 2 -2  160 1 20 0  14:1:3 7:1:0 93:5:0 85:15:0 22:25:0
+class pyromancer  1 -2 2 -1  160 1 20 0  15:1:3 7:1:0 27:5:0 46:15:0 22:25:0
+class summoner  -1 0 2 -1  160 1 20 0  11:1:3 7:1:0 40:5:0 94:15:0 22:25:0
+class alchemist  0 -1 2 -1  160 1 20 0  16:1:3 7:1:0 6:5:0 95:15:0 22:25:0
+class illusionist  -2 1 2 -1  160 1 20 0  13:1:3 7:1:0 8:5:0 25:15:0 22:25:0
+class icemage  -1 -1 2 0  160 1 20 0  18:1:3 7:1:0 28:5:0 58:15:0 22:25:0
+class lichelord  1 0 2 -3  160 2 20 0  14:1:1 20:1:1 35:5:0 54:15:0 40:25:0
+class sage  -2 -1 2 1  160 1 20 0  21:1:3 7:1:0 92:5:0 6:15:0 22:25:0
+
+# school habilidade  mana das dez magias
+school 10  8 8 8 6 15 16 20 40 40 60  # Cura
+school 11  10 4 5 3 14 12 20 35 30 55  # Invocação
+school 12  10 12 8 8 20 8 35 40 25 50  # Natureza
+school 13  8 6 5 8 14 20 30 30 50 70  # Ilusão
+school 14  8 8 8 15 30 16 35 30 35 65  # Necromancia
+school 15  10 6 8 7 30 30 15 40 40 75  # Piromancia
+school 16  12 15 6 14 24 22 24 40 60 70  # Alquimia
+school 17  12 4 8 12 25 16 24 35 40 50  # Runas
+school 18  10 8 14 10 30 25 8 30 40 65  # Gelo
+school 19  6 8 5 7 12 24 30 55 32 70  # Caos
+school 20  6 6 5 10 15 24 30 45 45 50  # Veneno
+school 21  6 6 5 10 30 35 60 50 60 70  # Adivinhação
+school 22  8 12 20 22 24 28 32 40 60 100  # Arcano
+
+# skill habilidade  valor por ponto  valor inicial  o que faz (português|espanhol|inglês); # é o valor. As 10 a 22 são as escolas de magia.
+skill 1 3 0 +# de combate|+# de combate|+# combat
+skill 2 10 0 +# de vida|+# de vida|+# life
+skill 3 20 0 +#% na recuperação da vida|+#% en la recuperación de vida|+#% life recovery
+skill 4 1 0 +# de velocidade|+# de velocidad|+# speed
+skill 5 10 0 +# de mana|+# de maná|+# mana
+skill 6 5 0 +#% na recuperação do mana|+#% en la recuperación de maná|+#% mana recovery
+skill 7 5 0 +#% de chance de conjurar|+#% de probabilidad de conjurar|+#% casting chance
+skill 8 1 0 +# de moral, seja qual for o exército|+# de moral, sea cual sea el ejército|+# morale, whatever the army
+skill 9 1 0 +# de comércio: tudo sai mais barato|+# de comercio: todo sale más barato|+# trading: everything costs less
+skill 23 5 0 +# de armadura contra perfuração|+# de armadura contra perforación|+# armor against piercing
+skill 24 1 0 +# de resistência para todas as tropas|+# de resistencia para todas las tropas|+# resistance for all troops
+skill 25 4 0 -#% de dano mágico|-#% de daño mágico|-#% magic damage
+skill 26 2 0 -#% de dano de gelo, fogo e raio|-#% de daño de hielo, fuego y rayo|-#% cold, fire and electric damage
+skill 27 5 0 -#% de dano de fogo|-#% de daño de fuego|-#% fire damage
+skill 28 5 0 -#% de dano de gelo|-#% de daño de hielo|-#% cold damage
+skill 29 5 0 -#% de dano de raio|-#% de daño de rayo|-#% electric damage
+skill 30 5 0 +# de armadura contra corte|+# de armadura contra corte|+# armor against slashing
+skill 31 2 0 +# de armadura contra todo golpe|+# de armadura contra todo golpe|+# armor against every blow
+skill 32 5 0 +# de armadura contra esmagamento|+# de armadura contra aplastamiento|+# armor against crushing
+skill 33 2 0 +#% de golpe crítico|+#% de golpe crítico|+#% critical hits
+skill 34 2 0 +# de dano em cada golpe|+# de daño en cada golpe|+# damage on every blow
+skill 35 10 0 +# de dano contra humanos|+# de daño contra humanos|+# damage against humans
+skill 36 10 0 +# de dano contra mortos-vivos|+# de daño contra no muertos|+# damage against undead
+skill 37 10 0 +# de dano contra dragões|+# de daño contra dragones|+# damage against dragons
+skill 38 10 0 +# de dano contra demônios|+# de daño contra demonios|+# damage against daemons
+skill 39 10 0 +# de dano contra anões|+# de daño contra enanos|+# damage against dwarves
+skill 40 10 0 +# de dano contra elfos|+# de daño contra elfos|+# damage against elves
+skill 41 10 0 +# de dano contra orcs|+# de daño contra orcos|+# damage against orcs
+skill 42 3 0 ignora # de armadura do alvo|ignora # de armadura del objetivo|ignores # armor of the target
+skill 43 10 0 +# de dano contra criaturas do bem|+# de daño contra criaturas del bien|+# damage against good creatures
+skill 44 10 0 +# de dano contra criaturas do mal|+# de daño contra criaturas del mal|+# damage against evil creatures
+skill 45 5 0 +# de dano contra criaturas grandes|+# de daño contra criaturas grandes|+# damage against large creatures
+skill 46 10 0 +# de dano contra construções|+# de daño contra edificios|+# damage against buildings
+skill 47 10 0 +# de dano contra homens-serpente|+# de daño contra hombres serpiente|+# damage against snakemen
+skill 48 5 0 +# de dano contra monstros|+# de daño contra monstruos|+# damage against monsters
+skill 49 10 0 +# de dano contra minotauros|+# de daño contra minotauros|+# damage against minotaurs
+skill 50 5 0 +# de dano ao atropelar|+# de daño al arrollar|+# trampling damage
+skill 51 1 4 #% de chance de matar na hora|#% de probabilidad de matar al instante|#% chance of killing outright
+skill 52 2 0 +# de mana por inimigo morto|+# de maná por enemigo muerto|+# mana per enemy killed
+skill 53 1 0 +# de vida a cada golpe|+# de vida con cada golpe|+# life with every blow
+skill 54 5 0 +# de combate à noite|+# de combate de noche|+# combat at night
+skill 55 1 0 +# de ouro por minuto|+# de oro por minuto|+# gold per minute
+skill 56 1 0 +# de pedra por minuto|+# de piedra por minuto|+# stone per minute
+skill 57 1 0 +# de metal por minuto|+# de metal por minuto|+# metal per minute
+skill 58 1 0 +# de cristal por minuto|+# de cristal por minuto|+# crystal per minute
+skill 59 2 50 troca recursos a #%, no máximo 90|cambia recursos al #%, máximo 90|trades resources at #%, 90 at most
+skill 60 20 0 +# de vida em cada magia de cura|+# de vida en cada hechizo de curación|+# life on every healing spell
+skill 61 5 0 +#% de vida dos unicórnios e runas Vivos mais baratas|+#% de vida de los unicornios y runas Vivos más baratas|+#% unicorn life and cheaper Vivos runes
+skill 62 5 0 +#% de vida dos entes e runas Arbos mais baratas|+#% de vida de los ents y runas Arbos más baratas|+#% treant life and cheaper Arbos runes
+skill 63 5 0 +#% de vida dos voadores e runas Cielos mais baratas|+#% de vida de los voladores y runas Cielos más baratas|+#% flier life and cheaper Cielos runes
+skill 64 5 0 +#% de vida dos assassinos e runas Mortos mais baratas|+#% de vida de los asesinos y runas Mortos más baratas|+#% assassin life and cheaper Mortos runes
+skill 65 5 0 +#% de vida dos magos élficos e runas Manos mais baratas|+#% de vida de los magos elfos y runas Manos más baratas|+#% elven mage life and cheaper Manos runes
+skill 66 20 0 +# de vida das construções|+# de vida de los edificios|+# life for buildings
+skill 67 2 0 +# de moral ao comandar os Cavaleiros|+# de moral al mandar a los Caballeros|+# morale when leading Knights
+skill 68 2 0 +# de moral ao comandar os Anões|+# de moral al mandar a los Enanos|+# morale when leading Dwarves
+skill 69 2 0 +# de moral ao comandar os Mortos-Vivos|+# de moral al mandar a los No Muertos|+# morale when leading Undead
+skill 70 2 0 +# de moral ao comandar os Bárbaros|+# de moral al mandar a los Bárbaros|+# morale when leading Barbarians
+skill 71 2 0 +# de moral ao comandar os Minotauros|+# de moral al mandar a los Minotauros|+# morale when leading Minotaurs
+skill 72 2 0 +# de moral ao comandar os Orcs|+# de moral al mandar a los Orcos|+# morale when leading Orcs
+skill 73 2 0 +# de moral ao comandar os Altos Elfos|+# de moral al mandar a los Altos Elfos|+# morale when leading High Elves
+skill 74 2 0 +# de moral ao comandar os Elfos da Floresta|+# de moral al mandar a los Elfos del Bosque|+# morale when leading Wood Elves
+skill 75 2 0 +# de moral ao comandar os Elfos Negros|+# de moral al mandar a los Elfos Oscuros|+# morale when leading Dark Elves
+skill 76 2 0 +# de moral ao comandar as Fadas|+# de moral al mandar a las Hadas|+# morale when leading the Fey
+skill 77 2 0 +# de moral ao comandar os Anões Negros|+# de moral al mandar a los Enanos Oscuros|+# morale when leading Dark Dwarves
+skill 78 2 0 +# de moral ao comandar os Demônios|+# de moral al mandar a los Demonios|+# morale when leading Daemons
+skill 79 2 0 +# de moral ao comandar o Império|+# de moral al mandar al Imperio|+# morale when leading the Empire
+skill 80 2 0 +# de moral ao comandar os Senhores da Peste|+# de moral al mandar a los Señores de la Peste|+# morale when leading the Plaguelords
+skill 81 2 0 +# de moral ao comandar o Enxame|+# de moral al mandar al Enjambre|+# morale when leading the Swarm
+skill 82 2 0 +# de moral ao comandar os Ssrathi|+# de moral al mandar a los Ssrathi|+# morale when leading the Ssrathi
+skill 83 5 0 +# de experiência: infantaria e cavalaria bárbaras|+# de experiencia: infantería y caballería bárbaras|+# experience: Barbarian infantry and cavalry
+skill 84 5 0 +# de experiência: monstros|+# de experiencia: monstruos|+# experience: monsters
+skill 85 10 0 +# de experiência: cavaleiros esqueletos|+# de experiencia: jinetes esqueleto|+# experience: skeleton riders
+skill 86 10 0 +# de experiência: assassinos|+# de experiencia: asesinos|+# experience: assassins
+skill 87 4 0 +# de experiência: anões|+# de experiencia: enanos|+# experience: dwarves
+skill 88 4 0 +# de experiência: cavaleiros montados|+# de experiencia: caballeros montados|+# experience: mounted knights
+skill 89 5 0 +# de experiência: entes|+# de experiencia: ents|+# experience: treants
+skill 90 10 0 +# de experiência: senhores das runas|+# de experiencia: señores de las runas|+# experience: runelords
+skill 91 10 0 +# de experiência: elementais|+# de experiencia: elementales|+# experience: elementals
+skill 92 5 0 +# de experiência: magos vermelhos, brancos e negros|+# de experiencia: magos rojos, blancos y negros|+# experience: red, white and black mages
+skill 93 3 0 +# de experiência: esqueletos|+# de experiencia: esqueletos|+# experience: skeletons
+skill 94 2 0 +# de experiência: demônios|+# de experiencia: demonios|+# experience: daemons
+skill 95 1 0 +# poções de mana em cada batalha|+# pociones de maná en cada batalla|+# mana potions in every battle
+skill 96 10 0 +# de experiência: dragões|+# de experiencia: dragones|+# experience: dragons
+skill 97 5 0 +# de experiência: olhos flutuantes|+# de experiencia: ojos flotantes|+# experience: floating eyes
+skill 98 5 0 +# de experiência: gosmas|+# de experiencia: limos|+# experience: slimes
+skill 99 5 0 +# de experiência: golens|+# de experiencia: gólems|+# experience: golems
+skill 100 10 0 +# de experiência: grifos|+# de experiencia: grifos|+# experience: griffons
+skill 101 1 0 +# na força de toda doença que você espalha|+# en la fuerza de toda enfermedad que contagias|+# to the strength of every disease you spread
+skill 102 2 0 +# de moral ao comandar os Caçadores de Demônios|+# de moral al mandar a los Cazadores de Demonios|+# morale when leading the Demon Hunters

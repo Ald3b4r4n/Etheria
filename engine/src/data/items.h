@@ -1,28 +1,37 @@
 // Os itens do herói (Items.xml) e as missões dos santuários e mausoléus (Quest.xcr), lidos da cópia do
 // jogador. Formatos em docs/FORMATOS.md; os poderes viram as contas do Etheria (docs/REGRAS.md).
 #pragma once
-#include "data/vfs.h"
+#include "data/heroes.h"
 
-/// O que os itens e as bênçãos somam ao herói. Os sete do fim são resistência por tipo de dano.
+/// O que os itens e as bênçãos somam ao herói. hbGuard abre sete, a resistência por tipo de dano.
 /// A mesma ordem de Bonus, em core/.../campaign/Gear.kt.
 enum HeroBonus : u8 { hbCombat, hbDamage, hbArmor, hbLife, hbMana, hbSpeed, hbLifeRegen, hbManaRegen, hbResist, hbMorale, hbCommand, hbAttackSpeed,
-	hbSpell, hbVampire, hbCrit, hbView, hbSpellRange, hbThrift, hbNoPoison, hbNoDisease, hbGuard, kHeroBonuses = hbGuard + 7 };
+	hbSpell, hbVampire, hbCrit, hbView, hbSpellRange, hbThrift, hbNoPoison, hbNoDisease, hbGuard, hbAssassin = hbGuard + 7, hbDiscount, kHeroBonuses };
 using HeroBonuses = std::array<i16, kHeroBonuses>;
 
 /// Onde cada item vai: arma, armadura, capa, escudo, dois anéis, cabeça, estandarte, botas e dois amuletos.
 constexpr int kWorn = 11;
+
+struct ItemCast { // a magia que o item solta ao acertar um golpe
+	u8 spell = 0, chance = 0, grade = 1;
+};
+struct Powers {
+	HeroBonuses bonus {};
+	std::vector<SkillSlot> skills; // pontos dados em habilidades do herói
+	std::vector<ItemCast> casts;
+};
 
 struct ItemDef {
 	int id = 0;
 	std::string name, desc;
 	int row = 0, col = 0;             // na folha Items.bmp
 	int value = 0, quality = 0, rarity = 0; // quality: 0 amaldiçoado, 1 menor, 2 médio, 3 maior, 4 artefato, 5 de conjunto
-	HeroBonuses bonus {};
+	Powers powers;
 };
 struct ItemSet {
 	std::string name;
 	std::vector<i16> items;
-	HeroBonuses bonus {};
+	Powers powers;
 };
 
 enum class QuestKind : u8 { Bring = 0, Kill = 1, Raze = 2, Convert = 3, KillHero = 5, KillUnit = 6, RazeBuilding = 7, Own = 9 };
@@ -51,7 +60,7 @@ public:
 	static int placeOf(const ItemDef &i);
 	static int roomOf(int place) { return place == 4 || place == 9 ? 2 : 1; }
 	/// O que os itens vestidos somam, com os conjuntos completos.
-	HeroBonuses total(const std::array<i16, kWorn> &worn) const;
+	Powers total(const std::array<i16, kWorn> &worn) const;
 	bool inSet(int id) const;
 	/// Um item ao acaso, pela raridade, entre duas qualidades.
 	int roll(Rng &rng, int low, int high) const;

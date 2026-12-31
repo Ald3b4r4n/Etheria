@@ -1,6 +1,7 @@
 // A simulação: determinística, em inteiros, 20 passos por segundo. Não conhece tela nem som;
 // avisa o que aconteceu por uma lista de eventos.
 #pragma once
+#include "data/heroes.h"
 #include "data/scenario.h"
 
 constexpr int kTicksPerSecond = 20;
@@ -24,19 +25,16 @@ enum class Act : u8 { Idle, Move, AttackMove, Attack, Hold, Build, Repair, Conve
 enum class Mood : u8 { Standard, Coward, Stand, Defensive, Aggressive, Rampant, Scout, kCount };
 /// Como o grupo se arruma ao chegar. As linhas ficam de frente para onde ele anda.
 enum class Form : u8 { Block, Circle, Wedge, Skirmish, Line, SingleFile, WideLine, Column, kCount };
-enum Status : u8 { stAwe, stFear, stTerror, stChaos, stPoison, stDisease, stFrozen, stBurning, stStun, stFury, kStatuses };
-enum Spell : u8 { kSpellHeal, kSpellBolt, kSpellSummon, kSpellFury, kSpellRecall, kSpellFear, kFirstSpells,
-	// As de baixo o herói precisa aprender (HeroSetup::spells).
-	kSpellFireRing = kFirstSpells, kSpellIceStorm, kSpellPoison, kSpellStun, kSpellAwe, kSpellLearn, kSpellRepair, kSpellAcquire, kSpellDaemon, kSpellGolem, kSpellSpiders,
-	kSpellArmageddon, kSpellCount };
-enum Attr : u8 { kStrength, kDexterity, kIntelligence, kCharisma, kAttrs };
-
-
-struct SpellInfo {
-	int mana, range, radius, cooldown; // células e segundos
-	bool needsPoint;
-};
-extern const SpellInfo kSpellInfo[kSpellCount];
+enum Status : u8 { stAwe, stFear, stTerror, stChaos, stPoison, stDisease, stFrozen, stBurning, stStun, stFury, kFirstStatuses,
+	// Das magias, em qualquer tropa.
+	stWard = kFirstStatuses, stSwift, stSlow, stEthereal, stResistFire, stFirebreath, stVampire, stVenom, stMindLeech, stRot,
+	// Das magias, só no herói que conjurou (ou que sofreu, em stBroken).
+	kHeroStatuses, stBlessing = kHeroStatuses, stLifeWard, stShillelagh, stInvisible, stStoneskin, stResistMagic, stResistMissile, stIceArmor, stIceFloe, stImmune,
+	stElementalLore, stDefenseLore, stTrueSee, stTelepathy, stStudy, stCharm, stSpellforge, stBroken, stDig, stPoisonGate, stIncrease, stConcentration, stCommand,
+	stEnervate, stExtend, stManaFlow, stCorruption, stManaLeech, stEmpower, kStatuses };
+/// Os que o dono não quer ter: Calma tira estes dos amigos, Dissipar tira os outros dos inimigos.
+inline bool isCurse(int s) { return s < stFury || s == stSlow || s == stRot || s == stBroken; }
+constexpr size_t kMostBones = 64; // ossadas lembradas, para as magias que levantam os mortos
 
 struct Order {
 	Act act = Act::Idle;
@@ -100,7 +98,11 @@ struct Ent {
 	std::array<u8, kAttrs> attr {};
 	u8 points = 0;
 	i32 mana = 0, maxMana = 0;
-	std::array<i32, kSpellCount> ready {};
+	i32 spellReady = 0; // quando volta a conjurar
+	// Das magias
+	std::array<i8, 4> morph {}; // o que Metamorfose somou: combate, velocidade, vida (x5) e dano
+	i32 fades = 0;              // some neste passo: ilusões, portais, muros e guardiões
+	bool illusion = false;      // fere pela metade e não conta no exército
 	// Das ordens de grupo e da produção
 	Mood mood = Mood::Standard; // nos prédios, a que passa às tropas que saem
 	u8 pace = 0;                // anda no passo do mais lento do grupo (0 = no seu)
@@ -113,6 +115,14 @@ struct Ent {
 	i32 rest = 0;               // santuário fechado, covil descansando ou mina vazia, até este passo
 	i32 owed = 0;               // fração do custo do conserto
 	std::vector<i16> goods;     // loja: o que tem à venda; 0 = vendido
+};
+
+/// Onde alguém caiu: o que Ressurreição e Chamar os Mortos levantam.
+struct Bones {
+	Code code;
+	u8 owner = kNeutral;
+	i16 cx = 0, cy = 0;
+	i32 xp = 0, until = 0;
 };
 
 /// Um baú no chão: quem o abre é o herói que encosta nele.
@@ -143,7 +153,10 @@ enum class Ev : u8 { Attack, Shoot, Hit, Crit, Death, BuildStart, BuildDone, Bui
 	Chest,  // um baú caiu no chão
 	Drink,  // o herói tomou a poção arg
 	Bag,    // não coube: a mochila está cheia
-	Gift }; // recebeu arg de cada vez do aliado
+	Gift,   // recebeu arg de cada vez do aliado
+	Fizzle, // a magia arg falhou
+	Vanish, // o que era de magia se desfez
+	Struck }; // a magia arg acertou ent
 /// Nos três do meio para o fim, arg traz também o número da missão: o que aconteceu | (número + 1) << 8.
 enum QuestNews : u8 { qnOffer, qnClosed, qnBusy, qnWaiting, qnTaken, qnReady, qnDone, qnLost, qnRefused, qnLearned };
 struct Event {
@@ -165,10 +178,14 @@ struct Pack {
 struct HeroSetup {
 	std::string name;
 	int level = 1, xp = 0;
-	std::array<u8, kAttrs> attr { 3, 3, 3, 3 };
+	int race = -1, cls = -1; // race: -1 = a do exército; cls: -1 = nenhuma
+	std::array<u8, kAttrs> attr {}; // tudo zero = os da raça e da classe
 	int points = 0;
+	SkillSet skills {}; // vazio = as da raça e da classe
+	int skillPoints = 0;
+	bool omni = false; // trapaça: todas as magias
 	HeroBonuses bonus {}; // o que não vem dos itens vestidos (as bênçãos da campanha)
-	u32 spells = 0; // um bit por magia aprendida, além das que todo herói já sabe; o bit 31 é a trapaça que libera todas
+	SkillSet gifts {};    // o mesmo, em pontos de habilidade
 	Pack pack;
 };
 struct Troop { // quem já começa em campo
@@ -296,6 +313,10 @@ struct Player {
 	AiState ai;
 	i32 lastAlarm = -100000;
 	HeroBonuses gear {}; // heroSetup.bonus com os itens vestidos
+	std::array<i16, kSkills> power {}; // pontos em cada habilidade, com os dos itens
+	i16 gem = 0, lesson = 0; // chance a mais na próxima magia; experiência das tropas novas, da Telepatia
+	i16 boost = 0;           // pontos a mais na escola boon
+	u8 boon = 0, sight = 0;  // sight: visão a mais, para sempre
 	Quest quest;
 
 	i32 markup = 0;      // quanto as lojas cobram a mais, em %
@@ -307,7 +328,7 @@ enum class CmdType : u8 { Order, Produce, CancelItem, Rally, Demolish, Spend, Ch
 /// O que o Cmd de Pack faz, em arg; x e y dizem com qual item.
 enum PackAct : u8 { paWear, paTakeOff, paDrop, paDrink, paBuy, paSell, paBuyPotion };
 enum CheatId : u8 { chResources, chInstant, chGod, chOneHit, chReveal, chFreeArmy, chFreeCost, chAllTech, chMana, chHeroLevel, chSpawn, chHeal, chKill,
-	chConvert, chWin, chLose, chPassiveAi, chSpells, chCount };
+	chConvert, chWin, chLose, chPassiveAi, chSpells, chPoints, chCount };
 struct Cmd {
 	CmdType type = CmdType::Order;
 	u8 player = 0;
@@ -337,6 +358,8 @@ public:
 	std::vector<Shot> shots;
 	std::vector<Event> events; // do passo atual; quem desenha consome
 	std::vector<Chest> chests;
+	std::vector<Bones> bones;
+	i32 manaStill = 0; // até quando ninguém recupera mana
 	std::array<Player, kOwners> players;
 	Script script;
 	std::vector<std::string> titles; // nomes próprios de tropas
@@ -360,9 +383,25 @@ public:
 	bool allied(int a, int b) const { return a == b || (a < kNeutral && b < kNeutral && players[size_t(a)].team == players[size_t(b)].team); }
 	bool hostile(int a, int b) const { return !allied(a, b) && a != kNeutral && b != kNeutral; }
 	int heroBonus(const Ent &e, int what) const { return e.hero && e.owner < kNeutral ? players[e.owner].gear[size_t(what)] : 0; }
-	bool learned(const Ent &h, int spell) const { return spell < kFirstSpells || (h.owner < kNeutral && ((players[h.owner].heroSetup.spells >> spell | players[h.owner].heroSetup.spells >> 31) & 1)); }
-	int manaCost(const Ent &h, int spell) const { return std::max(1, kSpellInfo[spell].mana * (100 - std::clamp(heroBonus(h, hbThrift), -50, 75)) / 100); }
-	int spellReach(const Ent &h, int spell) const { return kSpellInfo[spell].range * (100 + std::clamp(heroBonus(h, hbSpellRange), 0, 100)) / 100; }
+	/// Pontos do jogador numa habilidade do herói dele e quanto ela vale.
+	int skill(int player, int id) const { return player < kNeutral ? players[size_t(player)].power[size_t(id)] : 0; }
+	int skillValue(int player, int id) const { return HeroBook::get().valueOf(id, skill(player, id)); }
+	int heroSkill(const Ent &e, int id) const { return e.hero ? skillValue(e.owner, id) : 0; }
+	int moraleOf(int player) const;                       // do herói sobre as tropas que comanda
+	int schoolOf(const Ent &h, int school) const;         // pontos na escola, de 0 a 12
+	int spellLevel(const Ent &h, int spell) const;        // 0 = não sabe
+	int spellChance(const Ent &h, int spell, int grade) const;
+	int spellGrade(const Ent &h, int spell) const;        // o nível em que sai: o maior com metade da chance ou mais
+	int manaCost(const Ent &h, int spell) const;
+	int spellRadius(const Ent &h) const;                  // células
+	static int choices(int spell);                        // quantas opções a magia pergunta; 0 = nenhuma
+	/// H cura, A ataque, S invocação, B reforço, C maldição e U o resto.
+	static char spellKind(int spell);
+	/// Onde o jogador vê a tropa inimiga: a invisível só aparece para quem enxerga o que não se vê.
+	bool unseen(int player, const Ent &e) const;
+	Cost costOf(int player, Code item) const; // com os descontos do herói
+	int tradeRate(int player) const;          // quanto rende cada 100, em %; 0 = não troca
+	int trainingXp(int player, const UnitDef &u) const;
 	/// Quanto a unidade pesa nos pontos do exército inicial.
 	static int pointsOf(const UnitDef &u);
 	static bool enlists(const UnitDef &u); // entra no exército da campanha
@@ -378,6 +417,7 @@ public:
 	int viewOf(const Ent &e) const;
 	int resistOf(const Ent &e) const;
 	int typeOf(const Ent &e) const;
+	int soak(const Ent &t, int damage, int type) const; // o que as proteções por tipo de dano deixam passar
 	int levelXp(int level) const { return level * (level + 1); }
 	int heroXp(int level) const { return 15 * level * (level + 1); }
 	bool has(const Ent &e, Status s) const { return e.until[s] > now; }
@@ -465,7 +505,8 @@ private:
 	EntId findFoe(const Ent &e, int radius) const;
 	void beginAttack(Ent &e, Ent &t);
 	void strike(Ent &e);
-	void hit(EntId from, int owner, Ent &t, int damage, int type, bool crit, u32 abilities);
+	void hit(EntId from, int owner, Ent &t, int damage, int type, bool crit, u32 abilities, bool struck = false); // struck: foi um golpe, não uma magia
+	void itemMagic(EntId hero);
 	int rollDamage(const Ent &a, const Ent &t, bool &crit);
 	void hurt(EntId from, int owner, Ent &t, int amount);
 	void kill(Ent &t, EntId from, int owner);
@@ -480,6 +521,13 @@ private:
 	void changeOwner(Ent &b, int player);
 	void converted(Ent &b, int player);
 	void castSpell(Ent &h, const Order &o);
+	void work(Ent &h, int spell, int grade, int choice); // o efeito da magia
+	void endMagic(Ent &e);  // o que era de magia se desfaz
+	bool reshape(Ent &e, Code into);
+	bool teleport(Ent &e, int x, int y);
+	void season(Ent &e, int xp); // experiência que a tropa ganha ao nascer
+	void aim(Ent &h, int spell, int grade, int choice); // conjura sem pagar: a do livro e a dos itens
+	Ent *conjure(Code c, int player, int cx, int cy, int seconds); // prédio de magia, no encaixe mais próximo
 	void recount();
 	void updateFog();
 	void applyTech(Player &p, const TechDef &t);
@@ -511,7 +559,13 @@ private:
 	void lairFell(const Ent &lair, int owner);
 	void scatter(const Scenario &map, bool scripted);
 	void learnSomething(int player);
+	bool advance(int player, int slot);
+	void prepareHero(int player, bool fights);
+	int callingOf(char race);
+	void promote();
+	void growHero(int player); // a máquina gasta os pontos do herói dela
 	void weather();
+	void wealth();
 	void cheat(const Cmd &c);
 	bool pay(int player, const Cost &c);
 	void refund(int player, const Cost &c, int percent);

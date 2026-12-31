@@ -40,19 +40,39 @@ exata do comportamento original**.
 
 ## Herói
 
-| Atributo do herói | Valor |
+O herói tem raça e classe. As duas somam nos quatro atributos, que partem de 5, e cada uma traz cinco habilidades,
+com o nível em que abrem e os pontos com que começam. Se a raça e a classe têm a mesma habilidade, ela abre no menor
+dos dois níveis, soma os pontos e ganha mais 2. As 17 raças, as 28 classes e as 102 habilidades estão em
+[`shared/heroes.txt`](../shared/heroes.txt), que o motor e o aplicativo leem.
+
+Cada nível, até o 50, dá 1 ponto de atributo e 1 de habilidade. O herói recebe metade da experiência do que o
+exército faz.
+
+| Do herói | Valor, sem itens nem habilidades |
 | --- | --- |
-| Combate | 6 + nível/2 + destreza |
-| Dano | 14 + nível + 2 × força |
-| Armadura | base + 5 + nível/3 |
-| Velocidade | 9 + destreza/3 |
+| Vida | base da classe + ganho da classe × (nível − 1) + 3 × força |
+| Mana | base da classe + 3 × inteligência |
+| Combate | 4 + força |
+| Dano | 10 + força + nível/2 |
+| Armadura | da tropa do herói + base da classe + destreza/2 |
+| Resistência | da tropa do herói + destreza + nível/2 |
+| Velocidade | 8 + (destreza + 1)/2 |
+| Rapidez do ataque | 2 × destreza − 10 %, de 0 a 60 |
+| Conversão | +5% por ponto de destreza |
+| Moral | carisma/2 |
+| Preços | paga `100 × 100 / (2 × (carisma − 5) + 100)` %; a habilidade Mercador soma ao carisma |
+| Exército | carisma/2 lugares a mais |
+| Raio de comando | 6 + carisma/4 células, até 19 |
 
-**Raio de comando:** `6 + carisma/3` células, mais o que os itens derem, entre 5 e 16. Dentro dele as tropas
-ganham até +8 de combate (2 + carisma/3) e +2 de velocidade. Generais têm um raio fixo de 6. No original o
-raio também cresce com o carisma; a medida é nossa. A tecla `R` mostra o anel.
+**Moral.** Vira combate para as tropas dentro do raio de comando, de −6 a +20, e elas ganham também 2 de velocidade.
+As habilidades de senhor de uma raça valem com o exército dela, seja qual for a raça do herói. Generais têm um raio
+fixo de 6. A tecla `R` mostra o anel.
 
-Ele ganha 2 pontos de atributo por nível, até o nível 50, e recebe metade da experiência do que o exército
-faz.
+**Resistências a dano.** A magia, fogo, gelo, eletricidade e golpes, somam habilidades, itens e magias, até 90%.
+
+**Herói da máquina.** A classe é sorteada entre quatro que combinam com a raça. Metade dos pontos de atributo vai para
+força (ou inteligência, se ele tem escola de magia), e os de habilidade se concentram em poucas. O botão
+**Distribuir por mim** usa a mesma conta.
 
 **Construir.** Como no original, o herói ergue e conserta construções, menos torres e muros, com habilidade
 `7 + inteligência/3`, até 20.
@@ -62,7 +82,7 @@ faz.
 - São 11 lugares: arma, armadura, manto, escudo, 2 anéis, cabeça, estandarte, botas e 2 amuletos. A mochila da
   batalha tem 12 espaços. Um conjunto só vale completo.
 - A poção de vida cura 20% (no mínimo 50) e a de mana devolve 20% (no mínimo 30). Todo herói entra na batalha com
-  pelo menos 4 de vida; as que sobram ficam para a próxima.
+  pelo menos 4 de vida, mais as de mana da habilidade Mestre das poções; as que sobram ficam para a próxima.
 - **Baús.** Na batalha avulsa são de 3 a 14, conforme o mapa, longe dos castelos. Os cenários usam os lugares que
   eles mesmos marcam. Três em cada quatro têm um item, sorteado pela raridade.
 - **Lojas.** Até 6 itens, por 4× o valor do arquivo em ouro, e poções por 75. Compram pela metade do preço. Quem
@@ -75,37 +95,38 @@ faz.
 
 Santuários e mausoléus oferecem as missões de `Quest.xcr`, uma por vez e só as que dá para cumprir naquela
 batalha. O prazo, o descanso depois dela e o prêmio vêm do arquivo; cumprir dá mais 10 de experiência. Onde o
-original ensina uma perícia ao herói, aqui ele aprende uma das magias que ainda não sabe ou, se já sabe todas, ganha
-500 de cristal.
+original ensina uma habilidade ao herói, ele ganha 1 ponto numa das que já abriram ou, se nenhuma pode subir, 500 de
+cristal.
 
 ### Magias
 
-O mana é `30 + 10 × inteligência + 2 × nível`, mais o dos itens. `P` é a inteligência mais a força das magias dos
-itens; os alcances estão em células.
+São 13 escolas com 10 magias cada. A escola é uma habilidade: com `S` pontos nela, o herói sabe as `S` primeiras no
+nível 1. O 11º ponto leva a primeira ao nível 2, e assim por diante, até o nível 5. O livro de magias (`F7`) mostra as
+130, com o mana, a chance e o que falta para aprender cada uma.
 
-| Magia | Mana | Raio | Espera (s) | Efeito |
-| --- | --- | --- | --- | --- |
-| Cura | 20 | 7 | 20 | `25 + 6P` de vida; tira veneno e doença |
-| Raio | 18 | 1 | 8 | `30 + 8P` de dano elétrico |
-| Convocação | 40 | — | 60 | `2 + P/4` tropas |
-| Fúria | 25 | 7 | 45 | os aliados atacam mais rápido por `20 + 2P` s |
-| Retorno | 30 | 5 | 90 | leva as tropas à base |
-| Pavor | 30 | 3 | 45 | os inimigos fogem por `8 + P/2` s |
-| Anel de Fogo | 28 | 4 | 20 | `25 + 6P` de dano de fogo; deixa em chamas |
-| Tempestade de Gelo | 35 | 3 | 30 | `20 + 5P` de dano de gelo; congela por `5 + P/4` s |
-| Nuvem de Veneno | 25 | 8 | 40 | veneno e doença por `40 + 2P` s |
-| Rajada Psíquica | 35 | 7 | 60 | atordoa por `4 + P/4` s |
-| Assombro | 20 | 8 | 45 | os inimigos ficam lentos e não atiram por `20 + P` s |
-| Chama da Alma | 30 | 7 | 60 | `4 + P/2` de experiência às tropas |
-| Poder da Terra | 25 | 9 | 45 | conserta `20 + 2P` % das construções |
-| Tomar Minas | 45 | 10 | 90 | converte as minas na hora |
-| Portão Demoníaco | 80 | — | 150 | um demônio |
-| Chamado das Pedras | 55 | — | 90 | `1 + P/15` elementais da terra |
-| Chamado de Kargoth | 90 | — | 240 | 8 aranhas e 8 rainhas |
-| Armagedom | 100 | 12 | 240 | `60 + 10P` às tropas e `150 + 25P` às construções inimigas |
+- **Alcance.** Toda magia sai em volta do herói, até onde vai o raio de comando. Não há mira.
+- **Chance.** `(2 − nível) × 50 + 3 × inteligência + 5 por ponto de Ritual`, mais itens, até 100%. Falhar também gasta
+  o mana. O nível usado é o maior que o herói sabe com pelo menos 50% de chance.
+- **Espera.** É uma só para todas: `10 × (mana × posição na escola + 2 × (50 + 5 × nível))` milissegundos.
+- **Mana.** O custo é o do original. Os descontos somam até 75%.
+- **Duração.** As que deixam o herói ou as tropas mais fortes valem 1 minuto por nível, e algumas 2. Muros duram
+  10 minutos por nível, e círculos e portais, 1 minuto por nível e mais 1. Ao lado do retrato do herói aparece cada uma
+  com o tempo que falta.
+- **Resistência.** Maldições medem `8 + 2 × nível + inteligência` contra a resistência do alvo. O dano perde
+  `3 × resistência` partes em `100 + 3 × resistência`, e depois o que o alvo tiver contra aquele tipo.
+- **Escolha.** Mudar o tempo, Elementalismo, Erguer campeão, Transmutar e Alterar recursos perguntam qual das
+  quatro formas usar.
+- **Invocadas.** Ficam até morrer, menos as ilusões, os olhos de Oros e as estátuas. Cada nível traz mais tropas ou mais
+  experiência.
+- **Máquina.** Conjura o que a hora pede: cura quando há feridos, dano quando há inimigos no raio, invocações com mana
+  de sobra.
 
-Todo herói sabe as seis primeiras. As outras vêm das missões ou das trapaças, dentro ou fora da partida. Efeitos que duram podem
-ser resistidos.
+O efeito de cada uma está em [`magic.cpp`](../engine/src/sim/magic.cpp).
+
+**Igual ao original:** quem sabe o quê, o mana, a chance, a espera, o alcance e as durações.
+
+**Medida nossa:** o quanto cada magia cura, fere ou muda, a resistência a ela, e o mana, que volta no dobro da pressa,
+com o herói já cheio no começo.
 
 ## Economia
 
@@ -116,7 +137,7 @@ renda`. Os quatro recursos são ouro, metal, cristal e pedra.
 
 - **Converter.** O herói avança ao mesmo tempo em todas as construções prontas dentro do raio de comando, neutras
   ou inimigas. Ficam de fora torres, muros, covis e castelos que tenham dono. Cada uma leva metade dos segundos
-  do arquivo, menos com carisma (+5% por ponto) e as pesquisas de conversão; as inimigas que não são minas
+  do arquivo, menos com destreza (+5% por ponto) e as pesquisas de conversão; as inimigas que não são minas
   levam o dobro.
 - **Repetir.** Um prédio pode treinar a mesma tropa sem parar, enquanto houver recursos e lugar no exército.
 - **Conserto.** Um prédio se conserta sozinho, devagar ou depressa, cobrando a parte do preço que recupera. Depressa
@@ -153,7 +174,7 @@ Capturar a bandeira é só do jogo em rede e chega com ele.
 - **Sem castelo.** Cada lado começa só com o herói e pelo menos 10 pontos de tropas, e ninguém pode erguer um.
 - **Eu sou o maior!** Névoa ligada, mapa escondido, sem missões nem muros, 5 pontos de tropas, castelo até o nível 5
   e adversários imperadores com heróis no nível 50 (100 no original). A vitória dá 30 de experiência a mais.
-- **Herói emprestado.** Do nível 4 ao 50, com os pontos para gastar na partida e uma magia a cada quatro níveis.
+- **Herói emprestado.** Do nível 4 ao 50, com a raça e a classe do seu e os pontos para distribuir na partida.
 - **Tempo que muda.** Chuva e noite vão e vêm, de um a dois minutos e meio cada.
 - **Mapas sorteados.** Usam os blocos do jogo com um gerador próprio; a mesma receita e a mesma semente dão o mesmo
   mapa.
@@ -175,7 +196,9 @@ lugares, ações, textos, itens e condições vêm dos arquivos do jogo ([FORMAT
 
 **Escolhas do Etheria**
 
-- O herói começa no nível 1 com 2 pontos de atributo e é separado do herói das batalhas avulsas.
+- O herói começa no nível 1, com 1 ponto de atributo e 1 de habilidade, e é separado do herói das batalhas avulsas.
+- **Herói de antes das classes.** Ao abrir uma campanha antiga, ou a tela Herói, escolhe-se a raça e a classe. Ele fica
+  no nível em que está, e o que tinha gasto volta em pontos. Numa partida salva, a classe sai do atributo mais alto.
 - **Viagem à vista.** O marcador do original é um anel que leva 1 segundo. Aqui o herói anda, ou um barco navega,
   por 1,8 segundo, com a câmera e a contagem dos dias; um toque no mapa apressa a chegada.
 - **Pontos de exército.** Cada batalha dá os pontos do arquivo do mapa, mais 10 no fácil ou 4 no normal e
@@ -188,8 +211,8 @@ lugares, ações, textos, itens e condições vêm dos arquivos do jogo ([FORMAT
   chamados para ele.
 - **Herói inimigo sem nível no arquivo:** nível do jogador + dificuldade − 1.
 - **Itens.** Os mesmos lugares da batalha e uma mochila de 30, que fica em casa: na luta o herói leva o que está
-  em uso e volta com o que achar. O motor não tem as habilidades de herói do original, então cada poder vira o bônus mais
-  parecido ([`Gear.kt`](../core/src/main/kotlin/io/github/ald3b4r4n/etheria/core/campaign/Gear.kt)).
+  em uso e volta com o que achar. Os itens que dão habilidades somam pontos a elas, e as bênçãos também
+  ([`Gear.kt`](../core/src/main/kotlin/io/github/ald3b4r4n/etheria/core/campaign/Gear.kt)).
 - Lojas e tavernas mudam a cada dia, e recarregar a campanha não muda a sorte.
 - Os vizinhos de lugares já visitados aparecem no mapa quando a história anda.
 - Desistir conta como derrota, mas o séquito volta. Numa emboscada é possível voltar atrás.
@@ -213,8 +236,7 @@ lugares, ações, textos, itens e condições vêm dos arquivos do jogo ([FORMAT
 ## Diferenças conhecidas
 
 - Não há jogo em rede nem editor de mapas.
-- Faltam as classes, as habilidades e as outras magias do herói original.
-- Magias, efeitos especiais e a inteligência da máquina são implementações próprias. Fogo, raios, explosões e
+- A força das magias, os efeitos especiais e a inteligência da máquina são implementações próprias. Fogo, raios, explosões e
   magias são calculados na placa de vídeo ([`fx.frag`](../engine/shaders/fx.frag)); a opção **Efeitos** volta aos
   desenhos do jogo onde eles existem.
 - O castelo também treina o construtor da raça, para ninguém ficar sem saída se perder todos.

@@ -35,7 +35,6 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DirectionsBoat
-import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Handshake
@@ -69,6 +68,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.ald3b4r4n.etheria.core.Catalog
+import io.github.ald3b4r4n.etheria.core.HeroBook
 import io.github.ald3b4r4n.etheria.core.Level
 import io.github.ald3b4r4n.etheria.core.campaign.Campaign
 import io.github.ald3b4r4n.etheria.core.campaign.CampaignState
@@ -144,7 +144,7 @@ private fun SlotList(host: CampaignHost, c: Campaign, catalog: Catalog, slots: L
                     Column(Modifier.weight(1f)) {
                         if (s == null) {
                             Text(tr("Nova campanha", "Nueva campaña", "New campaign"), style = MaterialTheme.typography.titleLarge)
-                            Muted(tr("Crie um herói e escolha a raça dele", "Crea un héroe y elige su raza", "Create a hero and choose their race"))
+                            Muted(tr("Crie um herói e escolha a raça e a classe dele", "Crea un héroe y elige su raza y su clase", "Create a hero and choose their race and class"))
                         } else {
                             Text(s.hero.name, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Muted(tr("Nível ${s.hero.level}", "Nivel ${s.hero.level}", "Level ${s.hero.level}") + " · ${raceName(catalog, s.race)} · ${s.level.label}")
@@ -159,8 +159,8 @@ private fun SlotList(host: CampaignHost, c: Campaign, catalog: Catalog, slots: L
             }
         }
     }
-    if (creating > 0) NewCampaign(catalog, wide, { creating = 0 }) { name, race, level, portrait ->
-        host.begin(creating, name, race, level, portrait)
+    if (creating > 0) NewCampaign(catalog, wide, { creating = 0 }) { name, race, cls, level, portrait ->
+        host.begin(creating, name, race, cls, level, portrait)
         creating = 0
     }
     if (deleting > 0) slots[deleting - 1]?.let { s ->
@@ -181,9 +181,10 @@ private fun DeleteCampaign(s: CampaignState, onDismiss: () -> Unit, onDelete: ()
 )
 
 @Composable
-private fun NewCampaign(catalog: Catalog, wide: Boolean, onDismiss: () -> Unit, onCreate: (String, Int, Level, Int) -> Unit) {
+private fun NewCampaign(catalog: Catalog, wide: Boolean, onDismiss: () -> Unit, onCreate: (String, Int, String, Level, Int) -> Unit) {
     var name by remember { mutableStateOf("") }
     var race by remember { mutableIntStateOf(0) }
+    var cls by remember { mutableStateOf(HeroBook.FIRST) }
     var level by remember { mutableStateOf(Level.NORMAL) }
     var portrait by remember { mutableIntStateOf(-1) }
     FullDialog(onDismiss) {
@@ -204,10 +205,11 @@ private fun NewCampaign(catalog: Catalog, wide: Boolean, onDismiss: () -> Unit, 
                 Text(tr("Raça: ${raceName(catalog, race)}", "Raza: ${raceName(catalog, race)}", "Race: ${raceName(catalog, race)}"), Modifier.padding(horizontal = 18.dp), style = MaterialTheme.typography.titleSmall)
                 RaceGrid(catalog, raceLetter(race), wide) { id -> race = Relations.LETTERS.indexOf(id) }
                 Muted(tr("A raça decide as suas tropas e como os outros povos recebem o herói no começo.", "La raza decide tus tropas y cómo reciben al héroe los demás pueblos al comienzo.", "Your race decides your troops and how other peoples see the hero at the start."))
+                ClassPicker(catalog, raceLetter(race), cls) { cls = it }
             }
             Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 OutlineButton(tr("Cancelar", "Cancelar", "Cancel"), onDismiss)
-                GoldButton(tr("Partir", "Partir", "Set out"), { onCreate(name.ifBlank { tr("Herói", "Héroe", "Hero") }, race, level, portrait) }, Modifier.weight(1f), icon = Icons.Rounded.PlayArrow)
+                GoldButton(tr("Partir", "Partir", "Set out"), { onCreate(name.ifBlank { tr("Herói", "Héroe", "Hero") }, race, cls, level, portrait) }, Modifier.weight(1f), icon = Icons.Rounded.PlayArrow)
             }
         }
     }
@@ -254,12 +256,14 @@ private fun Journey(state: AppState, host: CampaignHost, c: Campaign, catalog: C
             }
             IconButton({ deleting = true }) { Icon(Icons.Rounded.DeleteOutline, tr("Excluir campanha", "Eliminar campaña", "Delete campaign"), tint = MaterialTheme.colorScheme.error) }
         }
+        // Uma campanha de antes da 0.15: o herói ganha a classe aqui. No meio de uma batalha, espera ela acabar.
+        if (s.hero.cls.isEmpty() && s.pending == null) CallingDialog(catalog, s.hero, raceLetter(s.race), freeRace = false, wide, { host.close() }) { race, cls -> host.update { _, now -> now.copy(hero = now.hero.recast(race, cls)) } }
         if (deleting) DeleteCampaign(s, { deleting = false }) { host.delete(slot) }
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Tab.entries.filter { it != Tab.CHEATS }.forEach { t ->
                 val on = t == tab
                 val tint = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                val dot = t == Tab.HERO && (s.hero.points > 0) || t == Tab.ARMY && s.veterans.isNotEmpty()
+                val dot = t == Tab.HERO && (s.hero.points > 0 || s.hero.skillPoints > 0) || t == Tab.ARMY && s.veterans.isNotEmpty()
                 Row(
                     Modifier.weight(1f).clip(CutShape).then(if (on) Modifier.border(1.dp, Brand.gold, CutShape) else Modifier).clickable { tab = t }.padding(vertical = 8.dp),
                     horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,

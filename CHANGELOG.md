@@ -1,5 +1,39 @@
 # Mudanças
 
+## [0.15.0]
+
+**Classes e habilidades**
+
+- As 28 classes do jogo original, em quatro grupos: guerreiros, ladinos, sacerdotes e magos. Raça e classe mudam os
+  atributos, a vida, o mana e a armadura do herói.
+- Cada herói tem até dez habilidades, cinco da raça e cinco da classe, que abrem com o nível. São 102 no total.
+- A cada nível, 1 ponto de atributo e 1 de habilidade, no aplicativo ou durante a batalha. **Distribuir por mim** gasta
+  todos de uma vez.
+- Ficha do herói na partida (`F6`, ou o botão Pontos).
+- Os heróis que você já tem ficam no nível em que estão: basta escolher a raça e a classe, e o que foi gasto volta em
+  pontos. Isso vale também para as campanhas em andamento.
+
+**Magias**
+
+- As 130 magias do original, das 13 escolas, no lugar das 18 de antes, cada uma com efeito visual.
+- Livro de magias (`F7`), com o custo, a chance e os pontos que faltam para aprender cada uma.
+- O custo, a chance, o alcance e a espera seguem o original. As magias saem em volta do herói, até o raio de comando.
+- As bênçãos aparecem ao lado do retrato, com o tempo que falta.
+- A máquina escolhe uma classe que combina com a raça dela e conjura conforme a situação.
+
+**Itens, missões e campanha**
+
+- Os itens e as bênçãos que dão habilidades agora dão essas habilidades, em vez de um bônus parecido.
+- Os santuários ensinam habilidades, como no original.
+- As trapaças da campanha e da tela Herói mudam a classe, cada habilidade e os pontos, ou liberam todas as magias.
+
+**Mudanças que você vai notar**
+
+- Carisma agora rende raio de comando mais devagar (1 célula a cada 4 pontos), e a conversão depende da destreza, como
+  no original.
+- Partidas salvas nas versões anteriores abrem, e o herói delas recebe a classe que combina com o atributo mais alto
+  dele, com os pontos para distribuir.
+
 ## [0.14.0]
 
 **Vídeos do jogo original**

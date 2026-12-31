@@ -89,9 +89,9 @@ items, quests and story. The campaign narration stays in English, as in your cop
   race's research.
 - **Army**: troops of every race, with stats read from your files, experience, spells, groups, formations,
   stances, guarding and continuous production.
-- **A hero who carries over from one battle to the next**, with levels, attributes, a class and one of the
-  original game's 90 portraits.
-- **18 spells**, each with its own look.
+- **A hero who carries over from one battle to the next**, with a race, one of the 28 classes, attributes, ten
+  skills that open as they level up and one of the original game's 90 portraits.
+- **All 130 spells** from the 13 schools, with a spellbook and effects of their own.
 - **Cheats** in the game and outside it: money, items, spells, army points, friendship with the peoples and the
   hero. They can be turned off in **Settings**.
 - **Saved games**, quick saves and autosaves. Saves, campaigns and heroes can be deleted and started over.
@@ -100,7 +100,6 @@ items, quests and story. The campaign narration stays in English, as in your cop
 
 ## What is missing
 
-- The original's 28 hero classes, their skills and the other 112 spells.
 - Network play and a map editor.
 - Behaviour identical to the original: combat formulas, spells and the AI were written for this engine. The
   differences are in [docs/REGRAS.md](docs/REGRAS.md).
@@ -131,6 +130,7 @@ The world is drawn at 1:1 and upscaled on the graphics card to your screen's res
 | Send troops through the minimap | right-click on it | Move or Attack, then tap it |
 | Zoom | wheel | pinch |
 | Hero's bag and potions | I, H and M | buttons above the minimap |
+| Hero sheet and spellbook | F6 and F7 | the hero's Points button and the book in the spell menu |
 | Keep training | right-click the troop in the grid | spiral button, then the troop |
 | Hero, idle builder, army | F1, F2, F3 | on-screen buttons |
 | Show the hero's command radius | R | ring button |

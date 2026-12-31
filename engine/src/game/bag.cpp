@@ -74,7 +74,9 @@ std::string bonusText(int k, int v)
 	case hbMorale: return with(tr(" de moral das tropas", " troop morale", " de moral de las tropas"));
 	case hbCommand: return with(tr(" no raio de comando", " command radius", " al radio de mando"));
 	case hbAttackSpeed: return with(tr("0% de rapidez no ataque", "0% attack speed", "0% de rapidez de ataque"));
-	case hbSpell: return with(tr(" de força das magias", " spell power", " de poder de hechizos"));
+	case hbSpell: return with(tr("% de chance das magias", "% spell chance", "% de acierto de hechizos"));
+	case hbAssassin: return with(tr("% de chance de matar na hora", "% chance to kill outright", "% de matar al instante"));
+	case hbDiscount: return with(tr(" de comércio", " trading", " de comercio"));
 	case hbVampire: return fmt(tr("Vida roubada a cada golpe (%+d)", "Steals life with each hit (%+d)", "Roba vida en cada golpe (%+d)"), v);
 	case hbCrit: return with(tr("% de golpe forte", "% strong hit", "% de golpe fuerte"));
 	case hbView: return with(tr(" de visão para todos", " vision for everyone", " de visión para todos"));
@@ -115,11 +117,20 @@ int Game::itemAt(int slot) const
 	return slot < kWorn ? k.worn[size_t(slot)] : 0;
 }
 
+std::string Game::powerList(const Powers &p) const
+{
+	std::string s = bonusList(p.bonus);
+	const auto add = [&](const std::string &t) { s += (s.empty() ? "" : " · ") + t; };
+	for (const SkillSlot &k : p.skills) add(fmt("%+d ", k.points) + skillName(k.skill));
+	for (const ItemCast &c : p.casts) add(fmt(tr("%d%% de conjurar %s ao acertar", "%d%% to cast %s on a hit", "%d%% de conjurar %s al golpear"), c.chance, spellName(c.spell).c_str()));
+	return s;
+}
+
 std::string Game::itemText(int id) const
 {
 	const ItemDef *d = rules_.loot.item(id);
 	if (!d) return "";
-	const std::string b = bonusList(d->bonus);
+	const std::string b = powerList(d->powers);
 	return b.empty() ? d->desc : b;
 }
 
@@ -207,13 +218,13 @@ void Game::itemCard(Rect r, int id)
 			t_.draw(Font::Body, size, r.x, y, l, c), y += size * 1.28f;
 		}
 	};
-	lines(bonusList(d->bonus), kGood, 23 * S);
+	lines(powerList(d->powers), kGood, 23 * S);
 	lines(d->desc, kDim, 21 * S);
 	for (const ItemSet &s : rules_.loot.sets) {
 		if (std::find(s.items.begin(), s.items.end(), i16(id)) == s.items.end()) continue;
 		const auto &worn = world.players[size_t(me)].heroSetup.pack.worn;
 		const long have = std::count_if(s.items.begin(), s.items.end(), [&](i16 i) { return std::find(worn.begin(), worn.end(), i) != worn.end(); });
-		lines(fmt(tr("Conjunto %s (%d de %d vestidos): %s", "%s set (%d of %d worn): %s", "Conjunto %s (%d de %d puestos): %s"), s.name.c_str(), int(have), int(s.items.size()), bonusList(s.bonus).c_str()), have == long(s.items.size()) ? rgb(0x58DCA8) : kDim, 21 * S);
+		lines(fmt(tr("Conjunto %s (%d de %d vestidos): %s", "%s set (%d of %d worn): %s", "Conjunto %s (%d de %d puestos): %s"), s.name.c_str(), int(have), int(s.items.size()), powerList(s.powers).c_str()), have == long(s.items.size()) ? rgb(0x58DCA8) : kDim, 21 * S);
 	}
 }
 
@@ -426,7 +437,7 @@ std::string Game::payText(const QuestDef &q) const
 	const bool same = q.leader && q.leader == q.troop && q.troops; // o chefe é um deles
 	if (q.leader && !same) add(rules_.nameOf(q.leader));
 	if (const int n = q.troops + same; q.troop && q.troops) add(n > 1 ? fmt("%d x %s", n, rules_.nameOf(q.troop).c_str()) : rules_.nameOf(q.troop));
-	if (q.tech == Code("PSPR")) add(tr("uma magia nova", "a new spell", "un hechizo nuevo"));
+	if (q.tech == Code("PSPR")) add(tr("um ponto numa habilidade", "a skill point", "un punto en una habilidad"));
 	else if (q.tech) add(rules_.nameOf(q.tech));
 	if (const ItemDef *d = rules_.loot.item(q.item)) add(d->name);
 	return s.empty() ? tr("experiência", "experience", "experiencia") : s;
@@ -473,7 +484,7 @@ void Game::questNews(const Event &e)
 		a_.play("Statpop.wav", 0.8f);
 		return;
 	case qnLost: say(tr("O prazo da missão acabou", "The quest has expired", "Se acabó el plazo de la misión"), kBad, e.x, e.y), a_.play("Error.wav", 0.6f); return;
-	case qnLearned: say(fmt(tr("O herói aprendeu: %s", "The hero learned: %s", "El héroe aprendió: %s"), spellTitle(more)), rgb(0x9AD0FF), e.x, e.y), a_.play("Magic.wav", 0.7f); return;
+	case qnLearned: say(fmt(tr("O herói melhorou em: %s", "The hero improved in: %s", "El héroe mejoró en: %s"), skillName(more).c_str()), rgb(0x9AD0FF), e.x, e.y), a_.play("Magic.wav", 0.7f); return;
 	default: return;
 	}
 }

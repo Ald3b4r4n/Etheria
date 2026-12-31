@@ -11,13 +11,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.PersonRemove
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -81,6 +78,7 @@ fun HeroTab(host: CampaignHost, c: Campaign, catalog: Catalog, s: CampaignState,
                 Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     Text(h.name, style = MaterialTheme.typography.titleLarge)
+                    Text(callingText(catalog, h), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
                     Row {
                         Text(tr("Nível ${h.level}", "Nivel ${h.level}", "Level ${h.level}"), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                         Muted("${h.xp} / ${h.nextXp} xp")
@@ -91,29 +89,17 @@ fun HeroTab(host: CampaignHost, c: Campaign, catalog: Catalog, s: CampaignState,
             }
         }
         PortraitButton(catalog, raceLetter(s.race), h.portrait) { n -> host.update { _, now -> now.copy(hero = now.hero.copy(portrait = n)) } }
-        SectionTitle(if (h.points > 0) tr("Atributos: ${h.points} pontos para gastar", "Atributos: ${h.points} puntos para gastar", "Attributes: ${h.points} points to spend") else tr("Atributos", "Atributos", "Attributes"))
-        EtheriaCard(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(vertical = 8.dp)) {
-                attributeNames().forEachIndexed { i, name ->
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                        Text("${h.attributes[i]}", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
-                        Spacer(Modifier.width(14.dp))
-                        FilledIconButton({ host.update { _, now -> now.copy(hero = now.hero.spend(i)) } }, enabled = h.points > 0, shape = CutCornerShape(6.dp)) { Icon(Icons.Rounded.Add, name) }
-                    }
-                }
-            }
-        }
+        HeroGrowth(catalog, h) { change -> host.update { _, now -> now.copy(hero = change(now.hero)) } }
         SectionTitle(tr("Em uso", "En uso", "Worn"))
         val worn = s.worn.mapNotNull { c.data.items[it] }
         if (worn.isEmpty()) Muted(tr("Nada ainda: toque num item da mochila para usar.", "Nada todavía: toca un objeto de la mochila para usarlo.", "Nothing yet: tap an item in the pack to wear it."))
         else ItemRow(catalog, worn) { looking = it }
-        val total = bonusList(Gear.total(c.data, s))
-        if (total.isNotEmpty()) Text(total.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+        val total = powersText(catalog, Gear.total(c.data, s))
+        if (total.isNotEmpty()) Text(total, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
         Muted(potionsText(h.pack))
         c.data.sets.filter { set -> set.items.isNotEmpty() && set.items.any { c.owns(s, it) } }.forEach { set ->
             val have = set.items.count { c.owns(s, it) }
-            Muted("${set.name}: $have/${set.items.size}" + if (set.items.all { it in s.worn }) " · ${powersText(set.powers)}" else "")
+            Muted("${set.name}: $have/${set.items.size}" + if (set.items.all { it in s.worn }) " · ${powersText(catalog, set.powers)}" else "")
         }
         SectionTitle(tr("Mochila: ${s.pack.size} de ${Campaign.PACK}", "Mochila: ${s.pack.size} de ${Campaign.PACK}", "Pack: ${s.pack.size} of ${Campaign.PACK}"))
         val pack = s.pack.mapNotNull { c.data.items[it] }
@@ -121,7 +107,7 @@ fun HeroTab(host: CampaignHost, c: Campaign, catalog: Catalog, s: CampaignState,
         else ItemRow(catalog, pack) { looking = it }
         if (s.blessings.isNotEmpty()) {
             SectionTitle(tr("Conquistas", "Logros", "Boons"))
-            s.blessings.mapNotNull { c.data.blessings[it] }.forEach { b -> CardHeader(Icons.Rounded.AutoAwesome, b.name, powersText(listOf(b.power)).ifEmpty { b.description }) }
+            s.blessings.mapNotNull { c.data.blessings[it] }.forEach { b -> CardHeader(Icons.Rounded.AutoAwesome, b.name, powersText(catalog, listOf(b.power)).ifEmpty { b.description }) }
         }
         Spacer(Modifier.padding(4.dp))
     }
@@ -144,7 +130,7 @@ fun ItemHeader(catalog: Catalog, i: Item) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(i.name, style = MaterialTheme.typography.titleLarge)
             Muted(ItemSlot.of(i).label())
-            Text(powersText(i.powers).ifEmpty { tr("Sem efeito no Etheria", "Sin efecto en Etheria", "No effect in Etheria") }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+            Text(powersText(catalog, i.powers).ifEmpty { tr("Sem efeito no Etheria", "Sin efecto en Etheria", "No effect in Etheria") }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
         }
     }
 }

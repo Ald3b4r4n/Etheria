@@ -217,7 +217,7 @@ class CampaignTest {
         assertEquals("2,0,0,0,0,0,0,0,3,0,0", ini.string("hero.worn"))
         assertEquals(listOf("", "2,1"), listOf(ini.string("hero.bag"), ini.string("hero.potions")))
         // O motor soma os itens por conta própria: o bônus leva só as bênçãos.
-        assertEquals(Gear.blessings(c.data, s).joinToString(","), ini.string("hero.bonus"))
+        assertEquals(Gear.blessings(c.data, s).bonus.joinToString(","), ini.string("hero.bonus"))
         assertEquals(0, ini.string("hero.bonus").split(',')[Bonus.SPEED.ordinal].toInt())
         val file = File(dir, "1.ini")
         s.save(file)
@@ -231,11 +231,12 @@ class CampaignTest {
         r.set("hero.worn", "1,0,0,0,0,0,0,0,0,0,0")
         r.set("hero.bag", "0,2,1,99")
         r.set("hero.potions", "5,3")
-        r.set("hero.spells", "8")
+        r.set("hero.skills", "1:7,2:2")
+        r.set("hero.skillpoints", 3)
         val o = c.finish(s, 1, r)!!.state
         assertEquals(listOf(listOf(1), listOf(2)), listOf(o.worn, o.pack))
         assertEquals(s.crowns + 5, o.crowns) // o cajado repetido vale metade dos 10 dele
-        assertEquals(listOf(listOf(5, 3), setOf(Magic.POISON)), listOf(o.hero.pack.potions, o.hero.spells))
+        assertEquals(listOf(listOf(5, 3), mapOf(1 to 7, 2 to 2), 3, "warrior"), listOf(o.hero.pack.potions, o.hero.skills, o.hero.skillPoints, o.hero.cls))
     }
 
     @Test
@@ -278,7 +279,7 @@ class CampaignTest {
         assertEquals(s, c.buy(s, shop, 3))
         s = c.wear(c.wear(s, 2), 3)
         val b = Gear.total(c.data, s)
-        assertEquals(listOf(9, 2, 5, 20), listOf(Bonus.DAMAGE, Bonus.SPEED, Bonus.MORALE, Bonus.GUARD_FIRE).map { b[it.ordinal] })
+        assertEquals(listOf(9, 2, 5, 20), listOf(Bonus.DAMAGE, Bonus.SPEED, Bonus.MORALE, Bonus.GUARD_FIRE).map { b.bonus[it.ordinal] })
         // Espada e cajado ocupam a mesma mão.
         s = c.wear(s.copy(pack = s.pack + 1), 1)
         assertEquals(listOf(3, 1), s.worn)
@@ -322,7 +323,7 @@ class CampaignTest {
 
         val d = c.deeds(s).first()
         val before = c.plan(s, d)!!
-        s = s.copy(army = 50, crowns = 700, hero = s.hero.copy(spells = setOf(Magic.POISON, Magic.GOLEM)))
+        s = s.copy(army = 50, crowns = 700, hero = s.hero.copy(omni = true))
         val plan = c.plan(s, d)!!
         assertEquals(before.points + 50, plan.points)
         assertEquals(before.foes, plan.foes) // os adversários não ganham nada com isso
@@ -331,7 +332,9 @@ class CampaignTest {
         assertEquals(s, CampaignState.load(file))
         val ini = IniFile(File(dir, "match.ini"))
         c.fight(s, plan, emptyList(), emptyMap(), 1, ini)
-        assertEquals("8,15", ini.string("hero.spells"))
+        assertEquals(listOf("1", "warrior", "H"), listOf("hero.omni", "hero.class", "hero.race").map(ini::string))
+        val orc = c.reborn(s, 5)
+        assertEquals(listOf(5, "O", "warrior"), listOf(orc.race, orc.hero.race, orc.hero.cls))
         assertEquals("${plan.points}", ini.string("p0.points"))
 
         // Onde o mapa não dá pontos, os da trapaça valem sozinhos; onde a história proíbe o exército, nem eles.

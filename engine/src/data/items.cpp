@@ -59,13 +59,13 @@ std::string words(std::string_view s, const char *name)
 }
 
 /// Os poderes nas contas do Etheria: a mesma tabela de Gear.kt.
-HeroBonuses powers(std::string_view body)
+Powers powers(std::string_view body)
 {
-	HeroBonuses b {};
-	auto add = [&](int k, int v) { b[size_t(k)] = i16(b[size_t(k)] + v); };
+	Powers p;
+	auto add = [&](int k, int v) { p.bonus[size_t(k)] = i16(p.bonus[size_t(k)] + v); };
 	static const std::unordered_map<std::string, HeroBonus> plain { { "crushing", hbDamage }, { "slashing", hbDamage }, { "piercing", hbDamage }, { "fire", hbDamage }, { "ice", hbDamage }, { "electricity", hbDamage },
 		{ "armor", hbArmor }, { "combat", hbCombat }, { "speed", hbSpeed }, { "morale", hbMorale }, { "command", hbCommand }, { "resistance", hbResist }, { "life regen", hbLifeRegen }, { "mana regen", hbManaRegen },
-		{ "speed attack", hbAttackSpeed }, { "vampirism", hbVampire }, { "critical hit", hbCrit }, { "assassin", hbCrit }, { "spell range", hbSpellRange }, { "mana discount", hbThrift }, { "vision", hbView } };
+		{ "speed attack", hbAttackSpeed }, { "vampirism", hbVampire }, { "critical hit", hbCrit }, { "assassin", hbAssassin }, { "spell casting", hbSpell }, { "spell failure", hbSpell }, { "discount", hbDiscount }, { "spell range", hbSpellRange }, { "mana discount", hbThrift }, { "vision", hbView } };
 	for (const Tag &t : tags(body, "Power")) {
 		const std::string kind = lower(attr(t.head, "type"));
 		const int data = number(t.head, "data"), level = number(t.head, "level", 1);
@@ -77,24 +77,12 @@ HeroBonuses powers(std::string_view body)
 		else if (kind == "electricity resistance") add(hbGuard + 2, data);
 		else if (kind == "fire resistance") add(hbGuard + 3, data);
 		else if (kind == "magic resistance") add(hbGuard + 4, data);
-		else if (kind == "spell casting") add(hbSpell, (data + 4) / 5);
-		else if (kind == "spell failure") add(hbSpell, data / 10);
-		else if (kind == "cast spell") add(hbCrit, (number(t.head, "chance") + 1) / 2);
+		else if (kind == "cast spell" && data >= 0 && data < kSpells) p.casts.push_back({ u8(data), u8(std::clamp(number(t.head, "chance"), 0, 100)), u8(std::clamp(level, 1, kMaxGrade)) });
 		else if (kind == "immunity poison") add(hbNoPoison, 1);
 		else if (kind == "immunity disease") add(hbNoDisease, 1);
-		else if (kind == "hero skill") {
-			if (data == 2) add(hbLife, 10 * level);
-			else if (data == 6) add(hbMana, 10 * level);
-			else if (data >= 10 && data <= 23) add(hbSpell, (level + 1) / 2);
-			else if (data == 24) add(hbResist, 2 * level);
-			else if (data == 30) add(hbArmor, 2 * level);
-			else if (data == 33) add(hbDamage, 2 * level);
-			else if (data == 34 || data == 35) add(hbCombat, level);
-			else if (data == 37 || data == 39 || data == 41 || (data >= 45 && data <= 47)) add(hbDamage, level);
-			else add(hbMorale, (level + 1) / 2);
-		}
+		else if (kind == "hero skill" && data > 0 && data < kSkills) p.skills.push_back({ u8(data), 1, u8(std::clamp(level, 0, kMaxSkill)) });
 	}
-	return b;
+	return p;
 }
 } // namespace
 
@@ -104,17 +92,19 @@ int Loot::placeOf(const ItemDef &i)
 	return at[std::clamp(i.row, 0, 10)];
 }
 
-HeroBonuses Loot::total(const std::array<i16, kWorn> &worn) const
+Powers Loot::total(const std::array<i16, kWorn> &worn) const
 {
-	HeroBonuses b {};
-	auto add = [&](const HeroBonuses &o) {
-		for (size_t i = 0; i < b.size(); i++) b[i] = i16(b[i] + o[i]);
+	Powers all;
+	auto add = [&](const Powers &o) {
+		for (size_t i = 0; i < all.bonus.size(); i++) all.bonus[i] = i16(all.bonus[i] + o.bonus[i]);
+		all.skills.insert(all.skills.end(), o.skills.begin(), o.skills.end());
+		all.casts.insert(all.casts.end(), o.casts.begin(), o.casts.end());
 	};
 	for (i16 id : worn)
-		if (const ItemDef *d = item(id)) add(d->bonus);
+		if (const ItemDef *d = item(id)) add(d->powers);
 	for (const ItemSet &s : sets)
-		if (!s.items.empty() && std::all_of(s.items.begin(), s.items.end(), [&](i16 id) { return std::find(worn.begin(), worn.end(), id) != worn.end(); })) add(s.bonus);
-	return b;
+		if (!s.items.empty() && std::all_of(s.items.begin(), s.items.end(), [&](i16 id) { return std::find(worn.begin(), worn.end(), id) != worn.end(); })) add(s.powers);
+	return all;
 }
 
 bool Loot::inSet(int id) const
@@ -151,14 +141,14 @@ void Loot::loadItems(const std::string &xml)
 			for (int q = 0; q < 6; q++)
 				if (level == quality[q]) i.quality = q;
 		}
-		i.bonus = powers(t.body);
+		i.powers = powers(t.body);
 		if (byId_.size() <= size_t(i.id)) byId_.resize(size_t(i.id) + 1, -1);
 		byId_[size_t(i.id)] = int(items.size());
 		items.push_back(std::move(i));
 	}
 	for (const Tag &t : tags(rest, "Set")) {
 		ItemSet s;
-		s.name = words(t.body, "Name"), s.bonus = powers(t.body);
+		s.name = words(t.body, "Name"), s.powers = powers(t.body);
 		for (const Tag &i : tags(t.body, "Item")) s.items.push_back(i16(number(i.head, "id")));
 		sets.push_back(std::move(s));
 	}

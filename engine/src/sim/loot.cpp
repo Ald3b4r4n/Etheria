@@ -42,9 +42,107 @@ bool sameHouse(Code want, Code got)
 void World::dress(int i)
 {
 	Player &p = players[size_t(i)];
-	p.gear = loot().total(p.heroSetup.pack.worn);
-	for (size_t k = 0; k < p.gear.size(); k++) p.gear[k] = i16(std::clamp(p.gear[k] + p.heroSetup.bonus[k], -500, 500));
-	if (Ent *h = get(p.hero)) setHeroStats(*h);
+	Ent *h = get(p.hero);
+	const Powers worn = loot().total(p.heroSetup.pack.worn);
+	const int times = h && has(*h, stBroken) ? 0 : h && has(*h, stSpellforge) ? 2 : 1; // Disjunção cala os itens, Forja Mágica dobra
+	for (size_t k = 0; k < p.gear.size(); k++) p.gear[k] = i16(std::clamp(worn.bonus[k] * times + p.heroSetup.bonus[k], -500, 500));
+	const auto before = p.power;
+	p.power.fill(0);
+	for (const SkillSlot &s : p.heroSetup.skills)
+		if (s.skill) p.power[s.skill] = i16(p.power[s.skill] + s.points);
+	for (const SkillSlot &s : p.heroSetup.gifts)
+		if (s.skill) p.power[s.skill] = i16(p.power[s.skill] + s.points);
+	for (const SkillSlot &s : worn.skills) p.power[s.skill] = i16(std::min(kMaxSkill, p.power[s.skill] + s.points * times));
+	if (h) setHeroStats(*h);
+	// As habilidades que dão vida às construções e às tropas valem na hora.
+	bool wide = p.power[skEngineer] != before[skEngineer];
+	for (int k = skLifeRune; k <= skArcaneRune; k++) wide |= p.power[size_t(k)] != before[size_t(k)];
+	for (size_t k = 0; wide && k < alive.size(); k++)
+		if (Ent &e = ents[size_t(alive[k])]; e.owner == i && !e.hero && (e.kind == Kind::Unit || e.built)) refresh(e, false);
+}
+
+/// Completa o que a partida não disse do herói: raça, classe, atributos e habilidades.
+void World::prepareHero(int i, bool fights)
+{
+	Player &p = players[size_t(i)];
+	HeroSetup &s = p.heroSetup;
+	const HeroBook &book = HeroBook::get();
+	if (!fights) s.skills = {}, s.pack.worn.fill(0), s.bonus = {};
+	else {
+		if (s.race < 0 || size_t(s.race) >= races().size()) s.race = p.race;
+		const char blood = races()[size_t(s.race)].letter;
+		const bool ai = p.ctl == Ctl::Ai;
+		if (s.cls < 0 && ai) s.cls = callingOf(blood);
+		if (std::all_of(s.attr.begin(), s.attr.end(), [](u8 v) { return !v; })) {
+			s.attr = book.attributes(blood, s.cls);
+			if (ai) s.points = s.level;
+		}
+		if (!s.skills[0].skill) {
+			s.skills = book.skillsOf(blood, s.cls);
+			if (ai) s.skillPoints = s.level;
+		}
+		if (ai) growHero(i);
+		s.pack.potions[kEnergy] = u8(std::min(99, s.pack.potions[kEnergy] + book.valueOf(skPotionmaster, pointsIn(s.skills, skPotionmaster))));
+	}
+	dress(i);
+}
+
+/// Uma classe que combina com a raça, para o herói da máquina.
+int World::callingOf(char race)
+{
+	static const std::pair<char, std::array<const char *, 4>> all[] = { { 'H', { "paladin", "warrior", "priest", "merchant" } }, { 'D', { "runemaster", "tinker", "warrior", "dragonslayer" } },
+		{ 'U', { "necromancer", "deathknight", "lichelord", "warrior" } }, { 'B', { "chieftain", "warrior", "ranger", "shaman" } }, { 'M', { "chieftain", "warrior", "shaman", "dragonslayer" } },
+		{ 'O', { "chieftain", "warrior", "shaman", "assassin" } }, { 'E', { "healer", "archmage", "icemage", "bard" } }, { 'W', { "druid", "ranger", "bard", "healer" } },
+		{ 'K', { "summoner", "assassin", "archmage", "thief" } }, { 'F', { "illusionist", "bard", "druid", "archmage" } }, { 'A', { "alchemist", "tinker", "pyromancer", "warrior" } },
+		{ 'V', { "pyromancer", "summoner", "warrior", "deathknight" } }, { 'P', { "warrior", "merchant", "sage", "archmage" } }, { 'L', { "sage", "ranger", "elementalist", "warrior" } },
+		{ 'R', { "assassin", "defiler", "ranger", "necromancer" } }, { 'G', { "defiler", "lichelord", "necromancer", "archmage" } }, { 'X', { "daemonslayer", "ranger", "paladin", "priest" } } };
+	const std::vector<std::string> &ids = HeroBook::get().ids;
+	const int n = rng.range(0, 3);
+	for (auto &[letter, names] : all)
+		if (letter == race) return int(std::find(ids.begin(), ids.end(), names[size_t(n)]) - ids.begin());
+	return rng.range(0, int(ids.size()) - 1);
+}
+
+/// Luta quem tem força; conjura quem tem escola de magia. A máquina concentra os pontos em poucas coisas.
+void World::growHero(int i)
+{
+	Player &p = players[size_t(i)];
+	HeroSetup &s = p.heroSetup;
+	Ent *h = get(p.hero);
+	auto &attr = h ? h->attr : s.attr;
+	const int level = h ? h->level : s.level;
+	int left = h ? h->points : s.points;
+	const bool mage = std::any_of(s.skills.begin(), s.skills.begin() + 3, [](const SkillSlot &k) { return k.skill >= skSchools && k.skill < skSchools + kSchools; });
+	for (; left > 0; left--) {
+		const int roll = rng.range(1, 100), a = roll <= 50 ? (mage ? kIntelligence : kStrength) : roll <= 70 ? kDexterity : roll <= 90 ? kCharisma : (mage ? kStrength : kIntelligence);
+		attr[size_t(a)] = u8(std::min(99, attr[size_t(a)] + 1));
+	}
+	if (h) h->points = 0;
+	else s.points = 0;
+	for (; s.skillPoints > 0; s.skillPoints--) {
+		SkillSlot *best = nullptr;
+		int score = -1;
+		for (SkillSlot &k : s.skills) {
+			if (!k.skill || k.opens > level || k.points >= kMaxSkill) continue;
+			const bool school = k.skill >= skSchools && k.skill < skSchools + kSchools;
+			const int mine = rng.range(0, 40) + (school ? (k.points < 20 ? 40 : 10) : k.points < 5 ? 25 : 5);
+			if (mine > score) score = mine, best = &k;
+		}
+		if (!best) break;
+		best->points++;
+	}
+}
+
+bool World::advance(int player, int slot)
+{
+	Player &p = players[size_t(player)];
+	const Ent *h = get(p.hero);
+	if (slot < 0 || slot >= kHeroSkills || p.heroSetup.skillPoints <= 0) return false;
+	SkillSlot &k = p.heroSetup.skills[size_t(slot)];
+	if (!k.skill || k.points >= kMaxSkill || k.opens > (h ? h->level : p.heroSetup.level)) return false;
+	k.points++, p.heroSetup.skillPoints--;
+	dress(player);
+	return true;
 }
 
 bool World::take(int player, int id, bool wear)
@@ -334,19 +432,22 @@ void World::answer(int me, EntId house, bool yes)
 	if (q->kind == QuestKind::Bring && questMet(me, *q)) reward(me, *b);
 }
 
+/// O santuário ensina: um ponto numa habilidade que o herói já pode aprender.
 void World::learnSomething(int me)
 {
 	Player &p = players[size_t(me)];
-	std::vector<int> can;
-	for (int s = kFirstSpells; s < kSpellCount; s++)
-		if (!(p.heroSetup.spells >> s & 1)) can.push_back(s);
+	const Ent *h = get(p.hero);
+	std::vector<SkillSlot *> can;
+	for (SkillSlot &k : p.heroSetup.skills)
+		if (k.skill && k.points < kMaxSkill && k.opens <= (h ? h->level : p.heroSetup.level)) can.push_back(&k);
 	if (can.empty()) {
 		p.res[kCrystal] += 500;
 		return;
 	}
-	const int s = can[size_t(rng.range(0, int(can.size()) - 1))];
-	p.heroSetup.spells |= 1u << s;
-	emit(Ev::Quest, get(p.hero), me, {}, qnLearned | s << 8);
+	SkillSlot &k = *can[size_t(rng.range(0, int(can.size()) - 1))];
+	k.points++;
+	dress(me);
+	emit(Ev::Quest, h, me, {}, qnLearned | k.skill << 8);
 }
 
 void World::reward(int me, Ent &house)
@@ -363,10 +464,8 @@ void World::reward(int me, Ent &house)
 	const auto join = [&](Code c, int xp, const std::string &name) {
 		Ent *u = spawnUnit(c, me, x, y);
 		if (!u) return;
-		u->xp = std::max(u->xp, xp);
-		while (u->level < 20 && u->xp >= levelXp(u->level + 1)) u->level++;
+		season(*u, std::max(0, xp - u->xp));
 		if (!name.empty()) titles.push_back(name), u->title = i16(titles.size());
-		refresh(*u, true);
 		emit(Ev::Summon, u, me, c);
 	};
 	if (q.leader) join(q.leader, q.leaderXp, q.offer.find("~NAME~") != std::string::npos ? leader : "");

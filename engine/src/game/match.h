@@ -18,9 +18,9 @@ struct MatchConfig {
 	bool guest = false; // herói só desta partida: o do jogador fica como está
 	int prize = 0;      // experiência a mais para o herói na vitória
 };
-/// Itens vestidos, mochila e poções, como vão em hero.ini, match.ini e result.ini.
-void writePack(Ini &i, const std::string &prefix, const HeroSetup &h);
-void readPack(const Ini &i, const std::string &prefix, HeroSetup &h);
+/// O herói como vai em hero.ini, match.ini e result.ini; now: ele em campo, se estiver.
+void writeHero(Ini &i, const std::string &prefix, const HeroSetup &h, const Ent *now);
+void readHero(const Ini &i, const std::string &prefix, HeroSetup &h);
 Goal goalOf(const std::string &name);
 MatchConfig readMatch(const Ini &match, const Ini &hero);
 /// Abre a pasta do jogo mais os mods de <user>/mods.

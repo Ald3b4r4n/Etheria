@@ -4,7 +4,7 @@
 #include "gfx/renderer.h"
 
 /// De que é feito o efeito: dá a cor e o que sobra depois (fumaça, névoa, poeira).
-enum class Element : u8 { Fire, Ice, Electric, Magic, Poison, Holy, Dust };
+enum class Element : u8 { Fire, Ice, Electric, Magic, Poison, Holy, Dust, Nature, Shadow, Mind };
 
 class Effects {
 public:
@@ -24,7 +24,10 @@ public:
 	void rise(float x, float y, float size, Element e, int sparks); // luz e centelhas subindo
 	void level(float x, float y); // subiu de nível
 	void circle(float x, float y, float size, Element e, float life = 1.6f);
-	void cast(int spell, float x, float y, float radius);
+	void cast(int spell, float x, float y, float radius); // em volta de quem conjurou
+	void touch(int spell, float x, float y);               // em cada um que a magia alcançou
+	void fizzle(float x, float y);                         // a magia falhou
+	void vanish(float x, float y);                         // o que era de magia se desfez
 	void meteor(float x, float y, float size, float delay);
 
 	// Contínuos: desenhados a cada quadro por quem está queimando ou voando.

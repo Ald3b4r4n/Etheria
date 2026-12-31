@@ -19,6 +19,7 @@ import io.github.ald3b4r4n.etheria.core.campaign.DeedKind
 import io.github.ald3b4r4n.etheria.core.campaign.Gear
 import io.github.ald3b4r4n.etheria.core.campaign.ItemSlot
 import io.github.ald3b4r4n.etheria.core.campaign.Power
+import io.github.ald3b4r4n.etheria.core.campaign.Powers
 import io.github.ald3b4r4n.etheria.core.campaign.Relations
 import io.github.ald3b4r4n.etheria.core.gameName
 import io.github.ald3b4r4n.etheria.core.raceTitle
@@ -99,7 +100,7 @@ private fun bonusText(b: Bonus, v: Int): String {
         Bonus.MORALE -> tr("$n de moral das tropas", "$n de moral de las tropas", "$n troop morale")
         Bonus.COMMAND -> tr("$n no raio de comando", "$n al radio de mando", "$n command radius")
         Bonus.ATTACK_SPEED -> tr("${n}0% de rapidez no ataque", "${n}0% de rapidez de ataque", "${n}0% attack speed")
-        Bonus.SPELL -> tr("$n de força das magias", "$n de poder de hechizos", "$n spell power")
+        Bonus.SPELL -> tr("$n% de chance de conjurar", "$n% de probabilidad de conjurar", "$n% casting chance")
         Bonus.VAMPIRE -> tr("Vida roubada a cada golpe ($n)", "Roba vida en cada golpe ($n)", "Steals life with each hit ($n)")
         Bonus.CRIT -> tr("$n% de golpe forte", "$n% de golpe fuerte", "$n% strong hit")
         Bonus.VIEW -> tr("$n de visão para todos", "$n de visión para todos", "$n vision for everyone")
@@ -113,14 +114,20 @@ private fun bonusText(b: Bonus, v: Int): String {
         Bonus.GUARD_FIRE -> tr("$n% contra fogo", "$n% contra fuego", "$n% against fire")
         Bonus.GUARD_MAGIC -> tr("$n% contra magia", "$n% contra magia", "$n% against magic")
         Bonus.GUARD_CRUSH -> tr("$n% contra esmagamento", "$n% contra aplastamiento", "$n% against crushing")
+        Bonus.ASSASSIN -> tr("$n% de matar com um golpe", "$n% de matar de un golpe", "$n% to kill in one blow")
+        Bonus.DISCOUNT -> tr("$n de comércio", "$n de comercio", "$n trading")
         Bonus.GUARD_SLASH -> tr("$n% contra corte", "$n% contra corte", "$n% against slashing")
     }
 }
 
-/** O que os poderes fazem de verdade no Etheria, que nem sempre é o que o original fazia. */
-fun powersText(powers: List<Power>): String = bonusList(Gear.bonus(powers)).joinToString(" · ")
+/** O que os poderes fazem no Etheria. */
+fun powersText(catalog: Catalog, powers: List<Power>): String = powersText(catalog, Gear.powers(powers))
 
-fun bonusList(all: IntArray): List<String> = Bonus.entries.filter { all[it.ordinal] != 0 }.map { bonusText(it, all[it.ordinal]) }
+fun powersText(catalog: Catalog, p: Powers): String = (
+    Bonus.entries.filter { p.bonus[it.ordinal] != 0 }.map { bonusText(it, p.bonus[it.ordinal]) } +
+        p.skills.map { (skill, n) -> (if (n > 0) "+$n " else "$n ") + catalog.skillName(skill) } +
+        p.casts.map { (spell, chance) -> catalog.spell(spell).first.let { tr("$chance% de conjurar $it ao acertar", "$chance% de conjurar $it al golpear", "$chance% to cast $it on a hit") } }
+    ).joinToString(" · ")
 
 /** O nome da tropa no idioma atual. */
 fun unitName(catalog: Catalog?, code: String): String = gameName(catalog?.unit(code)?.name ?: code)

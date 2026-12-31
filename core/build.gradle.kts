@@ -14,8 +14,8 @@ kotlin {
     compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
 }
 
-// A tradução dos textos do jogo, a mesma que o motor embute.
-sourceSets.main { resources.srcDir(rootProject.file("i18n")) }
+// A tradução dos textos do jogo e a tabela dos heróis, as mesmas que o motor embute.
+sourceSets.main { resources.srcDirs(rootProject.file("i18n"), rootProject.file("shared")) }
 
 dependencies {
     api(libs.kotlinx.coroutines.core)

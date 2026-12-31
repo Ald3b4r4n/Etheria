@@ -80,8 +80,12 @@ void Game::press(const Button &b)
 		if (Ent *e = lead()) unitOrder(Act::Hold, 0, e->cx, e->cy, false);
 		break;
 	case bBuildMenu: menu_ = kBuildMenu, setMode(kNormal); break;
-	case bSpellMenu: menu_ = kSpellMenu, setMode(kNormal); break;
-	case bBack: menu_ = kNoMenu, setMode(kNormal); break;
+	case bSpellMenu:
+		setMode(kNormal);
+		if (knownSpells().empty()) panel_ = kBook;
+		else menu_ = kSpellMenu;
+		break;
+	case bBack: menu_ = menu_ == kChoiceMenu ? kSpellMenu : kNoMenu, setMode(kNormal); break;
 	case bHeroPanel: panel_ = kHero; break;
 	case bFormMenu: menu_ = kFormMenu, setMode(kNormal); break;
 	case bMoodMenu: menu_ = kMoodMenu, setMode(kNormal); break;
@@ -162,18 +166,9 @@ void Game::press(const Button &b)
 		if (s_.touch) mx_ = float(r_.width()) / 2, my_ = float(r_.height()) / 2 - 40 * S; // o dedo arrasta a partir daqui
 		break;
 	}
-	case bSpell: {
-		if (kSpellInfo[b.arg].needsPoint) {
-			aimSpell_ = b.arg;
-			mode(kAimSpell);
-			break;
-		}
-		Cmd c;
-		c.ids = { world.players[size_t(me)].hero };
-		c.order.act = Act::Cast, c.order.arg = u8(b.arg);
-		issue(c);
-		break;
-	}
+	case bSpell: cast(b.arg); break;
+	case bSpellChoice: cast(choosing_, b.arg); break;
+	case bSchool: bookSchool_ = b.arg; break;
 	case bQueue: {
 		Cmd c;
 		c.type = CmdType::CancelItem, c.ids = { selection_.empty() ? 0 : selection_[0] }, c.arg = b.arg;
@@ -275,7 +270,7 @@ void Game::press(const Button &b)
 		case chAllTech: on = c.allTech; break;
 		case chMana: on = c.mana; break;
 		case chPassiveAi: on = world.passiveAi; break;
-		case chSpells: on = world.players[size_t(me)].heroSetup.spells >> 31; break;
+		case chSpells: on = world.players[size_t(me)].heroSetup.omni; break;
 		default: break;
 		}
 		cheat(b.arg, !on);
@@ -355,7 +350,8 @@ void Game::drawPanels()
 	case kCheats: z = { 1080, 760, tr("Trapaças", "Cheats", "Trucos") }; break;
 	case kResult: z = { 1080, 700, won_ ? tr("Vitória", "Victory", "Victoria") : tr("Derrota", "Defeat", "Derrota") }; break;
 	case kSpawn: z = { 1180, 800, tr("Criar tropas", "Create troops", "Crear tropas") }; break;
-	case kHero: z = { 900, 640, tr("Herói", "Hero", "Héroe") }; break;
+	case kHero: z = { 1320, 830, tr("Herói", "Hero", "Héroe") }; break;
+	case kBook: z = { 1420, 860, tr("Livro de magias", "Spellbook", "Libro de hechizos") }; break;
 	case kHelp: z = { 1080, 800, tr("Atalhos", "Shortcuts", "Atajos") }; break;
 	case kSave: z = { 900, 720, tr("Salvar partida", "Save game", "Guardar partida") }; break;
 	case kGoals: z = { 900, 620, tr("Objetivos", "Objectives", "Objetivos") }; break;
@@ -390,6 +386,7 @@ void Game::drawPanels()
 	case kResult: panelResult(in); break;
 	case kSpawn: panelSpawn(in); break;
 	case kHero: panelHero(in); break;
+	case kBook: panelBook(in); break;
 	case kHelp: panelKeys(in); break;
 	case kGoals: panelGoals(in); break;
 	case kBagPanel: panelBag(in); break;
@@ -517,7 +514,7 @@ void Game::panelCheats(Rect r)
 		{ chAllTech, tr("Liberar tudo", "Unlock everything", "Desbloquear todo"), c.allTech },
 		{ chMana, tr("Mana infinita", "Infinite mana", "Maná infinito"), c.mana },
 		{ chPassiveAi, tr("Inimigos parados", "Passive enemies", "Enemigos pasivos"), world.passiveAi },
-		{ chSpells, tr("Todas as magias", "All spells", "Todos los hechizos"), int(world.players[size_t(me)].heroSetup.spells >> 31) },
+		{ chSpells, tr("Todas as magias", "All spells", "Todos los hechizos"), world.players[size_t(me)].heroSetup.omni },
 	};
 	const float half = (r.w - 50 * S) / 2, h = 56 * S;
 	int n = 0;
@@ -535,11 +532,12 @@ void Game::panelCheats(Rect r)
 		{ chConvert, tr("Tomar a seleção", "Take over selection", "Tomar la selección"), -1 },
 		{ chKill, tr("Destruir a seleção", "Destroy selection", "Destruir la selección"), -1 },
 		{ chWin, tr("Vencer agora", "Win now", "Ganar ahora"), -1 },
+		{ chPoints, tr("Herói +10 pontos", "Hero +10 points", "Héroe +10 puntos"), -1 },
 	};
 	const float third = (r.w - 24 * S) / 3;
-	for (int i = 0; i < 6; i++) button({ r.x + float(i % 3) * (third + 12 * S), y + float(i / 3) * 68 * S, third, 58 * S }, bCheat, acts[i].label, false, true, acts[i].id);
-	y += 2 * 68 * S + 8 * S;
-	button({ r.x, y, r.w, 60 * S }, bPanel, tr("Criar tropas de qualquer raça", "Create troops of any race", "Crear tropas de cualquier raza"), true, true, kSpawn);
+	for (int i = 0; i < 7; i++) button({ r.x + float(i % 3) * (third + 12 * S), y + float(i / 3) * 68 * S, third, 58 * S }, bCheat, acts[i].label, false, true, acts[i].id);
+	button({ r.x + third + 12 * S, y + 2 * 68 * S, r.w - third - 12 * S, 58 * S }, bPanel, tr("Criar tropas de qualquer raça", "Create troops of any race", "Crear tropas de cualquier raza"), true, true, kSpawn);
+	y += 2 * 68 * S;
 	t_.draw(Font::Body, 21 * S, r.x + r.w / 2, y + 74 * S, tr("As trapaças valem para a sua partida, contra o computador.", "Cheats apply to your own match against the computer.", "Los trucos valen para tu partida contra el ordenador."), kDim, Align::Center);
 }
 
@@ -573,41 +571,6 @@ void Game::panelSpawn(Rect r)
 		button({ r.x + r.w - 260 * S, by, 120 * S, 48 * S }, bPage, tr("Anterior", "Previous", "Anterior"), false, page_ > 0, -1);
 		button({ r.x + r.w - 130 * S, by, 130 * S, 48 * S }, bPage, tr("Próxima", "Next", "Siguiente"), false, (page_ + 1) * per < int(list.size()), 1);
 	}
-}
-
-void Game::panelHero(Rect r)
-{
-	const Player &p = world.players[size_t(me)];
-	const Ent *e = world.get(p.hero);
-	if (!e) {
-		t_.draw(Font::Body, 26 * S, r.x + r.w / 2, r.y + r.h * 0.4f, p.heroBack ? tr("O herói ainda não voltou.", "The hero has not returned yet.", "El héroe aún no ha vuelto.") : tr("Você está sem herói nesta partida.", "You have no hero in this match.", "No tienes héroe en esta partida."), kDim, Align::Center);
-		return;
-	}
-	const float ps = 230 * S;
-	r_.gradient(r.x, r.y, ps, ps, rgb(0x3A3228), rgb(0x14100C));
-	drawHeroFace({ r.x, r.y, ps, ps });
-	float y = r.y + ps + 14 * S;
-	t_.draw(Font::Title, 27 * S, r.x + ps / 2, y, t_.fit(Font::Title, 27 * S, p.heroSetup.name.empty() ? rules_.nameOf(world.codeOf(*e)) : p.heroSetup.name, ps + 30 * S), kAmber, Align::Center);
-	y += 40 * S;
-	t_.draw(Font::Body, 23 * S, r.x + ps / 2, y, fmt(tr("Nível %d", "Level %d", "Nivel %d"), e->level), kPale, Align::Center);
-	y += 34 * S;
-	int need = world.heroXp(e->level), from = e->level > 1 ? world.heroXp(e->level - 1) : 0;
-	bar({ r.x, y, ps, 16 * S }, need > from ? float(e->xp - from) / float(need - from) : 1, rgb(0xE8C040));
-	t_.draw(Font::Body, 20 * S, r.x + ps / 2, y + 20 * S, fmt("%d / %d", e->xp, need), kDim, Align::Center);
-	const char *names[] = { tr("Força", "Strength", "Fuerza"), tr("Destreza", "Dexterity", "Destreza"), tr("Inteligência", "Intelligence", "Inteligencia"), tr("Carisma", "Charisma", "Carisma") };
-	const char *what[] = { tr("vida e dano", "life and damage", "vida y daño"), tr("combate e velocidade", "combat and speed", "combate y velocidad"), tr("mana e força das magias", "mana and spell power", "maná y poder de los hechizos"), tr("exército, raio de comando e conversão", "army, command radius and conversion", "ejército, radio de mando y conversión") };
-	float x = r.x + ps + 44 * S, w = r.x + r.w - x;
-	y = r.y;
-	t_.draw(Font::Bold, 25 * S, x, y, fmt(tr("Pontos para distribuir: %d", "Points to spend: %d", "Puntos por repartir: %d"), e->points), e->points ? rgb(0xFFE080) : kDim);
-	y += 48 * S;
-	for (int i = 0; i < kAttrs; i++) {
-		t_.draw(Font::Bold, 27 * S, x, y, names[i], kPale);
-		t_.draw(Font::Body, 20 * S, x, y + 32 * S, what[i], kDim);
-		t_.draw(Font::Title, 36 * S, x + w - 100 * S, y + 6 * S, std::to_string(e->attr[size_t(i)]), kAmber, Align::Right);
-		button({ x + w - 72 * S, y, 72 * S, 58 * S }, bSpend, "+", false, e->points > 0, i);
-		y += 82 * S;
-	}
-	t_.draw(Font::Body, 20 * S, r.x + r.w / 2, r.y + r.h - 30 * S, tr("O progresso do herói fica guardado para as próximas partidas.", "Hero progress is kept for your next matches.", "El progreso del héroe se guarda para las próximas partidas."), kDim, Align::Center);
 }
 
 void Game::panelResult(Rect r)
@@ -662,7 +625,8 @@ void Game::panelTrade(Rect r)
 {
 	const char *names[] = { tr("Ouro", "Gold", "Oro"), tr("Metal", "Metal", "Metal"), tr("Cristal", "Crystal", "Cristal"), tr("Pedra", "Stone", "Piedra") };
 	const Player &p = world.players[size_t(me)];
-	t_.draw(Font::Body, 24 * S, r.x + r.w / 2, r.y, tr("Entregue 100 de um recurso e receba 50 de outro.", "Give 100 of one resource and get 50 of another.", "Entrega 100 de un recurso y recibe 50 de otro."), kPale, Align::Center);
+	const int rate = world.tradeRate(me);
+	t_.draw(Font::Body, 24 * S, r.x + r.w / 2, r.y, fmt(tr("Entregue 100 de um recurso e receba %d de outro.", "Give 100 of one resource and get %d of another.", "Entrega 100 de un recurso y recibe %d de otro."), rate), kPale, Align::Center);
 	const float w = (r.w - 200 * S) / 4, h = 72 * S;
 	for (int to = 0; to < 4; to++) t_.draw(Font::Bold, 23 * S, r.x + 200 * S + w * (float(to) + 0.5f), r.y + 44 * S, names[to], kAmber, Align::Center);
 	for (int from = 0; from < 4; from++) {
@@ -670,7 +634,7 @@ void Game::panelTrade(Rect r)
 		resIcon(from, r.x, y + 10 * S, 50 * S);
 		t_.draw(Font::Bold, 24 * S, r.x + 62 * S, y + 18 * S, fmt("%s %d", names[from], p.res[size_t(from)]), kPale);
 		for (int to = 0; to < 4; to++)
-			if (to != from) button({ r.x + 200 * S + w * float(to) + 5 * S, y, w - 10 * S, h }, bTrade, "+50", false, p.res[size_t(from)] >= 100, from * 4 + to);
+			if (to != from) button({ r.x + 200 * S + w * float(to) + 5 * S, y, w - 10 * S, h }, bTrade, fmt("+%d", rate), false, rate && p.res[size_t(from)] >= 100, from * 4 + to);
 	}
 }
 
@@ -695,6 +659,7 @@ void Game::panelKeys(Rect r)
 			{ tr("Formação e Atitude", "Formation and Attitude", "Formación y Actitud"), tr("como o grupo se arruma ao chegar, como reage e quem ele guarda", "how the group lines up, how it reacts and whom it guards", "cómo se ordena el grupo, cómo reacciona y a quién protege") },
 			{ tr("Botão da espiral", "Spiral button", "Botón de la espiral"), tr("o prédio treina a tropa escolhida sem parar", "the building trains the chosen troop nonstop", "el edificio entrena la tropa elegida sin parar") },
 			{ tr("Botão Converter", "Convert button", "Botón Convertir"), tr("o herói converte tudo o que está no raio de comando", "the hero converts everything inside the command radius", "el héroe convierte todo lo que está en el radio de mando") },
+			{ tr("Botão do raio", "Lightning button", "Botón del rayo"), tr("as magias do herói; o livro mostra o custo, a chance e o que falta aprender", "the hero's spells; the book shows cost, chance and what is left to learn", "los hechizos del héroe; el libro muestra el coste, el acierto y lo que falta aprender") },
 			{ tr("Botão do anel", "Ring button", "Botón del anillo"), tr("mostra o raio de comando do herói", "shows the hero's command radius", "muestra el radio de mando del héroe") },
 			{ tr("Botão Girar", "Turn button", "Botón Girar"), tr("vira o prédio antes de construir; no muro, troca a peça", "turns the building before placing it; on walls, changes the piece", "gira el edificio antes de construir; en el muro, cambia la pieza") },
 			{ tr("Segurar um botão", "Hold a button", "Mantener un botón"), tr("mostra a explicação e o custo", "shows what it does and the cost", "muestra la explicación y el costo") },
@@ -719,6 +684,7 @@ void Game::panelKeys(Rect r)
 			{ "Ctrl+0..9", tr("cria um grupo; o número chama; duas vezes centraliza", "makes a group; the number recalls it; twice centers it", "crea un grupo; el número lo llama; dos veces lo centra") },
 			{ "F1  F2  F3", tr("herói, construtor livre, exército inteiro", "hero, idle builder, whole army", "héroe, constructor libre, todo el ejército") },
 			{ "F4", tr("objetivos da batalha", "battle objectives", "objetivos de la batalla") },
+			{ "F6  F7", tr("ficha do herói e livro de magias", "hero sheet and spellbook", "ficha del héroe y libro de hechizos") },
 			{ "F5  F9", tr("salvar e carregar rápido", "quick save and quick load", "guardado y carga rápida") },
 			{ "P  +  -", tr("pausa e velocidade do jogo", "pause and game speed", "pausa y velocidad del juego") },
 			{ tr("Espaço", "Space", "Espacio"), tr("vai até o último ataque sofrido; nas cenas, passa a fala", "jumps to the last attack on you; in scenes, next line", "va al último ataque sufrido; en las escenas, pasa el texto") },

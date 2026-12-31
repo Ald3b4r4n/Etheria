@@ -168,6 +168,8 @@ int main(int argc, char **argv)
 	Ini hero;
 	hero.set("name", "Aldebaran");
 	hero.set("points", 3);
+	for (const char *k : { "level", "race", "class", "skills", "skillpoints", "omni" }) // o herói: class=sage, skills=21:14, omni=1
+		if (const std::string v = a.str("hero." + std::string(k)); !v.empty()) hero.set(k, v);
 	MatchConfig m = readMatch(a, hero);
 	if (m.map.empty()) m.map = "THE HILL.SCN";
 	if (a.str("p0.ctl").empty() && m.load.empty()) {
@@ -176,7 +178,7 @@ int main(int argc, char **argv)
 			PlayerSetup &p = m.setup.players[i];
 			p.ctl = i == 0 && !a.num("ai", 0) ? Ctl::Human : Ctl::Ai;
 			p.race = raceOf(all[i]), p.team = int(i), p.color = int(i), p.level = 2, p.name = raceTitle(races()[size_t(p.race)].letter, races()[size_t(p.race)].name);
-			if (i == 0) p.hero.name = "Aldebaran", p.hero.points = 3;
+			if (i == 0) readHero(hero, "", p.hero);
 		}
 	}
 	Game g(vfs, rules, r, t, audio, set, user);
@@ -285,6 +287,17 @@ int main(int argc, char **argv)
 		e.type = SDL_MOUSEMOTION, e.motion.x = a.num("mx"), e.motion.y = a.num("my");
 		g.event(e);
 	}
+	for (const std::string &s : split(a.str("spell"), ",")) { // conjura de verdade: "59" ou "28:2", com a escolha
+		int n = 0, choice = 0;
+		sscanf(s.c_str(), "%d:%d", &n, &choice);
+		Ent *h = w.get(w.players[0].hero);
+		if (!h) break;
+		h->mana = h->maxMana, h->spellReady = 0;
+		Cmd c;
+		c.ids = { h->id }, c.order.act = Act::Cast, c.order.arg = u8(n), c.order.x = i16(choice);
+		g.issue(c);
+		for (int i = 0; i < a.num("wait", 12); i++) g.frame(0.05);
+	}
 	if (a.num("mode", 0)) g.hold(a.num("mode"), Code(a.str("item", "BABA")), a.num("turn", 0), a.num("from", -1) < 0 ? -1 : int(w.at(w.players[0].startX, w.players[0].startY)) + a.num("from"));
 	if (a.num("panel", 0)) g.openPanel(a.num("panel", 0));
 	for (int i = 0; i < 12; i++) g.frame(0.02), SDL_Delay(5);
@@ -323,7 +336,8 @@ int main(int argc, char **argv)
 			const float x = cx + dx, y = cy + dy;
 			const std::string k = what;
 			Effects &f = g.effects();
-			if (k == "cast") f.cast(n, x, y, (float(kSpellInfo[n].radius) + 0.5f) * kCellW);
+			if (k == "cast") f.cast(n, x, y, (a.real("reach", 9) + 0.5f) * kCellW);
+			else if (k == "touch") f.touch(n, x, y);
 			else if (k == "explode") f.explode(x, y, a.real("size", 44), Element(n));
 			else if (k == "impact") f.impact(x, y, a.real("size", 20), Element(n));
 			else if (k == "crit") f.crit(n, x, y);

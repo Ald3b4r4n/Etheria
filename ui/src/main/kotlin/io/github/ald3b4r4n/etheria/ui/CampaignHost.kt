@@ -119,10 +119,10 @@ class CampaignHost(private val app: AppState, private val scope: CoroutineScope)
         app.platform.settings.set("campaign", slot)
     }
 
-    fun begin(slot: Int, name: String, race: Int, level: Level, portrait: Int) {
+    fun begin(slot: Int, name: String, race: Int, cls: String, level: Level, portrait: Int) {
         val rules = _rules.value ?: return
         work.saves.clear(Campaign.saveSlot(slot))
-        put(slot, rules.begin(name.trim(), race, level, Random.nextInt(1, 1_000_000)).let { it.copy(hero = it.hero.copy(portrait = portrait)) })
+        put(slot, rules.begin(name.trim(), race, level, Random.nextInt(1, 1_000_000), cls).let { it.copy(hero = it.hero.copy(portrait = portrait)) })
         select(slot)
         play("Intro")
     }

@@ -157,13 +157,18 @@ resultado com outra marca é ignorado. O retrato escolhido vai em `portrait` (�
 `hero.ini` e, como `hero.portrait`, no arquivo da campanha.
 
 Os itens vão nos três em `worn` (11 números, na ordem dos lugares), `bag` (12) e `potions` (vida e mana), com o
-prefixo `hero.` quando o herói vem no `match.ini`. O tutorial é uma batalha com a marca `tutorial`. No lugar do
+prefixo `hero.` quando o herói vem no `match.ini`. Com o mesmo prefixo vão `race` (a letra), `class` (o nome em
+`heroes.txt`), `attr0` a `attr3`, `points`, `skills` (`habilidade:pontos`, separados por vírgula), `skillpoints` e
+`omni` (a trapaça de todas as magias). Só no `match.ini` há `hero.bonus` e `hero.gifts`, o que as bênçãos da campanha
+dão em bônus e em habilidades. Um `hero.ini` sem `class` é de antes da 0.15.0. O tutorial é uma batalha com a marca `tutorial`. No lugar do
 arquivo do mapa pode vir a receita de um mapa sorteado:
 `random:tamanho,terreno,templos,feras,recursos,jogadores,semente,lugares`.
 
 Na primeira abertura de cada versão o motor tira da cópia do jogador o que o aplicativo mostra e guarda no cache,
 nunca no pacote. Para a campanha são `campaign/` (mapa-múndi, itens e as folhas `walk_<raça>.png` e
-`walk_<raça>_new.png`, com 8 passos por 8 direções a partir do norte), `portraits/` e `sounds/`.
+`walk_<raça>_new.png`, com 8 passos por 8 direções a partir do norte), `portraits/` e `sounds/`. O `catalog.json`
+(versão 3) traz os mapas, as raças e as tropas, e os nomes das classes, habilidades, escolas e magias em inglês; o
+aplicativo os traduz com o `gametext.tsv`.
 
 ## Arquivos próprios do Etheria
 
@@ -176,6 +181,11 @@ em JPEG e a máscara. Os 16 tons da paleta a partir do 224 recebem a cor do time
 (nome em 24, início e tamanho) e os arquivos em seguida. É feito por
 [`pack_files.py`](../scripts/pack_files.py) a partir de `engine/assets/race`. Um mod com um arquivo de mesmo nome
 vale mais.
+
+**[`heroes.txt`](../shared/heroes.txt)**: o herói, em texto, igual para o motor e o aplicativo. `race` e `class` trazem os
+quatro atributos e as habilidades como `número:nível em que abre:pontos`; `class` tem ainda vida, vida por nível, mana
+e armadura. `school` tem o custo das dez magias de uma escola, e `skill`, quanto vale cada ponto e o texto nas três
+línguas. Os nomes não estão nele: vêm da cópia do jogador.
 
 **`gametext.tsv`**: a tradução dos textos do jogo. Cada linha tem a marca do texto em inglês (um número de 64 bits,
 nunca o texto) e a versão em português e em espanhol. Assim nenhum texto do original é distribuído.

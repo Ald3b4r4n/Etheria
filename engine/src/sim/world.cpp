@@ -95,11 +95,48 @@ Ent *World::spawnUnit(Code c, int player, int cx, int cy)
 	e->y = e->py = (cy * kCellH + kCellH / 2) << 8;
 	e->order.x = e->cx, e->order.y = e->cy;
 	occupy(*e, true);
-	e->xp = player < kNeutral ? players[size_t(player)].common[kStXp] + (players[size_t(player)].bonus.empty() ? 0 : players[size_t(player)].bonus[size_t(def)][kStXp]) : 0;
-	while (e->level < 20 && e->xp >= levelXp(e->level + 1)) e->level++;
 	e->dir = u8(rng.range(3, 5));
-	refresh(*e, true);
+	season(*e, player < kNeutral ? trainingXp(player, unit(*e)) : 0);
 	return e;
+}
+
+/// Quanta experiência a tropa já traz: pesquisas, a inteligência e as habilidades do herói.
+int World::trainingXp(int player, const UnitDef &u) const
+{
+	const Player &p = players[size_t(player)];
+	int xp = p.common[kStXp] + (p.bonus.empty() ? 0 : p.bonus[size_t(&u - rules->units.data())][kStXp]);
+	if (const Ent *h = get(p.hero)) xp += h->attr[kIntelligence] / 2;
+	const auto is = [&](std::initializer_list<const char *> codes) { return std::any_of(codes.begin(), codes.end(), [&](const char *c) { return u.code == Code(c); }); };
+	const auto from = [&](char letter) { return u.race >= 0 && races()[size_t(u.race)].letter == letter; };
+	const auto add = [&](int id, bool ok) {
+		if (ok) xp += skillValue(player, id);
+	};
+	if (u.hero) return 0;
+	add(skBarbarianKing, is({ "ABIX", "ABCX", "ABEX" }));
+	add(skTaming, u.race < 0 && !u.mechanical && !u.dragon && !u.titan);
+	add(skUndeadLegion, is({ "AUCX" }));
+	add(skGuildmaster, is({ "AKJX" }));
+	add(skBrewmaster, from('D') || from('A'));
+	add(skKnightProtector, is({ "AHFX", "AHDX", "AHEX" }));
+	add(skGuardianOak, is({ "AWJX", "AWKX" }));
+	add(skRunicLore, is({ "ADOX" }));
+	add(skElementalLore, is({ "AAEF", "AAEE", "AAEW", "AAEA" }));
+	add(skMageKing, is({ "AHGR", "AHGW", "AHGB" }));
+	add(skMemories, is({ "AUIX" }));
+	add(skGate, from('V'));
+	add(skDragonmaster, u.dragon);
+	add(skAllSeeingEye, is({ "AGSP", "AGGZ", "AGFL", "AAEY" }));
+	add(skSlimemaster, is({ "AGSL" }));
+	add(skGolemMaster, is({ "AAIX", "AAJX", "AAGX" }));
+	add(skGriffonmaster, is({ "AARI" }));
+	return xp;
+}
+
+void World::season(Ent &e, int xp)
+{
+	e.xp += xp;
+	while (e.level < 20 && e.xp >= levelXp(e.level + 1)) e.level++;
+	refresh(e, true);
 }
 
 Ent *World::spawnBuilding(Code c, int player, int cx, int cy, bool done, bool turned)
@@ -167,11 +204,9 @@ void World::deploy(int i, const PlayerSetup &s)
 	for (const Troop &t : s.troops) {
 		Ent *e = spread(t.code);
 		if (!e) continue;
-		e->xp = std::max({ e->xp, t.xp, t.level > 0 ? levelXp(t.level) : 0 });
-		while (e->level < 20 && e->xp >= levelXp(e->level + 1)) e->level++;
+		season(*e, std::max({ 0, t.xp - e->xp, t.level > 0 ? levelXp(t.level) - e->xp : 0 }));
 		e->tag = i16(t.tag);
 		if (!t.name.empty()) titles.push_back(t.name), e->title = i16(titles.size());
-		refresh(*e, true);
 	}
 	// O computador gasta os pontos em tropas da raça, das simples às fortes.
 	std::vector<std::pair<int, Code>> menu;
@@ -195,7 +230,7 @@ bool World::start(const Rules &r, const Scenario &map, const GameSetup &setup)
 	rules = &r;
 	w = map.w, h = map.h, now = 0;
 	ents.clear(), ents.reserve(kMaxEnts);
-	alive.clear(), shots.clear(), events.clear(), free_.clear(), gen_.clear(), titles.clear(), chests.clear();
+	alive.clear(), shots.clear(), events.clear(), free_.clear(), gen_.clear(), titles.clear(), chests.clear(), bones.clear(), manaStill = 0;
 	ground = map.cells;
 	size_t n = size_t(w * h);
 	building.assign(n, 0), onGround.assign(n, 0), onAir.assign(n, 0);
@@ -249,8 +284,8 @@ bool World::start(const Rules &r, const Scenario &map, const GameSetup &setup)
 		p.race = std::clamp(s.race, 0, int(races().size()) - 1);
 		p.team = s.team, p.color = s.color, p.level = s.level, p.name = s.name, p.heroSetup = s.hero, p.mind = s.mind;
 		if (g == Goal::Horde) p.team = next > 1; // o primeiro lado é a horda; os outros se juntam contra ela
-		if (g == Goal::Titans && p.ctl == Ctl::Ai) p.heroSetup.level = kMaxHeroLevel, p.heroSetup.attr.fill(26);
-		dress(i);
+		if (g == Goal::Titans && p.ctl == Ctl::Ai) p.heroSetup.level = kMaxHeroLevel;
+		prepareHero(i, setup.heroes && !s.noHero);
 		p.res.fill(s.resources >= 0 ? s.resources : setup.resources);
 		p.techs.assign(r.techs.size(), false);
 		rebuildBonus(i);
@@ -328,16 +363,18 @@ void World::refit(const Scenario &map)
 Ent *World::reviveHero(int i)
 {
 	Player &p = players[size_t(i)];
-	Ent *e = spawnUnit(rules->heroOf(p.race), i, p.startX, p.startY);
+	const int blood = std::clamp(p.heroSetup.race < 0 ? p.race : p.heroSetup.race, 0, int(races().size()) - 1);
+	Ent *e = spawnUnit(rules->heroOf(blood), i, p.startX, p.startY);
 	if (!e) return nullptr;
 	e->hero = true;
+	e->race = i8(blood);
 	e->level = i16(std::clamp(p.heroSetup.level, 1, kMaxHeroLevel));
 	e->xp = std::max(p.heroSetup.xp, e->level > 1 ? heroXp(e->level - 1) : 0);
 	e->attr = p.heroSetup.attr;
 	e->points = u8(std::clamp(p.heroSetup.points, 0, 250));
 	p.hero = e->id;
 	p.heroBack = 0;
-	setHeroStats(*e);
+	dress(i);
 	e->hp = e->maxHp;
 	e->mana = e->maxMana;
 	emit(Ev::UnitReady, e, i, codeOf(*e));
@@ -363,6 +400,7 @@ void World::tick()
 		}
 	}
 	tickShots();
+	while (!bones.empty() && now >= bones.front().until) bones.erase(bones.begin());
 	if (now % 5 == 0) updateFog();
 	if (now % 10 == 0) recount();
 	for (int i = 0; i < kMaxPlayers; i++) {
@@ -372,7 +410,7 @@ void World::tick()
 		if (p.ctl == Ctl::Ai && now >= p.ai.nextThink && !passiveAi) Ai { *this, i }.think();
 	}
 	if (now % 10 == 0 && !script.triggers.empty()) runScript();
-	if (now % kTicksPerSecond == 0) tickQuests(), weather(), checkVictory();
+	if (now % kTicksPerSecond == 0) tickQuests(), weather(), wealth(), checkVictory();
 }
 
 void World::recount()
@@ -384,7 +422,7 @@ void World::recount()
 		const Ent &e = ents[size_t(i)];
 		if (e.owner >= kNeutral) continue;
 		if (e.kind == Kind::Unit) {
-			if (!e.hero) players[e.owner].armies++;
+			if (!e.hero && !e.fades) players[e.owner].armies++;
 			continue;
 		}
 		if (!e.built) continue;
@@ -449,7 +487,7 @@ bool World::sees(int player, const Ent &e) const
 {
 	if (e.hidden) return false;
 	if (e.owner < kNeutral && allied(player, e.owner)) return true;
-	if (e.kind == Kind::Unit) return sees(player, e.cx, e.cy);
+	if (e.kind == Kind::Unit) return sees(player, e.cx, e.cy) && !unseen(player, e);
 	int x0, y0, x1, y1;
 	base(e, x0, y0, x1, y1);
 	for (int y = y0; y <= y1; y++)
@@ -458,7 +496,55 @@ bool World::sees(int player, const Ent &e) const
 	return false;
 }
 
+bool World::unseen(int player, const Ent &e) const
+{
+	if (!has(e, stInvisible)) return false;
+	for (int i = 0; i < kMaxPlayers; i++)
+		if (const Ent *h = get(players[size_t(i)].hero); h && has(*h, stTrueSee) && (i == player || (player < kNeutral && allied(i, player)))) return false;
+	return true;
+}
+
 // ---------------------------------------------------------------- economia e regras
+
+Cost World::costOf(int player, Code item) const
+{
+	const Player &p = players[size_t(player)];
+	Cost c = rules->costOf(p.race, item);
+	const Ent *h = get(p.hero);
+	int trade = skillValue(player, skMerchant) + p.gear[hbDiscount] + (h && has(*h, stCharm) ? 5 : 0);
+	if (h) trade += h->attr[kCharisma] - 5;
+	int part = 100 * 100 / (2 * std::max(0, trade) + 100); // quanto se paga, em %
+	if (const int t = rules->tech(item); t >= 0) {
+		if (h && has(*h, stStudy)) part /= 2;
+		static const std::pair<const char *, int> runes[] = { { "vivos", skLifeRune }, { "arbos", skForestRune }, { "cielos", skSkyRune }, { "mortos", skDeathRune }, { "manos", skArcaneRune } };
+		if (skill(player, skLifeRune) + skill(player, skForestRune) + skill(player, skSkyRune) + skill(player, skDeathRune) + skill(player, skArcaneRune) > 0) {
+			const std::string name = lower(rules->techs[size_t(t)].name);
+			for (auto &[word, id] : runes)
+				if (name.find(word) != name.npos) part = part * (100 - std::min(75, skillValue(player, id))) / 100;
+		}
+	}
+	for (int &v : c) v = v > 0 ? std::max(1, v * part / 100) : v;
+	return c;
+}
+
+int World::tradeRate(int player) const
+{
+	const int skilled = std::min(90, skillValue(player, skTrade));
+	return skilled ? skilled : hasTech(player, "PTRA") ? 50 : 0;
+}
+
+/// O que as habilidades do herói rendem por minuto, enquanto ele está de pé.
+void World::wealth()
+{
+	const int t = now / kTicksPerSecond;
+	for (int i = 0; i < kMaxPlayers; i++) {
+		Player &p = players[size_t(i)];
+		if (p.defeated || !get(p.hero)) continue;
+		constexpr std::pair<int, Res> all[] = { { skWealth, kGold }, { skQuarrying, kStone }, { skSmelting, kMetal }, { skGemcutting, kCrystal } };
+		for (auto &[id, res] : all)
+			if (const int v = skillValue(i, id)) p.res[size_t(res)] += v * t / 60 - v * (t - 1) / 60;
+	}
+}
 
 bool World::hasTech(int player, Code c) const
 {
@@ -535,7 +621,7 @@ Why World::canMake(int player, const Ent &b, Code item, Code *missing) const
 			if (missing) *missing = c;
 			return Why::NeedsBuilding;
 		}
-	Cost c = rules->costOf(p.race, item);
+	Cost c = costOf(player, item);
 	if (!p.cheats.freeCost)
 		for (int i = 0; i < kResCount; i++)
 			if (p.res[size_t(i)] < c[size_t(i)]) return Why::NeedsResources;
@@ -558,7 +644,7 @@ Why World::canBuild(int player, Code c, Code *missing) const
 			if (missing) *missing = q;
 			return Why::NeedsBuilding;
 		}
-	Cost cost = rules->costOf(p.race, c);
+	Cost cost = costOf(player, c);
 	if (!p.cheats.freeCost)
 		for (int i = 0; i < kResCount; i++)
 			if (p.res[size_t(i)] < cost[size_t(i)]) return Why::NeedsResources;
@@ -588,8 +674,7 @@ bool World::fits(Code c, int cx, int cy, int player, EntId ignore, bool turned) 
 
 int World::commandRadius(const Ent &e) const
 {
-	// No original o raio cresce com o carisma; a medida é nossa.
-	return e.hero ? std::clamp(6 + e.attr[kCharisma] / 3 + heroBonus(e, hbCommand), 5, 16) : 6;
+	return e.hero ? std::clamp(6 + std::min(13, e.attr[kCharisma] / 4) + heroBonus(e, hbCommand), 4, 19) : 6;
 }
 
 bool World::raises(const Ent &e, Code c) const
@@ -887,7 +972,7 @@ void World::command(const Cmd &c)
 		QueueItem q;
 		q.code = c.code;
 		q.kind = rules->tech(c.code) >= 0 ? kItemResearch : rules->build(c.code) >= 0 ? kItemUpgrade : kItemUnit;
-		q.paid = rules->costOf(p.race, c.code);
+		q.paid = costOf(c.player, c.code);
 		pay(c.player, q.paid);
 		int cut = p.common[kStProdTime] + (q.kind == kItemUnit && rules->unit(c.code) >= 0 ? p.bonus[size_t(rules->unit(c.code))][kStProdTime] : 0);
 		q.total = std::max(1, rules->timeOf(p.race, c.code) * kTicksPerSecond * (100 - std::min(75, cut)) / 100);
@@ -928,22 +1013,24 @@ void World::command(const Cmd &c)
 					changeOwner(*e, kNeutral);
 					continue;
 				}
-				if (e->kind == Kind::Building && !e->built) refund(c.player, rules->costOf(p.race, build(*e).code), 75);
+				if (e->kind == Kind::Building && !e->built) refund(c.player, costOf(c.player, build(*e).code), 75);
 				kill(*e, 0, kNeutral);
 			}
 		return;
-	case CmdType::Spend:
-		if (Ent *e = get(p.hero); e && e->points && c.arg >= 0 && c.arg < kAttrs && e->attr[size_t(c.arg)] < 99) {
+	case CmdType::Spend: // 0 a 3: atributo; de 10 em diante: habilidade; 100: o jogo distribui tudo
+		if (c.arg >= 100) growHero(c.player), dress(c.player);
+		else if (c.arg >= 10) advance(c.player, c.arg - 10);
+		else if (Ent *e = get(p.hero); e && e->points && c.arg >= 0 && c.arg < kAttrs && e->attr[size_t(c.arg)] < 99) {
 			e->points--;
 			e->attr[size_t(c.arg)]++;
-			setHeroStats(*e);
+			dress(c.player);
 		}
 		return;
 	case CmdType::Trade:
-		// Mercado: 100 de um recurso por 50 de outro.
-		if (hasTech(c.player, "PTRA") && c.x >= 0 && c.x < kResCount && c.y >= 0 && c.y < kResCount && c.x != c.y && p.res[size_t(c.x)] >= 100) {
+		// Mercado: 100 de um recurso por 50 de outro, ou mais com o herói mercador.
+		if (const int rate = tradeRate(c.player); rate && c.x >= 0 && c.x < kResCount && c.y >= 0 && c.y < kResCount && c.x != c.y && p.res[size_t(c.x)] >= 100) {
 			p.res[size_t(c.x)] -= 100;
-			p.res[size_t(c.y)] += 50;
+			p.res[size_t(c.y)] += rate;
 		}
 		return;
 	case CmdType::Resign:
@@ -1004,7 +1091,11 @@ void World::cheat(const Cmd &c)
 	case chFreeCost: flip(p.cheats.freeCost); break;
 	case chAllTech: flip(p.cheats.allTech); break;
 	case chMana: flip(p.cheats.mana); break;
-	case chSpells: p.heroSetup.spells = (p.heroSetup.spells & 0x7FFFFFFFu) | u32(c.x ? 1 : 0) << 31; break;
+	case chSpells: flip(p.heroSetup.omni); break;
+	case chPoints:
+		p.heroSetup.skillPoints += 10;
+		if (Ent *e = get(p.hero)) e->points = u8(std::min(250, e->points + 10));
+		break;
 	case chPassiveAi: flip(passiveAi); break;
 	case chHeroLevel:
 		if (Ent *e = get(p.hero)) gainXp(*e, std::max(1, heroXp(std::min(kMaxHeroLevel - 1, e->level + 4)) - e->xp));
@@ -1018,7 +1109,7 @@ void World::cheat(const Cmd &c)
 			if (Ent &e = ents[size_t(i)]; e.owner == c.player) {
 				e.hp = e.maxHp;
 				e.until.fill(0);
-				if (e.hero) e.mana = e.maxMana, e.ready.fill(0);
+				if (e.hero) e.mana = e.maxMana, e.spellReady = 0;
 			}
 		break;
 	case chKill:
@@ -1103,7 +1194,7 @@ EntId World::findFoe(const Ent &e, int radius) const
 		if (t.hidden || !hostile(e.owner, t.owner)) continue;
 		int d = distance(e, t);
 		if (d > radius || !canAttack(e, t)) continue;
-		if (!(visible[at(std::clamp<int>(t.cx, 0, w - 1), std::clamp<int>(t.cy, 0, h - 1))] >> e.owner & 1) && !sees(e.owner, t)) continue;
+		if (unseen(e.owner, t) || (!(visible[at(std::clamp<int>(t.cx, 0, w - 1), std::clamp<int>(t.cy, 0, h - 1))] >> e.owner & 1) && !sees(e.owner, t))) continue;
 		int score = d * 10;
 		if (t.kind == Kind::Building) score += build(t).damage ? 60 : 200;
 		else {
@@ -1135,6 +1226,7 @@ bool World::engage(Ent &e, Ent &t)
 
 void World::think(Ent &e)
 {
+	if (e.fades && now >= e.fades) return endMagic(e);
 	if (e.hidden) {
 		tickStatus(e);
 		return;
@@ -1327,7 +1419,7 @@ void World::think(Ent &e)
 				nextOrder(e);
 				break;
 			}
-			if (canBuild(e.owner, e.order.code) != Why::Ok || !pay(e.owner, rules->costOf(players[e.owner].race, e.order.code))) {
+			if (canBuild(e.owner, e.order.code) != Why::Ok || !pay(e.owner, costOf(e.owner, e.order.code))) {
 				emit(Ev::NoResources, &e, e.owner, e.order.code);
 				nextOrder(e);
 				break;
@@ -1373,7 +1465,7 @@ void World::think(Ent &e)
 			if (now % 10 == 0) {
 				// Consertar tudo custa um quarto do preço do prédio.
 				int heal = std::max(1, t->maxHp * std::max(1, buildSkill(e)) / (20 * std::max(10, build(*t).time)));
-				Cost c = rules->costOf(players[e.owner].race, build(*t).code);
+				Cost c = costOf(e.owner, build(*t).code);
 				int sum = c[0] + c[1] + c[2] + c[3];
 				t->bank += sum * heal * 256 / (4 * t->maxHp);
 				if (t->bank >= 256) {
@@ -1435,7 +1527,7 @@ void World::think(Ent &e)
 			if (!face || t.id == target) face = &t;
 			if (t.convertBy != e.owner) t.convertBy = e.owner, t.convert = 0;
 			if (!t.convert) count(e.owner, trig::cConverting, build(t).code.v);
-			int rate = 100 + players[e.owner].common[kStConvert] + (e.hero ? 5 * e.attr[kCharisma] : 0);
+			int rate = 100 + players[e.owner].common[kStConvert] + (e.hero ? 5 * e.attr[kDexterity] : 0);
 			if (t.owner != kNeutral && build(t).mine < 0) rate /= 2;
 			t.convert += rate;
 			t.bank = now; // marca de quando alguém mexeu na conversão
@@ -1456,17 +1548,9 @@ void World::think(Ent &e)
 		break;
 	}
 	case Act::Cast: {
-		if (!e.hero || e.order.arg >= kSpellCount) {
-			nextOrder(e);
-			break;
-		}
-		const SpellInfo &s = kSpellInfo[e.order.arg];
-		Order o = e.order;
-		if (const Ent *t = get(o.target)) o.x = t->cx, o.y = t->cy;
-		if (!s.needsPoint || goTo(e, o.x, o.y, o.x, o.y, spellReach(e, e.order.arg))) {
-			nextOrder(e);
-			castSpell(e, o);
-		} else if (e.stuck > 60) nextOrder(e);
+		const Order o = e.order; // toda magia sai em volta de quem conjura
+		nextOrder(e);
+		if (e.hero) castSpell(e, o);
 		break;
 	}
 	}
@@ -1484,6 +1568,7 @@ void World::think(Ent &e)
 
 void World::thinkBuilding(Ent &e)
 {
+	if (e.fades && now >= e.fades) return endMagic(e);
 	const BuildDef &b = build(e);
 	if (e.owner >= kNeutral) {
 		if (e.convert && now - e.bank > secs(3)) e.convert = 0, e.convertBy = kNeutral, e.bank = 0;
@@ -1496,6 +1581,7 @@ void World::thinkBuilding(Ent &e)
 		int skill = 0;
 		for (EntId g : e.guests)
 			if (const Ent *u = get(g)) skill += buildSkill(*u);
+		if (const Ent *h = get(p.hero); h && has(*h, stDig)) skill *= 2;
 		if (p.cheats.instant && skill) skill = 1 << 20;
 		if (!skill) return;
 		i64 before = i64(e.progress) * 9 / 10;
@@ -1540,7 +1626,7 @@ void World::thinkBuilding(Ent &e)
 		if (e.hp >= e.maxHp) e.mend = 0;
 		else {
 			const int heal = std::max(1, e.maxHp * e.mend / (2 * std::max(10, b.time)));
-			const Cost c = rules->costOf(p.race, b.code);
+			const Cost c = costOf(e.owner, b.code);
 			Cost bill {};
 			e.owed += (c[0] + c[1] + c[2] + c[3]) * heal * 256 / (4 * e.maxHp) * e.mend;
 			bill[size_t(std::max_element(c.begin(), c.end()) - c.begin())] = e.owed >> 8;
@@ -1641,7 +1727,7 @@ void World::finishItem(Ent &b, QueueItem q)
 		}
 		if (q.code == Code("PSLH") || q.code == Code("PBRD")) p.techs[size_t(t)] = false;
 		if (q.code == Code("PDKL"))
-			if (Ent *hero = get(p.hero)) hero->attr[kCharisma] = u8(std::min(99, hero->attr[kCharisma] + 8));
+			if (Ent *hero = get(p.hero)) hero->attr[kCharisma] = u8(std::min(99, hero->attr[kCharisma] + 8)), dress(owner);
 		return;
 	}
 	if (q.kind == kItemUpgrade) {
@@ -1662,6 +1748,7 @@ void World::finishItem(Ent &b, QueueItem q)
 		refund(owner, q.paid, 100);
 		return;
 	}
+	if (const Ent *h = get(p.hero); h && has(*h, stTelepathy)) season(*u, p.lesson);
 	p.made++;
 	count(owner, 4, q.code.v);
 	u->mood = b.mood;

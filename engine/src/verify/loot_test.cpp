@@ -50,7 +50,7 @@ int main(int argc, char **argv)
 	check("toda missao tem texto, alvo e recompensa", texts == 86 && prizes == 86);
 	check("225 itens e 8 conjuntos", loot.items.size() == 225 && loot.sets.size() == 8);
 	int empty = 0;
-	for (const ItemDef &i : loot.items) empty += std::all_of(i.bonus.begin(), i.bonus.end(), [](i16 v) { return !v; });
+	for (const ItemDef &i : loot.items) empty += i.powers.skills.empty() && i.powers.casts.empty() && std::all_of(i.powers.bonus.begin(), i.powers.bonus.end(), [](i16 v) { return !v; });
 	check("todo item soma alguma coisa ao heroi", empty == 0);
 	std::set<std::string> names;
 	for (int i = 0; i < 16; i++)
@@ -91,8 +91,8 @@ int main(int argc, char **argv)
 	const EntId hero = w.players[0].hero;
 	const ItemDef *helm = nullptr, *ring = nullptr;
 	for (const ItemDef &i : loot.items) {
-		if (Loot::placeOf(i) == 6 && i.bonus[hbCombat] > 0 && !helm) helm = &i;
-		if (Loot::placeOf(i) == 4 && i.bonus[hbArmor] > 0 && !ring) ring = &i;
+		if (Loot::placeOf(i) == 6 && i.powers.bonus[hbCombat] > 0 && !helm) helm = &i;
+		if (Loot::placeOf(i) == 4 && i.powers.bonus[hbArmor] > 0 && !ring) ring = &i;
 	}
 	const int combat = w.combatOf(*w.get(hero));
 	w.chests.clear();
@@ -100,9 +100,9 @@ int main(int argc, char **argv)
 	run(1);
 	check("o heroi pega o bau: veste o que cabe e guarda o resto", w.chests.empty() && k.worn[6] == helm->id && k.worn[4] == ring->id && k.worn[5] == ring->id && k.bag[0] == helm->id && k.bag[1] == ring->id);
 	check("quatro pocoes no comeco e as do bau", k.potions[kHealing] == 6 && k.potions[kEnergy] == 1);
-	check("o que esta vestido vale", w.combatOf(*w.get(hero)) == combat + helm->bonus[hbCombat] + 2 * ring->bonus[hbCombat]);
+	check("o que esta vestido vale", w.combatOf(*w.get(hero)) == combat + helm->powers.bonus[hbCombat] + 2 * ring->powers.bonus[hbCombat]);
 	w.command(bag(paTakeOff, 6));
-	check("tirar o elmo", !k.worn[6] && w.combatOf(*w.get(hero)) < combat + helm->bonus[hbCombat] + 1);
+	check("tirar o elmo", !k.worn[6] && w.combatOf(*w.get(hero)) < combat + helm->powers.bonus[hbCombat] + 1);
 	w.command(bag(paWear, 0));
 	check("vestir de novo", k.worn[6] == helm->id && !k.bag[0]);
 	w.get(hero)->hp = 40;
@@ -142,7 +142,7 @@ int main(int argc, char **argv)
 		w.get(at)->rest = 0, w.get(at)->carry = i16(i + 1);
 		p.res = { 0, 0, 0, 0 }, p.quest = {};
 		k.bag.fill(0);
-		p.heroSetup.spells = 0;
+		const SkillSet knew = p.heroSetup.skills;
 		Ent &h = *w.get(hero);
 		h.hp = h.maxHp;
 		w.players[1].hero = w.players[1].hero ? w.players[1].hero : 1;
@@ -181,7 +181,7 @@ int main(int argc, char **argv)
 		bool ok = now == men + (q.leader ? 1 : 0) + (q.troop ? q.troops : 0);
 		if (q.pay[0]) ok = ok && p.res[0] > had[0] - (q.kind == QuestKind::Bring && q.code[0] == 'G' ? q.amount : 0);
 		if (q.item) ok = ok && (std::count(k.bag.begin(), k.bag.end(), i16(q.item)) || std::count(k.worn.begin(), k.worn.end(), i16(q.item)));
-		if (q.tech) ok = ok && p.heroSetup.spells;
+		if (q.tech) ok = ok && writeSkills(knew) != writeSkills(p.heroSetup.skills);
 		if (!ok) printf("  recompensa errada na %zu: %d -> %d tropas\n", i, men, now);
 		paid += ok;
 		// As tropas ganhas saem, para caber a próxima.

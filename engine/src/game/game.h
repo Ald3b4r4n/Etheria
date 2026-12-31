@@ -44,10 +44,12 @@ struct Button {
 	bool enabled = true;
 };
 
-const char *spellTitle(int spell); // hud.cpp
+// book.cpp
+const char *spellSheet(int spell); // o desenho original que combina com a magia
+const char *spellSound(int spell);
 
 enum class Exit { None, Quit, Restart };
-enum Panel { kNoPanel, kMenu, kOptions, kCheats, kResult, kSpawn, kHero, kHelp, kSave, kLoad, kTrade, kScene, kGoals, kBagPanel, kShop, kQuest, kAllies };
+enum Panel { kNoPanel, kMenu, kOptions, kCheats, kResult, kSpawn, kHero, kHelp, kSave, kLoad, kTrade, kScene, kGoals, kBagPanel, kShop, kQuest, kAllies, kBook };
 
 class Game {
 public:
@@ -87,8 +89,8 @@ public:
 
 private:
 	
-	enum Mode { kNormal, kAimMove, kAimAttack, kAimPatrol, kAimRepair, kAimConvert, kAimEnter, kAimSpell, kAimRally, kPlace, kAimSpawn, kAimWall, kAimGuard };
-	enum Menu { kNoMenu, kBuildMenu, kSpellMenu, kFormMenu, kMoodMenu }; // o que a grade de comandos mostra
+	enum Mode { kNormal, kAimMove, kAimAttack, kAimPatrol, kAimRepair, kAimConvert, kAimEnter, kAimRally, kPlace, kAimSpawn, kAimWall, kAimGuard };
+	enum Menu { kNoMenu, kBuildMenu, kSpellMenu, kChoiceMenu, kFormMenu, kMoodMenu }; // o que a grade de comandos mostra
 	struct Fx {
 		std::string sheet;
 		int fw, fh, hx, hy, frames, col = 0;
@@ -184,7 +186,6 @@ private:
 	void panelCheats(Rect r);
 	void panelResult(Rect r);
 	void panelSpawn(Rect r);
-	void panelHero(Rect r);
 	void panelKeys(Rect r);
 	void panelTrade(Rect r);
 	void panelSlots(Rect r, bool save);
@@ -199,6 +200,24 @@ private:
 	void drawHeroFace(Rect r, Color tint = {});
 	void drawActionIcon(int icon, Rect r, bool enabled);
 	void drawBelt(); // poções, bolsa e missão do herói
+
+	// Magias e ficha do herói (book.cpp)
+	std::string spellName(int spell) const;
+	std::string skillName(int skill) const;
+	std::string skillText(int skill, int points) const;
+	std::string callingName(const HeroSetup &h) const; // classe e raça
+	std::string choiceName(int spell, int choice) const;
+	void drawChoice(int spell, int choice, Rect r);
+	void drawSchool(int school, Rect r, bool enabled);
+	void drawSpell(int spell, Rect r, bool enabled);
+	Code heroCode(const Player &p) const { return rules_.heroOf(p.heroSetup.race >= 0 ? p.heroSetup.race : p.race); }
+	std::vector<int> knownSpells() const;
+	void describeSpell(Button &b, int spell) const;
+	void cast(int spell, int choice = -1);
+	float spellWait() const;
+	void drawBlessings(const Ent &e, Rect over);
+	void panelBook(Rect r);
+	void panelHero(Rect r);
 
 	// Inventário, lojas e missões (bag.cpp)
 	void panelBag(Rect r);
@@ -221,6 +240,7 @@ private:
 	std::string payText(const QuestDef &q) const;
 	std::string questWords(const std::string &text, const QuestDef &q, const std::string &leader) const;
 	std::string itemText(int item) const;
+	std::string powerList(const Powers &p) const;
 	void drawChest(const Chest &c, float alpha);
 	const Chest *chestNear(float wx, float wy) const;
 	void resIcon(int res, float x, float y, float size);
@@ -282,7 +302,8 @@ private:
 	std::vector<EntId> selection_;
 	std::array<std::vector<EntId>, 10> groups_;
 	Mode mode_ = kNormal;
-	int aimSpell_ = 0;
+	HeroNames names_;
+	int choosing_ = -1, bookSchool_ = -1, waited_ = 1; // magia à espera da escolha; escola aberta; a última espera, em passos
 	Code placing_, spawnCode_;
 	int wallFrom_ = -1, wallPiece_ = 0; // peça: 0 canto, 1 deitada, 2 em pé
 	bool turned_ = false, radius_ = false; // construção virada; raio de comando à mostra

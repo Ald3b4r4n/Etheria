@@ -198,9 +198,18 @@ data class GameMap(val file: String, val name: String, val players: Int, val wid
         if (campaign) battles[file.substringBeforeLast('.').lowercase()] ?: name.removePrefix("C_").replace(Regex("(?<=[a-z])(?=[A-Z0-9])"), " ") else gameName(name)
 }
 
+/** Os nomes das classes, das habilidades e das magias, em inglês, na ordem do motor (a habilidade 0 não existe). */
+data class HeroNames(val classes: List<String> = emptyList(), val skills: List<String> = emptyList(), val spells: List<String> = emptyList(), val texts: List<String> = emptyList())
+
 /** O que o motor encontrou na cópia do jogador: mapas, raças e imagens. */
-data class Catalog(val dir: File, val races: List<Race>, val maps: List<GameMap>, val units: List<GameUnit> = emptyList()) {
+data class Catalog(val dir: File, val races: List<Race>, val maps: List<GameMap>, val units: List<GameUnit> = emptyList(), private val hero: HeroNames = HeroNames()) {
     private val byCode = units.associateBy { it.code }
+
+    fun className(id: String): String = gameName(hero.classes.getOrNull(HeroBook.classes.indexOf(id)) ?: id)
+    fun skillName(skill: Int): String = gameName(hero.skills.getOrNull(skill) ?: "#$skill")
+
+    /** O nome e o que faz a magia, pelo número dela: a escola (de 0 a 12) vezes dez mais a posição. */
+    fun spell(n: Int): Pair<String, String> = gameName(hero.spells.getOrNull(n) ?: "#$n") to gameText(hero.texts.getOrNull(n).orEmpty())
 
     fun mapImage(m: GameMap) = File(dir, "maps/${m.file}.png")
     fun raceImage(id: String) = File(dir, "races/$id.png")
@@ -240,7 +249,8 @@ data class Catalog(val dir: File, val races: List<Race>, val maps: List<GameMap>
             val units = Json.objects(Json.array(json, "army").orEmpty()).mapNotNull { o ->
                 GameUnit(Json.string(o, "code") ?: return@mapNotNull null, Json.string(o, "name").orEmpty(), Json.string(o, "races").orEmpty().split(',').mapNotNull { it.toIntOrNull() }.toSet(), Json.long(o, "points")?.toInt() ?: 1)
             }
-            return if (races.isEmpty() || maps.isEmpty()) null else Catalog(dir, races, maps, units)
+            fun names(key: String) = Json.strings(Json.array(json, key).orEmpty())
+            return if (races.isEmpty() || maps.isEmpty()) null else Catalog(dir, races, maps, units, HeroNames(names("classes"), names("skills"), names("spells"), names("spelltexts")))
         }
     }
 }
@@ -405,7 +415,7 @@ data class Battle(
     /** Contra a horda os times saem do objetivo; nas outras é preciso ter dois. */
     val valid: Boolean get() = map.isNotEmpty() && seats.first().open && (rules.victory == Victory.HORDE || seats.filter { it.open }.map { it.team }.distinct().size > 1)
 
-    fun write(ini: IniFile, catalog: Catalog, random: Random = Random.Default, title: String = "", guest: String = "") {
+    fun write(ini: IniFile, catalog: Catalog, random: Random = Random.Default, title: String = "", hero: Hero = Hero()) {
         val r = rules.effective()
         ini.values.clear()
         ini.set("map", if (isRandom) this.random.file(seats.count { it.open }, random) else map)
@@ -432,7 +442,7 @@ data class Battle(
         if (r.greatest) ini.set("prize", Rules.PRIZE)
         if (r.guest > 0) {
             ini.set("guest", true)
-            Hero.guest(guest, r.guest).write(ini, "hero.")
+            Hero.guest(hero, seats.first().race.ifEmpty { "H" }, r.guest).write(ini, "hero.")
         }
         val names = HashMap<String, Int>()
         // A horda é sempre o primeiro lado: quem luta contra ela troca de lugar com o primeiro adversário.
@@ -505,7 +515,7 @@ object Tutorial {
         }
         ini.set("p1.mind", "still")
         ini.set("p1.nohero", true)
-        Hero(hero).write(ini, "hero.")
+        Hero.create(hero, "D", HeroBook.FIRST).write(ini, "hero.")
         ini.save()
     }
 
@@ -532,88 +542,6 @@ data class Pack(val worn: List<Int> = emptyList(), val bag: List<Int> = emptyLis
         fun read(ini: IniFile, prefix: String = ""): Pack {
             fun list(key: String) = ini.string(prefix + key).split(',').mapNotNull { it.trim().toIntOrNull() }
             return Pack(list("worn").take(WORN), list("bag").take(BAG), list("potions").take(2))
-        }
-    }
-}
-
-/** O herói do jogador, que evolui de uma partida para a outra (hero.ini, escrito também pelo motor). */
-data class Hero(
-    val name: String = "",
-    val level: Int = 1,
-    val xp: Int = 0,
-    val points: Int = 0,
-    val attributes: List<Int> = listOf(3, 3, 3, 3),
-    val wins: Int = 0,
-    val losses: Int = 0,
-    /** Um dos retratos do jogo; -1 é o da raça. */
-    val portrait: Int = -1,
-    /** As que aprendeu, além das que todo herói sabe. */
-    val spells: Set<Magic> = emptySet(),
-    val pack: Pack = Pack(),
-) {
-    val nextXp: Int get() = 15 * level * (level + 1)
-    val lastXp: Int get() = if (level > 1) 15 * (level - 1) * level else 0
-    val progress: Float get() = if (nextXp > lastXp) ((xp - lastXp).toFloat() / (nextXp - lastXp)).coerceIn(0f, 1f) else 1f
-
-    fun spend(i: Int): Hero = if (points <= 0 || attributes[i] >= MAX_ATTRIBUTE) this else
-        copy(points = points - 1, attributes = attributes.mapIndexed { k, v -> if (k == i) v + 1 else v })
-
-    /** Mais experiência, com os níveis e os pontos que ela traz (as contas do motor). */
-    fun gain(more: Int): Hero {
-        var h = copy(xp = xp + more)
-        while (h.level < MAX_LEVEL && h.xp >= h.nextXp) h = h.copy(level = h.level + 1, points = minOf(MAX_POINTS, h.points + 2))
-        return h
-    }
-
-    /** Trapaça: vai direto a outro nível. Subir dá os pontos de cada um; descer os tira. */
-    fun atLevel(n: Int): Hero {
-        val h = copy(level = n.coerceIn(1, MAX_LEVEL))
-        return if (h.level == level) this else h.copy(xp = h.lastXp, points = (points + 2 * (h.level - level)).coerceIn(0, MAX_POINTS))
-    }
-
-    /** O mana na batalha, sem os itens (setHeroStats no motor). */
-    val mana: Int get() = 30 + 10 * attributes[2] + 2 * level
-
-    /** Falso antes da primeira partida e depois de apagar o herói. */
-    val exists: Boolean get() = name.isNotBlank()
-
-    fun save(file: File) {
-        val ini = IniFile(file)
-        write(ini)
-        ini.set("wins", wins)
-        ini.set("losses", losses)
-        ini.set("portrait", portrait)
-        ini.save()
-    }
-
-    /** O que o motor lê de um herói, em hero.ini ou, com [prefix], no match.ini. */
-    fun write(ini: IniFile, prefix: String = "") {
-        ini.set("${prefix}name", name)
-        ini.set("${prefix}level", level)
-        ini.set("${prefix}xp", xp)
-        ini.set("${prefix}points", points)
-        attributes.forEachIndexed { i, v -> ini.set("${prefix}attr$i", v) }
-        ini.set("${prefix}spells", Magic.encode(spells))
-        pack.write(ini, prefix)
-    }
-
-    companion object {
-        const val MAX_LEVEL = 50
-        const val MAX_POINTS = 250
-        const val MAX_ATTRIBUTE = 99
-
-        /** Pontos de atributo com que um herói começa, como na campanha. */
-        const val START_POINTS = 2
-
-        /** Um herói de uma partida só: os pontos do nível para gastar na hora e uma magia a cada quatro níveis. */
-        fun guest(name: String, level: Int): Hero = Hero(name, points = START_POINTS).atLevel(level).copy(spells = Magic.entries.take(level / 4).toSet())
-
-        fun load(file: File): Hero {
-            val i = IniFile(file)
-            return Hero(
-                i.string("name"), i.int("level", 1).coerceIn(1, MAX_LEVEL), i.int("xp"), i.int("points"),
-                List(4) { a -> i.int("attr$a", 3) }, i.int("wins"), i.int("losses"), i.int("portrait", -1), Magic.decode(i.string("spells")), Pack.read(i),
-            )
         }
     }
 }

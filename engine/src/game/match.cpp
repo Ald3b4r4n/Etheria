@@ -45,22 +45,32 @@ std::vector<Troop> readTroops(const std::string &s)
 }
 } // namespace
 
-void writePack(Ini &i, const std::string &h, const HeroSetup &s)
+void writeHero(Ini &i, const std::string &h, const HeroSetup &s, const Ent *now)
 {
 	auto list = [](const auto &all) {
 		std::string t;
 		for (auto v : all) t += (t.empty() ? "" : ",") + std::to_string(int(v));
 		return t;
 	};
+	i.set(h + "level", now ? int(now->level) : s.level), i.set(h + "xp", now ? now->xp : s.xp), i.set(h + "points", now ? int(now->points) : s.points);
+	for (size_t k = 0; k < kAttrs; k++) i.set(h + "attr" + std::to_string(k), now ? now->attr[k] : s.attr[k]);
+	if (s.race >= 0 && size_t(s.race) < races().size()) i.set(h + "race", std::string(1, races()[size_t(s.race)].letter));
+	if (s.cls >= 0) i.set(h + "class", HeroBook::get().ids[size_t(s.cls)]);
+	i.set(h + "skills", writeSkills(s.skills)), i.set(h + "skillpoints", s.skillPoints); // as magias da trapaça (omni) ficam só na partida
 	i.set(h + "worn", list(s.pack.worn)), i.set(h + "bag", list(s.pack.bag)), i.set(h + "potions", list(s.pack.potions));
-	std::string spells;
-	for (int k = kFirstSpells; k < kSpellCount; k++)
-		if (s.spells >> k & 1) spells += (spells.empty() ? "" : ",") + std::to_string(k);
-	i.set(h + "spells", spells);
 }
 
-void readPack(const Ini &i, const std::string &h, HeroSetup &s)
+void readHero(const Ini &i, const std::string &h, HeroSetup &s)
 {
+	s.name = i.str(h + "name");
+	s.level = std::clamp(i.num(h + "level", 1), 1, kMaxHeroLevel);
+	s.xp = std::max(0, i.num(h + "xp", 0));
+	s.points = std::clamp(i.num(h + "points", 0), 0, 250), s.skillPoints = std::clamp(i.num(h + "skillpoints", 0), 0, 9999);
+	for (size_t k = 0; k < kAttrs; k++) s.attr[k] = u8(std::clamp(i.num(h + "attr" + std::to_string(k), 0), 0, 99)); // zero: os da raça e da classe
+	if (const std::string race = i.str(h + "race"); !race.empty()) s.race = raceOf(char(toupper(u8(race[0]))));
+	const auto &ids = HeroBook::get().ids;
+	if (const auto it = std::find(ids.begin(), ids.end(), i.str(h + "class")); it != ids.end()) s.cls = int(it - ids.begin());
+	if (s.race >= 0) s.skills = HeroBook::get().skillsOf(races()[size_t(s.race)].letter, s.cls), readSkills(s.skills, i.str(h + "skills"));
 	auto list = [&](const char *key, auto &all, int most) {
 		size_t n = 0;
 		for (const std::string &v : split(i.str(h + key), ","))
@@ -69,8 +79,13 @@ void readPack(const Ini &i, const std::string &h, HeroSetup &s)
 	const u8 fresh = s.pack.potions[kHealing]; // com quantas todo herói começa
 	list("worn", s.pack.worn, 9999), list("bag", s.pack.bag, 9999), list("potions", s.pack.potions, 99);
 	s.pack.potions[kHealing] = std::max(s.pack.potions[kHealing], fresh); // as que sobram ficam; as gastas voltam a cada batalha
-	for (const std::string &v : split(i.str(h + "spells"), ",")) // só as que se aprendem; as outras todo herói sabe
-		if (int k = atoi(v.c_str()); k >= kFirstSpells && k < kSpellCount) s.spells |= 1u << k;
+	size_t b = 0;
+	for (const std::string &v : split(i.str(h + "bonus"), ","))
+		if (b < size_t(kHeroBonuses)) s.bonus[b++] = i16(std::clamp(atoi(v.c_str()), -500, 500));
+	b = 0;
+	for (const std::string &v : split(i.str(h + "gifts"), ",")) // "100:3": pontos de habilidade que a campanha deu
+		if (int id = 0, points = 0; b < s.gifts.size() && sscanf(v.c_str(), "%d:%d", &id, &points) == 2 && id > 0 && id < kSkills) s.gifts[b++] = { u8(id), 1, u8(std::clamp(points, 0, kMaxSkill)) };
+	s.omni = i.num(h + "omni", 0);
 }
 
 MatchConfig readMatch(const Ini &m, const Ini &own)
@@ -108,15 +123,7 @@ MatchConfig readMatch(const Ini &m, const Ini &own)
 		if (p.ctl == Ctl::Ai) p.hero.level = std::clamp(m.num(k + "hero", 1 + p.level * 2), 1, kMaxHeroLevel), p.hero.name = m.str(k + "heroname");
 		if (p.ctl != Ctl::Human) continue;
 		c.me = i;
-		p.hero.name = hero.str(h + "name");
-		p.hero.level = std::clamp(hero.num(h + "level", 1), 1, kMaxHeroLevel);
-		p.hero.xp = std::max(0, hero.num(h + "xp", 0));
-		p.hero.points = std::clamp(hero.num(h + "points", 0), 0, 250);
-		for (int a = 0; a < kAttrs; a++) p.hero.attr[size_t(a)] = u8(std::clamp(hero.num(h + "attr" + std::to_string(a), 3), 1, 99));
-		readPack(hero, h, p.hero);
-		size_t b = 0;
-		for (const std::string &v : split(hero.str(h + "bonus"), ","))
-			if (b < size_t(kHeroBonuses)) p.hero.bonus[b++] = i16(std::clamp(atoi(v.c_str()), -500, 500));
+		readHero(hero, h, p.hero);
 	}
 	return c;
 }
@@ -209,7 +216,7 @@ bool exportCatalog(const std::string &data, const std::string &user, const std::
 	fs::create_directories(fs::path(out + "/units"), ec), fs::create_directories(fs::path(out + "/campaign"), ec);
 	fs::create_directories(fs::path(out + "/portraits"), ec), fs::create_directories(fs::path(out + "/sounds"), ec);
 	std::vector<std::pair<std::string, const UnitDef *>> walkers;
-	std::string j = "{\n\"version\": 2,\n\"races\": [\n";
+	std::string j = "{\n\"version\": 3,\n\"races\": [\n";
 	bool first = true;
 	for (size_t i = 0; i < races().size(); i++) {
 		const RaceInfo &r = races()[i];
@@ -228,6 +235,18 @@ bool exportCatalog(const std::string &data, const std::string &user, const std::
 		j += std::string(first ? "" : ",\n") + "{\"id\": " + json(id) + ", \"name\": " + json(r.name) + ", \"hero\": " + json(rules.units[size_t(h)].name) + ", \"units\": [" + army + "]}";
 		first = false;
 	}
+	// O que o herói pode ser: os nomes; os números o aplicativo lê de shared/heroes.txt.
+	HeroNames names;
+	names.load(vfs);
+	const auto words = [&](const char *key, const std::vector<std::string> &all) {
+		std::string t;
+		for (const std::string &s : all) t += (t.empty() ? "" : ", ") + json(s);
+		j += std::string("\n],\n\"") + key + "\": [" + t;
+	};
+	words("classes", names.classes), words("skills", names.skills), words("schools", names.schools);
+	std::vector<std::string> title, text;
+	for (const auto &s : names.spells) title.push_back(s.name), text.push_back(s.desc);
+	words("spells", title), words("spelltexts", text);
 	j += "\n],\n\"army\": [\n";
 	// As folhas do herói andando são a parte demorada: saem em paralelo com o resto.
 	std::atomic<size_t> next { 0 };

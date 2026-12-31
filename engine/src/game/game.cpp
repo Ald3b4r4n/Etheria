@@ -78,6 +78,7 @@ Game::Game(const Vfs &vfs, const Rules &rules, Renderer &r, Text &text, Audio &a
 	: vfs_(vfs), rules_(rules), r_(r), t_(text), a_(audio), s_(settings), user_(userDir), art_(std::make_unique<Art>(vfs, r))
 {
 	pickSeed_ = u32(time(nullptr));
+	names_.load(vfs);
 }
 Game::~Game() = default;
 
@@ -91,7 +92,7 @@ void Game::bindMap()
 		*t = 0;
 	}
 	scenes_.clear(), line_ = 0, ending_ = 0, flash_ = 0, rainAt_ = 0;
-	lesson_.clear(), told_ = 0, slot_ = -1, talk_ = {}, menu_ = kNoMenu, loopPick_ = false, form_ = Form::Block, formTurn_ = 0, together_ = true;
+	lesson_.clear(), told_ = 0, slot_ = -1, talk_ = {}, menu_ = kNoMenu, choosing_ = bookSchool_ = -1, waited_ = 1, loopPick_ = false, form_ = Form::Block, formTurn_ = 0, together_ = true;
 	resultShown_ = false, themeIn_ = 0, panel_ = kNoPanel, paused_ = false, acc_ = 0, autoSave_ = 0;
 	exit = Exit::None;
 	if (tileSize_.empty()) tileSize_.resize(1);
@@ -221,22 +222,8 @@ void Game::saveHero(bool won)
 	const Player &p = world.players[size_t(me)];
 	Ini h;
 	h.load(user_ + "/hero.ini");
-	const Ent *e = world.get(p.hero);
-	if (e) {
-		h.set("level", e->level), h.set("xp", e->xp), h.set("points", e->points);
-		for (int i = 0; i < kAttrs; i++) h.set("attr" + std::to_string(i), e->attr[size_t(i)]);
-	} else {
-		const HeroSetup &s = p.heroSetup;
-		h.set("level", s.level), h.set("xp", s.xp), h.set("points", s.points);
-		for (int i = 0; i < kAttrs; i++) h.set("attr" + std::to_string(i), s.attr[size_t(i)]);
-	}
+	writeHero(h, "", p.heroSetup, world.get(p.hero));
 	if (!p.heroSetup.name.empty()) h.set("name", p.heroSetup.name);
-	if (!(p.heroSetup.spells >> 31)) writePack(h, "", p.heroSetup); // as magias da trapaça ficam só na partida
-	else {
-		HeroSetup s = p.heroSetup;
-		s.spells = p.heroSetup.spells & 0x7FFFFFFF;
-		writePack(h, "", s);
-	}
 	if (won && resultShown_) h.set("xp", h.num("xp") + prize);
 	if (resultShown_) h.set(won ? "wins" : "losses", h.num(won ? "wins" : "losses") + 1), heroSaved_ = true;
 	h.save(user_ + "/hero.ini");
@@ -256,10 +243,7 @@ void Game::finish(bool won)
 	r.set("won", int(won)), r.set("map", map_.name), r.set("seconds", world.now / kTicksPerSecond), r.set("kills", p.kills), r.set("lost", p.lost);
 	if (quest.on()) {
 		r.set("campaign", quest.token);
-		const Ent *e = world.get(p.hero);
-		r.set("hero.level", e ? int(e->level) : p.heroSetup.level), r.set("hero.xp", e ? e->xp : p.heroSetup.xp), r.set("hero.points", e ? int(e->points) : p.heroSetup.points);
-		for (int i = 0; i < kAttrs; i++) r.set("hero.attr" + std::to_string(i), e ? e->attr[size_t(i)] : p.heroSetup.attr[size_t(i)]);
-		writePack(r, "hero.", p.heroSetup);
+		writeHero(r, "hero.", p.heroSetup, world.get(p.hero));
 		auto list = [&](const std::vector<Troop> &all, size_t most) {
 			std::string s;
 			for (size_t i = 0; i < all.size() && i < most; i++) s += fmt("%s%s:%d:%d:%d:", i ? "|" : "", all[i].code.str().c_str(), all[i].level, all[i].xp, all[i].tag) + all[i].name;
@@ -738,14 +722,6 @@ void Game::aimAt(float sx, float sy, bool queued)
 		if (!t || t->kind != Kind::Building || t->owner != me) return wrong(tr("Escolha um prédio seu", "Pick one of your buildings", "Elige un edificio tuyo"));
 		unitOrder(Act::Enter, id, cx, cy, queued);
 		break;
-	case kAimSpell: {
-		Cmd c;
-		c.ids = { world.players[size_t(me)].hero };
-		c.order.act = Act::Cast, c.order.arg = u8(aimSpell_), c.order.x = i16(cx), c.order.y = i16(cy);
-		if (t && !world.allied(me, t->owner)) c.order.target = id;
-		issue(c);
-		break;
-	}
 	case kAimRally: {
 		setMode(kNormal);
 		Cmd c;
@@ -1052,6 +1028,7 @@ void Game::key(int sym, int mods)
 		if ((panel_ == kGoals ? sym == SDLK_F4 : sym == SDLK_i)) panel_ = kNoPanel;
 		else if (panel_ != kGoals && (sym == SDLK_h || sym == SDLK_m)) drink(sym == SDLK_h ? kHealing : kEnergy);
 	}
+	if ((panel_ == kHero && sym == SDLK_F6) || (panel_ == kBook && sym == SDLK_F7)) return void(panel_ = kNoPanel);
 	if (panel_ == kQuest && (sym == SDLK_j || sym == SDLK_RETURN)) panel_ = kNoPanel;
 	if (panel_ != kNoPanel) return;
 	switch (sym) {
@@ -1064,6 +1041,8 @@ void Game::key(int sym, int mods)
 	case SDLK_F2: selectIdleBuilder(); return;
 	case SDLK_F3: selectArmy(); return;
 	case SDLK_F5: quickSave(); return;
+	case SDLK_F6: panel_ = kHero; return;
+	case SDLK_F7: panel_ = kBook; return;
 	case SDLK_F9:
 		quickLoad();
 		return;

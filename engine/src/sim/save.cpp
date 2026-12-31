@@ -4,8 +4,8 @@
 namespace {
 constexpr u32 kMagic = 0x53485445; // "ETHS"
 // Ainda se leem a 1 (0.9.x, sem os campos da campanha), a 2 (0.10.x, sem o intervalo dos gatilhos), a 3 (até a 0.12, com seis magias)
-// e a 4 (0.13.x, sem inventário, missões, atitudes e opções da partida).
-constexpr u32 kVersion = 5;
+// a 4 (0.13.x, sem inventário, missões, atitudes e opções da partida) e a 5 (0.14.x, sem classes, habilidades e as magias de hoje).
+constexpr u32 kVersion = 6;
 
 struct Writer {
 	Bytes &out;
@@ -94,15 +94,21 @@ template <class A> void visit(A &a, Ent &e)
 {
 	a(e.id), a(e.kind), a(e.owner), a(e.race), a(e.def), a(e.x), a(e.y), a(e.px), a(e.py), a(e.cx), a(e.cy), a(e.dir), a(e.hp), a(e.maxHp);
 	a(e.xp), a(e.level), a(e.kills), a(e.order), a(e.queue), a(e.path), a(e.moving), a(e.hidden), a(e.stuck), a(e.waitUntil), a(e.goalX), a(e.goalY);
-	a(e.foe), a(e.nextAttack), a(e.strikeAt), a(e.strikeTarget), a(e.anim), a(e.animStart), a(e.until), a(e.inside), a(e.hurtBy), a(e.hurtAt), a(e.bornAt);
+	a(e.foe), a(e.nextAttack), a(e.strikeAt), a(e.strikeTarget), a(e.anim), a(e.animStart);
+	if (a.version > 5) a(e.until);
+	else {
+		std::array<i32, kFirstStatuses> first {};
+		a(first);
+		std::copy(first.begin(), first.end(), e.until.begin());
+	}
+	a(e.inside), a(e.hurtBy), a(e.hurtAt), a(e.bornAt);
 	a(e.progress), a(e.work), a(e.built), a(e.items), a(e.guests), a(e.rally), a(e.convert), a(e.convertBy), a(e.bank);
 	if (a.version > 1) a(e.tag), a(e.title);
 	a(e.hero), a(e.attr), a(e.points), a(e.mana), a(e.maxMana);
-	if (a.version > 3) a(e.ready);
-	else {
-		std::array<i32, 6> first {};
-		a(first);
-		std::copy(first.begin(), first.end(), e.ready.begin());
+	if (a.version > 5) a(e.spellReady), a(e.morph), a(e.fades), a(e.illusion);
+	else { // a espera de cada uma das magias antigas
+		std::array<i32, 18> gone {};
+		for (int i = 0; i < (a.version > 3 ? 18 : 6); i++) a(gone[size_t(i)]);
 	}
 	if (a.version > 4) a(e.mood), a(e.pace), a(e.loop), a(e.mend), a(e.tough), a(e.home), a(e.carry), a(e.rest), a(e.owed), a(e.goods);
 }
@@ -113,10 +119,21 @@ template <class A> void visit(A &a, Player &p)
 {
 	a(p.ctl), a(p.race), a(p.team), a(p.color), a(p.level), a(p.name), a(p.heroSetup.name), a(p.heroSetup.level), a(p.heroSetup.xp), a(p.heroSetup.attr), a(p.heroSetup.points);
 	a(p.res), a(p.techs), a(p.hero), a(p.heroBack), a(p.startX), a(p.startY), a(p.armies), a(p.limit), a(p.keepLevel), a(p.defeated);
-	if (a.version > 1) a(p.heroSetup.bonus), a(p.heroFell), a(p.asleep), a(p.mind);
-	if (a.version > 3) a(p.heroSetup.spells);
+	const auto bonuses = [&](HeroBonuses &b) {
+		if (a.version > 5) return a(b);
+		std::array<i16, hbAssassin> first {};
+		a(first);
+		std::copy(first.begin(), first.end(), b.begin());
+	};
+	if (a.version > 1) bonuses(p.heroSetup.bonus), a(p.heroFell), a(p.asleep), a(p.mind);
+	if (a.version > 5) a(p.heroSetup.race), a(p.heroSetup.cls), a(p.heroSetup.skills), a(p.heroSetup.skillPoints), a(p.heroSetup.gifts), a(p.heroSetup.omni), a(p.power), a(p.gem), a(p.lesson), a(p.boost), a(p.boon), a(p.sight);
+	else if (a.version > 3) {
+		u32 spells = 0;
+		a(spells);
+		p.heroSetup.omni = spells >> 31;
+	}
 	a(p.kills), a(p.lost), a(p.made), a(p.razed), a(p.built), a(p.gathered), a(p.cheats), a(p.ai), a(p.lastAlarm);
-	if (a.version > 4) a(p.heroSetup.pack), a(p.gear), a(p.quest.house), a(p.quest.index), a(p.quest.ends), a(p.quest.count), a(p.quest.leader), a(p.markup), a(p.quests);
+	if (a.version > 4) a(p.heroSetup.pack), bonuses(p.gear), a(p.quest.house), a(p.quest.index), a(p.quest.ends), a(p.quest.count), a(p.quest.leader), a(p.markup), a(p.quests);
 	else p.gear = p.heroSetup.bonus; // os itens vinham somados às bênçãos
 }
 
@@ -147,7 +164,7 @@ void World::save(Bytes &out) const
 	a(me.w), a(me.h), a(me.now), a(me.rng), a(me.winner), a(me.passiveAi);
 	a(me.ents), a(me.alive), a(me.gen_), a(me.free_), a(me.shots);
 	for (Player &p : me.players) ::visit(a, p);
-	::visit(a, me.script), a(me.titles), a(me.chests);
+	::visit(a, me.script), a(me.titles), a(me.chests), a(me.bones), a(me.manaStill);
 	a(me.ground), a(me.building), a(me.onGround), a(me.onAir), a(me.visible), a(me.explored);
 }
 
@@ -167,6 +184,7 @@ bool World::load(const Rules &r, const Bytes &in)
 	n.players[kWild].defeated = true;
 	if (a.version > 1) ::visit(a, n.script), a(n.titles);
 	if (a.version > 4) a(n.chests);
+	if (a.version > 5) a(n.bones), a(n.manaStill);
 	for (const Chest &c : n.chests)
 		if (!n.in(c.cx, c.cy)) return false;
 	a(n.ground), a(n.building), a(n.onGround), a(n.onAir), a(n.visible), a(n.explored);
@@ -186,7 +204,37 @@ bool World::load(const Rules &r, const Bytes &in)
 	ents.reserve(kMaxEnts);
 	for (int i = 0; i < kMaxPlayers; i++)
 		if (players[size_t(i)].techs.size() == r.techs.size()) rebuildBonus(i);
+	if (a.version < 6) promote();
 	return true;
+}
+
+/// Partida de antes das classes: o herói recebe a que combina com o atributo mais alto dele, com o nível que já tinha.
+void World::promote()
+{
+	static const char *const by[kAttrs] = { "warrior", "ranger", "archmage", "bard" };
+	const HeroBook &book = HeroBook::get();
+	for (Ent &e : ents) {
+		if (e.order.act == Act::Cast) e.order = {}, e.order.x = e.cx, e.order.y = e.cy;
+		std::erase_if(e.queue, [](const Order &o) { return o.act == Act::Cast; });
+	}
+	for (int i = 0; i < kMaxPlayers; i++) {
+		Player &p = players[size_t(i)];
+		Ent *h = get(p.hero);
+		HeroSetup &s = p.heroSetup;
+		if (p.ctl == Ctl::Closed || (!h && !p.heroBack)) continue;
+		const auto &was = h ? h->attr : s.attr;
+		const size_t top = size_t(std::max_element(was.begin(), was.end()) - was.begin());
+		s.race = p.race;
+		s.cls = int(std::find(book.ids.begin(), book.ids.end(), by[top]) - book.ids.begin());
+		if (h) s.level = h->level;
+		const char blood = races()[size_t(p.race)].letter;
+		s.attr = book.attributes(blood, s.cls), s.skills = book.skillsOf(blood, s.cls);
+		s.points = s.skillPoints = s.level;
+		if (h) h->attr = s.attr, h->points = u8(std::clamp(s.points, 0, 250)), h->race = i8(p.race);
+		if (p.ctl == Ctl::Ai) growHero(i);
+		dress(i);
+		if (h) h->hp = std::max(1, h->hp), h->mana = h->maxMana;
+	}
 }
 
 u32 World::checksum() const
