@@ -124,6 +124,8 @@ formato (16:9, 21:9, pantallas de móvil).
 | Dar una orden | botón derecho | tocar el destino |
 | Soltar la selección | X del panel de selección | X del panel, o el botón atrás |
 | Mover la cámara | flechas, borde de la pantalla o botón central | arrastrar con un dedo |
+| Ir a otra región | clic o arrastrar en el minimapa | tocar o arrastrar en el minimapa |
+| Enviar tropas por el minimapa | botón derecho en él | Mover o Atacar, y tocarlo |
 | Acercar | rueda | pellizcar |
 | Héroe, constructor libre, ejército | F1, F2, F3 | botones en pantalla |
 | Ver el radio de mando del héroe | R | botón del anillo |

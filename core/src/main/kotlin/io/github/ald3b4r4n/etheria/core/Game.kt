@@ -186,8 +186,8 @@ data class MapSeat(
     val noHero: Boolean = false, val noRetinue: Boolean = false,
 )
 
-/** Uma tropa das regras do jogo: [points] é quanto ela custa na montagem do exército da campanha. */
-data class GameUnit(val code: String, val name: String, val race: Int, val points: Int)
+/** Uma tropa das regras do jogo: [races] são as que podem levá-la no exército da campanha, e [points], quanto ela custa ali. */
+data class GameUnit(val code: String, val name: String, val races: Set<Int>, val points: Int)
 
 data class GameMap(val file: String, val name: String, val players: Int, val width: Int, val height: Int, val seats: List<MapSeat> = emptyList()) {
     /** Os cenários da campanha ("C_...") servem para batalhas, mas ficam depois dos mapas próprios para isso. */
@@ -238,7 +238,7 @@ data class Catalog(val dir: File, val races: List<Race>, val maps: List<GameMap>
                 )
             }.sortedWith(compareBy({ it.campaign }, { it.players }, { it.name }))
             val units = Json.objects(Json.array(json, "army").orEmpty()).mapNotNull { o ->
-                GameUnit(Json.string(o, "code") ?: return@mapNotNull null, Json.string(o, "name").orEmpty(), Json.long(o, "race")?.toInt() ?: -1, Json.long(o, "points")?.toInt() ?: 1)
+                GameUnit(Json.string(o, "code") ?: return@mapNotNull null, Json.string(o, "name").orEmpty(), Json.string(o, "races").orEmpty().split(',').mapNotNull { it.toIntOrNull() }.toSet(), Json.long(o, "points")?.toInt() ?: 1)
             }
             return if (races.isEmpty() || maps.isEmpty()) null else Catalog(dir, races, maps, units)
         }

@@ -153,6 +153,12 @@ int World::pointsOf(const UnitDef &u)
 	return std::clamp((sum + 30) / 60, 1, 12);
 }
 
+bool World::enlists(const UnitDef &u)
+{
+	// Quem não luta, os titãs e os dragões ficam de fora: um dragão vale bem mais que os 12 pontos do teto.
+	return !u.hero && !u.titan && u.damage > 0 && !(u.abilities & kBuilder && u.buildSkill >= 8) && u.anims[kStand].present && u.cost[0] + u.cost[1] + u.cost[2] + u.cost[3] <= 1200;
+}
+
 void World::deploy(int i, const PlayerSetup &s)
 {
 	Player &p = players[size_t(i)];
@@ -168,8 +174,8 @@ void World::deploy(int i, const PlayerSetup &s)
 	}
 	// O computador gasta os pontos em tropas da raça, das simples às fortes.
 	std::vector<std::pair<int, Code>> menu;
-	for (const UnitDef &u : rules->units)
-		if (u.race == p.race && !u.hero && !u.titan && u.damage > 0 && !(u.abilities & kBuilder && u.buildSkill >= 8) && u.anims[kStand].present) menu.emplace_back(pointsOf(u), u.code);
+	for (int k : rules->troopsOf(p.race))
+		if (const UnitDef &u = rules->units[size_t(k)]; enlists(u) && !u.mechanical) menu.emplace_back(pointsOf(u), u.code);
 	std::sort(menu.begin(), menu.end());
 	int left = std::min(s.points, 200);
 	while (left > 0 && !menu.empty()) {

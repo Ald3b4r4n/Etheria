@@ -121,6 +121,8 @@ The world is drawn at 1:1 and upscaled on the graphics card to your screen's res
 | Give an order | right button | tap the destination |
 | Let go of the selection | X on the selection panel | X on the panel, or the back button |
 | Move the camera | arrows, screen edge or middle button | drag with one finger |
+| Jump to another region | click or drag on the minimap | tap or drag on the minimap |
+| Send troops through the minimap | right-click on it | Move or Attack, then tap it |
 | Zoom | wheel | pinch |
 | Hero, idle builder, army | F1, F2, F3 | on-screen buttons |
 | Show the hero's command radius | R | ring button |

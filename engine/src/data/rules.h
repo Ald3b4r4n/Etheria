@@ -131,6 +131,10 @@ public:
 	Code builderOf(int race) const;
 	Code heroOf(int race) const;
 	Code towerOf(int race) const;
+	/// As tropas da raça, das simples às fortes e com os titãs no fim (índices de [units]).
+	const std::vector<int> &troopsOf(int race) const { return troops_[size_t(race)]; }
+	/// As que quase toda raça treina (elementais, arconte, naga) e as que nenhuma treina (bichos do mapa).
+	const std::vector<int> &strays() const { return strays_; }
 	std::string error;
 
 private:
@@ -146,6 +150,7 @@ private:
 	void loadMods(const Vfs &vfs);
 	void readTables(const std::string &cfg);
 	void parseEffects(TechDef &t);
+	void sortTroops();
 	std::vector<bool> whoIs(const std::string &who) const;
 	std::string help(Code c, const char *field) const;
 
@@ -154,4 +159,6 @@ private:
 	std::unordered_map<u64, std::vector<Code>> deps_;
 	std::unordered_map<u64, RaceRule> raceRules_;
 	std::array<std::vector<BuildOption>, kMaxRaces> options_;
+	std::array<std::vector<int>, kMaxRaces> troops_;
+	std::vector<int> strays_;
 };

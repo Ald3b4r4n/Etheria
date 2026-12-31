@@ -51,7 +51,7 @@ fun HintCard(hints: List<Hint>) {
 }
 
 /** O mínimo para começar a jogar, mostrado na tela inicial. */
-fun firstHints(desktop: Boolean): List<Hint> = (if (desktop) mouseHints() else touchHints()).flatMap { it.hints }.take(if (desktop) 6 else 5)
+fun firstHints(desktop: Boolean): List<Hint> = (if (desktop) mouseHints() else touchHints()).flatMap { it.hints }.take(if (desktop) 7 else 6)
 
 private fun mouseHints() = listOf(
     HintGroup(
@@ -61,6 +61,7 @@ private fun mouseHints() = listOf(
             Hint(tr("Botão direito", "Botón derecho", "Right button"), tr("move, ataca, converte, repara ou entra, conforme o alvo", "mueve, ataca, convierte, repara o entra, según el objetivo", "moves, attacks, converts, repairs or enters, depending on the target")),
             Hint(tr("Roda", "Rueda", "Wheel"), tr("aproxima e afasta", "acerca y aleja", "zooms in and out")),
             Hint(tr("Setas, bordas da tela, botão do meio", "Flechas, bordes de la pantalla, botón central", "Arrows, screen edges, middle button"), tr("movem a câmera", "mueven la cámara", "move the camera")),
+            Hint(tr("Minimapa", "Minimapa", "Minimap"), tr("clicar ou arrastar nele leva a câmera até lá; o botão direito manda as tropas", "clic o arrastrar en él lleva la cámara hasta allí; el botón derecho envía las tropas", "click or drag on it to move the camera there; right-click sends the troops")),
         ),
     ),
     HintGroup(
@@ -96,6 +97,7 @@ private fun touchHints() = listOf(
             Hint(tr("Tocar", "Tocar", "Tap"), tr("seleciona; com tropas escolhidas, dá a ordem: mover, atacar, converter ou entrar", "selecciona; con tropas elegidas, da la orden: mover, atacar, convertir o entrar", "selects; with troops chosen, gives the order: move, attack, convert or enter")),
             Hint(tr("Toque duplo", "Doble toque", "Double tap"), tr("pega todas as tropas do mesmo tipo na tela", "toma todas las tropas del mismo tipo en pantalla", "takes every unit of that kind on screen")),
             Hint(tr("Arrastar com um dedo", "Arrastrar con un dedo", "Drag with one finger"), tr("move a câmera", "mueve la cámara", "moves the camera")),
+            Hint(tr("Minimapa", "Minimapa", "Minimap"), tr("tocar ou arrastar nele leva a câmera até lá", "tocar o arrastrar en él lleva la cámara hasta allí", "tap or drag on it to move the camera there")),
             Hint(tr("Segurar e arrastar", "Mantener y arrastrar", "Hold and drag"), tr("seleciona as tropas da área", "selecciona las tropas del área", "selects the troops in the area")),
             Hint(tr("Pinça com dois dedos", "Pellizcar con dos dedos", "Two-finger pinch"), tr("aproxima e afasta", "acerca y aleja", "zooms in and out")),
         ),

@@ -124,6 +124,8 @@ O mundo é desenhado em 1:1 e ampliado na placa de vídeo até a resolução da 
 | Dar ordem | botão direito | toque no destino |
 | Soltar a seleção | X do painel de seleção | X do painel, ou o botão voltar |
 | Mover a câmera | setas, borda da tela ou botão do meio | arrastar com um dedo |
+| Ir para outra região | clicar ou arrastar no minimapa | tocar ou arrastar no minimapa |
+| Mandar tropas pelo minimapa | botão direito nele | Mover ou Atacar, e tocar nele |
 | Aproximar | roda | pinça |
 | Herói, construtor parado, exército | F1, F2, F3 | botões na tela |
 | Ver o raio de comando do herói | R | botão do anel |

@@ -100,7 +100,7 @@ class CampaignTest {
         xcr(File(dir, "English/Mercenaries.xcr"), mapOf("Mercenaries.xml" to mercenaries))
         File(dir, "NamingSets").mkdirs()
         val seats = listOf(MapSeat(0), MapSeat(1, 13, ai = 3), MapSeat(2, 5, ai = 2))
-        val units = listOf(GameUnit("AHDX", "KNIGHT", 0, 4), GameUnit("AADW", "DWARF", -1, 6))
+        val units = listOf(GameUnit("AHDX", "KNIGHT", setOf(0, 12), 4), GameUnit("AADW", "DWARF", emptySet(), 6))
         return Campaign(CampaignData.load(dir), Catalog(dir, listOf(Race("H", "Knights", "Lord", emptyList())), listOf(GameMap("C_FIGHT.SCN", "C_Fight", 3, 64, 64, seats)), units))
     }
 

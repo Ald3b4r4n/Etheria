@@ -284,6 +284,7 @@ public:
 	int spellReach(const Ent &h, int spell) const { return kSpellInfo[spell].range * (100 + std::clamp(heroBonus(h, hbSpellRange), 0, 100)) / 100; }
 	/// Quanto a unidade pesa nos pontos do exército inicial.
 	static int pointsOf(const UnitDef &u);
+	static bool enlists(const UnitDef &u); // entra no exército da campanha
 	const std::string *titleOf(const Ent &e) const { return e.title > 0 && size_t(e.title) <= titles.size() ? &titles[size_t(e.title - 1)] : nullptr; }
 	bool sees(int player, int cx, int cy) const { return in(cx, cy) && (visible[at(cx, cy)] >> player & 1); }
 	bool sees(int player, const Ent &e) const;

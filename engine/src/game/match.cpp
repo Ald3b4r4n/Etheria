@@ -188,8 +188,9 @@ bool exportCatalog(const std::string &data, const std::string &user, const std::
 		walkers.emplace_back(id, rules.units.data() + h);
 		std::string army;
 		int n = 0;
-		for (const UnitDef &u : rules.units)
-			if (u.race == int(i) && !u.hero && !(u.abilities & kBuilder) && n < 8) army += (n++ ? ", " : "") + json(u.name);
+		for (bool own : { true, false }) // primeiro as que levam a letra da raça
+			for (int t : rules.troopsOf(int(i)))
+				if (const UnitDef &u = rules.units[size_t(t)]; (u.race == int(i)) == own && World::enlists(u) && !(u.abilities & kBuilder) && n < 8) army += (n++ ? ", " : "") + json(u.name);
 		j += std::string(first ? "" : ",\n") + "{\"id\": " + json(id) + ", \"name\": " + json(r.name) + ", \"hero\": " + json(rules.units[size_t(h)].name) + ", \"units\": [" + army + "]}";
 		first = false;
 	}
@@ -209,8 +210,12 @@ bool exportCatalog(const std::string &data, const std::string &user, const std::
 		if (u.hero) continue;
 		// Quem não luta e os titãs não entram no exército da campanha: ficam sem pontos.
 		const bool fights = !u.titan && u.damage > 0 && !(u.abilities & kBuilder && u.buildSkill >= 8) && u.anims[kStand].present;
+		std::string of; // as raças que podem levá-la
+		for (size_t r = 0; World::enlists(u) && r < races().size(); r++)
+			for (int t : rules.troopsOf(int(r)))
+				if (rules.units.data() + t == &u) of += (of.empty() ? "" : ",") + std::to_string(r);
 		portraitPng(vfs, u.art, out + "/units/" + u.code.str() + ".png");
-		j += std::string(first ? "" : ",\n") + "{\"code\": " + json(u.code.str()) + ", \"name\": " + json(u.name) + ", \"race\": " + std::to_string(u.race) + ", \"points\": " + std::to_string(fights ? World::pointsOf(u) : 0) + "}";
+		j += std::string(first ? "" : ",\n") + "{\"code\": " + json(u.code.str()) + ", \"name\": " + json(u.name) + ", \"races\": " + json(of) + ", \"points\": " + std::to_string(fights ? World::pointsOf(u) : 0) + "}";
 		first = false;
 	}
 	j += "\n],\n\"maps\": [\n";

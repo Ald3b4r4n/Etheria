@@ -108,7 +108,10 @@ lugares, ações, textos, itens e condições vêm dos arquivos do jogo ([FORMAT
   por 1,8 segundo, com a câmera e a contagem dos dias; um toque no mapa apressa a chegada.
 - **Pontos de exército.** Cada batalha dá os pontos do arquivo do mapa, mais 10 no fácil ou 4 no normal e
   mais a diferença de nível para o herói inimigo, até 10. Uma tropa custa `(soma dos recursos + 30) / 60`,
-  de 1 a 12. O que sobra vira tropas sorteadas da raça. Mercenários não custam pontos.
+  de 1 a 12. O que sobra vira tropas sorteadas da raça, sem máquinas. Mercenários não custam pontos, e titãs e
+  dragões não entram.
+- **Tropas de cada raça.** São as que os prédios dela treinam, mais as marcadas com a letra dela no `Army.cfg`. As
+  que mais da metade das raças treina (elementais, arconte) não contam como de nenhuma.
 - **Séquito.** Quem cai em batalha não volta. Depois de uma vitória, até 12 sobreviventes podem ser
   chamados para ele.
 - **Herói inimigo sem nível no arquivo:** nível do jogador + dificuldade − 1.

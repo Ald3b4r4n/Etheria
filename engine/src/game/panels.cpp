@@ -484,26 +484,25 @@ void Game::panelCheats(Rect r)
 
 void Game::panelSpawn(Rect r)
 {
-	// Raças em cima; tropas da raça escolhida embaixo. A última é a das criaturas sem raça.
+	// Raças em cima; tropas da raça escolhida embaixo. A última é a das que não são de nenhuma.
 	const int n = int(races().size()) + 1, cols = 9;
 	const float g = 6 * S, w = (r.w - g * float(cols - 1)) / float(cols), h = 40 * S;
 	for (int i = 0; i < n; i++)
-		button({ r.x + float(i % cols) * (w + g), r.y + float(i / cols) * (h + g), w, h }, bSpawnRace, i < n - 1 ? raceTitle(races()[size_t(i)].letter, races()[size_t(i)].name) : (std::string)tr("Feras", "Beasts", "Bestias"), spawnRace_ == i, true, i);
+		button({ r.x + float(i % cols) * (w + g), r.y + float(i / cols) * (h + g), w, h }, bSpawnRace, i < n - 1 ? raceTitle(races()[size_t(i)].letter, races()[size_t(i)].name) : (std::string)tr("Outras", "Others", "Otras"), spawnRace_ == i, true, i);
 	float y = r.y + float((n + cols - 1) / cols) * (h + g) + 10 * S;
-	std::vector<const UnitDef *> list;
-	for (const UnitDef &u : rules_.units)
-		if (!u.hero && (spawnRace_ == n - 1 ? u.race < 0 : u.race == spawnRace_) && u.anims[kStand].present) list.push_back(&u);
+	const std::vector<int> &list = spawnRace_ == n - 1 ? rules_.strays() : rules_.troopsOf(spawnRace_);
 	const float c = 122 * S;
 	const int pc = int((r.w + g) / (c + g)), pr = 3, per = pc * pr;
 	page_ = std::clamp(page_, 0, std::max(0, (int(list.size()) - 1) / per));
 	for (int i = 0; i < per; i++) {
 		size_t k = size_t(page_ * per + i);
 		if (k >= list.size()) break;
+		const UnitDef &u = rules_.units[size_t(list[k])];
 		Rect q { r.x + float(i % pc) * (c + g), y + float(i / pc) * (c + g + 20 * S), c, c };
 		iconButton(q, bSpawnUnit, 0, true);
-		buttons_.back().code = list[k]->code;
-		drawIcon(list[k]->code, { q.x + 3 * S, q.y + 3 * S, c - 6 * S, c - 6 * S }, true);
-		t_.draw(Font::Body, 17 * S, q.x + c / 2, q.y + c, t_.fit(Font::Body, 17 * S, list[k]->name, c), kPale, Align::Center);
+		buttons_.back().code = u.code;
+		drawIcon(u.code, { q.x + 3 * S, q.y + 3 * S, c - 6 * S, c - 6 * S }, true);
+		t_.draw(Font::Body, 17 * S, q.x + c / 2, q.y + c, t_.fit(Font::Body, 17 * S, u.name, c), kPale, Align::Center);
 	}
 	const float by = r.y + r.h - 50 * S;
 	t_.draw(Font::Body, 23 * S, r.x, by + 10 * S, tr("Quantas por toque", "How many per tap", "Cuántas por toque"), kPale);
@@ -624,6 +623,7 @@ void Game::panelKeys(Rect r)
 		rows = {
 			{ tr("Um dedo", "One finger", "Un dedo"), tr("arrasta o mapa", "drags the map", "arrastra el mapa") },
 			{ tr("Dois dedos", "Two fingers", "Dos dedos"), tr("aproximam, afastam e movem", "zoom and move", "acercan, alejan y mueven") },
+			{ tr("Minimapa", "Minimap", "Minimapa"), tr("tocar ou arrastar nele leva a câmera até lá", "tap or drag on it to move the camera there", "tocar o arrastrar en él lleva la cámara hasta allí") },
 			{ tr("Segurar e arrastar", "Hold and drag", "Mantener y arrastrar"), tr("seleciona as tropas dentro da caixa", "selects the troops inside the box", "selecciona las tropas dentro de la caja") },
 			{ tr("Tocar numa tropa", "Tap a unit", "Tocar una tropa"), tr("seleciona; toque duplo pega todas do mesmo tipo na tela", "selects it; double tap takes every one of its kind on screen", "la selecciona; doble toque toma todas las de su tipo en pantalla") },
 			{ tr("Tocar no chão", "Tap the ground", "Tocar el suelo"), tr("manda as tropas selecionadas para lá", "sends the selected troops there", "envía allí las tropas seleccionadas") },
@@ -642,6 +642,7 @@ void Game::panelKeys(Rect r)
 			{ tr("Botão direito", "Right button", "Botón derecho"), tr("move, ataca, converte, repara ou entra, conforme o alvo", "moves, attacks, converts, repairs or enters, depending on the target", "mueve, ataca, convierte, repara o entra, según el objetivo") },
 			{ "Shift", tr("enfileira ordens, soma à seleção, treina de 5 em 5", "queues orders, adds to selection, trains five at a time", "encola órdenes, suma a la selección, entrena de 5 en 5") },
 			{ tr("Setas, bordas, meio", "Arrows, edges, middle", "Flechas, bordes, centro"), tr("movem a câmera; a roda aproxima", "move the camera; the wheel zooms", "mueven la cámara; la rueda acerca") },
+			{ tr("Minimapa", "Minimap", "Minimapa"), tr("clicar ou arrastar nele leva a câmera até lá; o botão direito manda as tropas", "click or drag on it to move the camera there; right-click sends the troops", "clic o arrastrar en él lleva la cámara hasta allí; el botón derecho envía las tropas") },
 			{ "R", tr("mostra o raio de comando do herói; construindo, gira o prédio", "shows the hero's command radius; while building, turns the building", "muestra el radio de mando del héroe; al construir, gira el edificio") },
 			{ "Ctrl+C", tr("o herói converte tudo o que está no raio de comando", "the hero converts everything inside the command radius", "el héroe convierte todo lo que está en el radio de mando") },
 			{ "QWETYUI ASDFGHJ ZXCVBNM", tr("botões da grade de comandos, na ordem em que aparecem", "command grid buttons, in the order they appear", "botones de la cuadrícula, en el orden en que aparecen") },

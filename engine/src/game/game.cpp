@@ -264,7 +264,7 @@ void Game::scrollStep(double dt)
 		dx += float(k[SDL_SCANCODE_RIGHT]) - float(k[SDL_SCANCODE_LEFT]);
 		dy += float(k[SDL_SCANCODE_DOWN]) - float(k[SDL_SCANCODE_UP]);
 	}
-	if (s_.edgeScroll && !s_.touch && !leftDown_ && mx_ >= 0 && SDL_GetMouseFocus() && (SDL_GetWindowFlags(SDL_GetMouseFocus()) & SDL_WINDOW_INPUT_FOCUS)) {
+	if (s_.edgeScroll && !s_.touch && !leftDown_ && !miniDrag_ && mx_ >= 0 && SDL_GetMouseFocus() && (SDL_GetWindowFlags(SDL_GetMouseFocus()) & SDL_WINDOW_INPUT_FOCUS)) {
 		if (mx_ <= 2) dx -= 1;
 		if (my_ <= 2) dy -= 1;
 		if (mx_ >= float(r_.width()) - 3) dx += 1;
@@ -754,7 +754,7 @@ bool Game::pressUi(float x, float y, bool)
 		press(b);
 		return true;
 	}
-	return solid(x, y);
+	return solid(x, y) && !mini_.has(x, y); // o clique no minimapa leva a câmera
 }
 
 void Game::miniClick(float x, float y, bool order)

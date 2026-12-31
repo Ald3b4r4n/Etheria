@@ -2,6 +2,8 @@
 
 #include "data/pack.h"
 
+#include <bit>
+
 std::vector<RaceInfo> &races()
 {
 	static std::vector<RaceInfo> all {
@@ -111,6 +113,7 @@ bool Rules::load(const Vfs &vfs)
 			items.push_back({ worker, kItemUnit, 9, false });
 		}
 	}
+	sortTroops();
 	if (units.size() < 150 || builds.size() < 200 || techs.size() < 200) error = "tabelas de regras incompletas";
 	return error.empty();
 }
@@ -526,6 +529,35 @@ std::string Rules::descOf(Code c) const
 	if (int i = build(c); i >= 0) return builds[size_t(i)].desc;
 	if (int i = tech(c); i >= 0) return techs[size_t(i)].desc;
 	return "";
+}
+
+// O Army.cfg só marca com a letra da raça uma parte das tropas: o Império e os Senhores da Peste não têm
+// nenhuma, e máquinas, dragões e titãs ficam sem dono. O que vale é o que os prédios da raça treinam.
+void Rules::sortTroops()
+{
+	const int n = int(races().size());
+	std::vector<u32> made(units.size());
+	for (auto &[k, p] : products_)
+		for (auto &it : p.items)
+			if (int u = unit(it.code), race = int(k >> 32) - 1; u >= 0 && it.kind == kItemUnit && race >= 0 && race < n) made[size_t(u)] |= 1u << race;
+	for (auto &t : troops_) t.clear();
+	strays_.clear();
+	for (size_t i = 0; i < units.size(); i++) {
+		const UnitDef &u = units[i];
+		if (u.hero || !u.anims[kStand].present) continue;
+		u32 of = std::popcount(made[i]) * 2 > n ? 0 : made[i];
+		// A segunda letra do código desempata: o Sacerdote da Peste (AGGX) está marcado como humano.
+		const int named = raceOf(u.code[1]);
+		if (u.race >= 0 && !(named >= 0 && named != u.race && of >> named & 1 && !(of >> u.race & 1))) of |= 1u << u.race;
+		for (int r = 0; r < n; r++)
+			if (of >> r & 1) troops_[size_t(r)].push_back(int(i));
+		if (!of) strays_.push_back(int(i));
+	}
+	auto weight = [&](int i) {
+		const UnitDef &u = units[size_t(i)];
+		return std::pair(u.titan, u.cost[0] + u.cost[1] + u.cost[2] + u.cost[3]);
+	};
+	for (auto &t : troops_) std::stable_sort(t.begin(), t.end(), [&](int a, int b) { return weight(a) < weight(b); });
 }
 
 const ProductList *Rules::products(Code building, int race) const

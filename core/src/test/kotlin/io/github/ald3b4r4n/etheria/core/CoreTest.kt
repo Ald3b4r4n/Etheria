@@ -215,9 +215,10 @@ class CoreTest {
 
     @Test
     fun catalogIsRead() = temp { dir ->
-        File(dir, "catalog.json").writeText("""{"version": 1, "races": [{"id": "H", "name": "Knights", "hero": "Lord", "units": ["Knight", "Archer \"x\""]}], "maps": [{"file": "B.SCN", "name": "B", "players": 4, "w": 10, "h": 20}, {"file": "A.SCN", "name": "A", "players": 2, "w": 1, "h": 2}]}""")
+        File(dir, "catalog.json").writeText("""{"version": 1, "races": [{"id": "H", "name": "Knights", "hero": "Lord", "units": ["Knight", "Archer \"x\""]}], "army": [{"code": "AHKX", "name": "SWORDSMAN", "races": "0,12", "points": 1}, {"code": "AADR", "name": "FIRE DRAGON", "races": "", "points": 12}], "maps": [{"file": "B.SCN", "name": "B", "players": 4, "w": 10, "h": 20}, {"file": "A.SCN", "name": "A", "players": 2, "w": 1, "h": 2}]}""")
         val c = assertNotNull(Catalog.load(dir))
         assertEquals(listOf("Knight", "Archer \"x\""), c.races.single().units)
+        assertEquals(listOf(setOf(0, 12), emptySet()), c.units.map { it.races })
         assertEquals("A.SCN", c.maps.first().file)
         assertEquals(20, c.map("b.scn")!!.height)
     }

@@ -21,6 +21,17 @@ int main(int argc, char **argv)
 		printf("%c %-13s construtor %s %-14s castelo %s heroi %s torre %s opcoes %zu\n", races()[size_t(i)].letter, races()[size_t(i)].name.c_str(), b.str().c_str(), r.nameOf(b).c_str(), k.str().c_str(), h.str().c_str(), t.str().c_str(), r.options(i).size());
 		check(r.unit(b) >= 0 && r.build(k) >= 0 && r.unit(h) >= 0 && r.products(k, i) != nullptr, races()[size_t(i)].name.c_str());
 		for (auto &o : r.options(i)) check(r.build(o.code) >= 0, o.code.str().c_str());
+		int titans = 0;
+		for (int u : r.troopsOf(i)) titans += r.units[size_t(u)].titan;
+		printf("  tropas %zu\n", r.troopsOf(i).size());
+		check(r.troopsOf(i).size() >= 8 && titans == 1, "tropas da raca");
+	}
+	{ // nenhuma tropa fica sem lista
+		std::vector<bool> seen(r.units.size());
+		for (int u : r.strays()) seen[size_t(u)] = true;
+		for (int i = 0; i < int(races().size()); i++)
+			for (int u : r.troopsOf(i)) seen[size_t(u)] = true;
+		for (size_t u = 0; u < r.units.size(); u++) check(seen[u] || r.units[u].hero || !r.units[u].anims[kStand].present, r.units[u].name.c_str());
 	}
 	static const char *st[] = { "combate", "vel", "armadura", "dano", "alcance", "resist", "visao", "xp", "limite", "renda", "moral", "regen", "tprod", "tobra", "vobra", "conv", "xdano", "xpmorte" };
 	int none = 0;

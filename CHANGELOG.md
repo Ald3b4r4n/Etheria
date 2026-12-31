@@ -1,5 +1,16 @@
 # Mudanças
 
+## [0.13.1]
+
+- No Windows, clicar ou arrastar no minimapa agora leva a câmera para aquela região. Antes, só o botão direito
+  funcionava nele, para mandar as tropas.
+- O minimapa entrou na lista de atalhos.
+- Todas as raças têm suas tropas em **Trapaças → Criar tropas**, inclusive o Império e os Senhores da Peste, que
+  apareciam vazios, e os Anões Negros, que só tinham uma. Máquinas, dragões e titãs agora ficam na raça que os treina,
+  e os elementais e os bichos do mapa, na aba Outras.
+- A mesma falha deixava essas raças sem tropas para escolher com os pontos de exército da campanha, e a máquina sem
+  tropas iniciais quando jogava com elas. Também está corrigido.
+
 ## [0.13.0]
 
 **Efeitos novos**

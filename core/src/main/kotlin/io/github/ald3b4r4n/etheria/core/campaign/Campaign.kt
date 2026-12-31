@@ -303,7 +303,7 @@ class Campaign(val data: CampaignData, private val catalog: Catalog) {
     fun points(code: String): Int = catalog.unit(code)?.points ?: 6
 
     /** As tropas da raça que dá para comprar com os pontos da batalha, das simples às fortes. */
-    fun menu(s: CampaignState) = catalog.units.filter { it.race == s.race && it.points in 1..12 }.sortedWith(compareBy({ it.points }, { it.name }))
+    fun menu(s: CampaignState) = catalog.units.filter { s.race in it.races && it.points > 0 }.sortedWith(compareBy({ it.points }, { it.name }))
 
     /** O séquito que cabe nos pontos, na ordem em que está. */
     fun usual(s: CampaignState, plan: BattlePlan): List<Int> {
