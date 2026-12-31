@@ -162,10 +162,10 @@ std::string lessonText(const std::string &file, bool touch)
 }
 } // namespace
 
-void Game::tell(const MapEffect &e)
+void Game::tell(const MapEffect &e, int doer)
 {
 	const std::string s = lessonText(e.text, s_.touch);
-	if (s.empty()) return openScene(e.text);
+	if (s.empty()) return mapFile_[0] == '@' && !vfs_.has(e.text) ? speak(e, doer) : openScene(e.text);
 	if (e.type != eTellFlag) {
 		lesson_ = s;
 		a_.play("message.wav", 0.6f);

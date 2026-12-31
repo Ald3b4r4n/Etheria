@@ -100,6 +100,7 @@ std::vector<std::string> split(std::string_view s, std::string_view seps = " \t"
 std::string fmt(const char *f, ...);
 /// Os textos do jogo são Windows-1252; o motor trabalha em UTF-8.
 std::string latin1ToUtf8(std::string_view s);
+std::string utf8ToLatin1(std::string_view s); // o que não existe em Latin-1 vira "?"
 
 Bytes readFile(const std::string &path);
 bool writeFile(const std::string &path, const void *data, size_t size);

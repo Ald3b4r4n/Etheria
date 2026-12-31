@@ -89,7 +89,7 @@ void Game::openScene(const std::string &file)
 			// As marcas valem já: a simulação está parada enquanto a conversa dura, e assim um jogo salvo aqui não se perde.
 			Cmd c;
 			c.type = CmdType::Flag, c.player = u8(me), c.arg = atoi(attr(tag, "id").c_str());
-			world.command(c);
+			net ? issue(c) : void(world.command(c));
 		} else if (name == "message" && holds(attr(tag, "condition"), race, hero)) {
 			Line l;
 			l.text = gameText(latin1ToUtf8(plain(body)));
@@ -99,6 +99,28 @@ void Game::openScene(const std::string &file)
 			if (!l.text.empty()) s.lines.push_back(l);
 		}
 	});
+	if (s.lines.empty()) return;
+	if (scenes_.empty()) line_ = 0;
+	scenes_.push_back(std::move(s));
+	setMode(kNormal);
+}
+
+/// O recado de um mapa do jogador: "|" separa as páginas, e "Nome: " no começo de uma delas diz quem fala dali em diante.
+void Game::speak(const MapEffect &e, int doer)
+{
+	const bool heard[] = { true, me == doer, me != doer, me == e.side, me != e.side };
+	if (e.who >= 0 && e.who < 5 && !heard[e.who]) return;
+	const Player &p = world.players[size_t(me)];
+	const int portrait = e.type == eTellFlag ? -1 : std::clamp<int>(e.p1, 0, 100) - 1;
+	std::string name = portrait >= 0 ? "" : p.heroSetup.name.empty() ? rules_.nameOf(heroCode(p)) : p.heroSetup.name;
+	Scene s;
+	for (std::string t : split(e.text, "|")) {
+		if (const size_t at = t.find(": "); at != std::string::npos && at > 0 && at <= 28) name = t.substr(0, at), t.erase(0, at + 2);
+		while (!t.empty() && t[0] == ' ') t.erase(0, 1);
+		while (!name.empty() && name[0] == ' ') name.erase(0, 1);
+		if (!t.empty()) s.lines.push_back({ t, name, portrait });
+	}
+	if (e.type == eTellFlag) s.flag = e.p1;
 	if (s.lines.empty()) return;
 	if (scenes_.empty()) line_ = 0;
 	scenes_.push_back(std::move(s));
@@ -202,11 +224,23 @@ void Game::panelGoals(Rect r)
 	};
 	for (const MapTrigger &t : world.script.triggers) {
 		bool win = false, lose = false;
-		for (const MapEffect &e : t.effects) win |= e.on && e.type == eWin && (e.who == 0 || e.side == me), lose |= e.on && e.type == eLose && (e.who == 0 || e.side == me);
+		const bool any = t.side < 0 || t.side >= kNoSide;
+		for (const MapEffect &e : t.effects) {
+			const bool hits[] = { true, any || t.side == me, any || t.side != me, e.side == me, e.side != me };
+			const bool here = e.on && (e.who < 0 || e.who > 4 || hits[e.who]);
+			win |= here && e.type == eWin, lose |= here && e.type == eLose;
+		}
+		const std::string what = t.arg == -1 || !t.code ? "" : rules_.nameOf(t.code);
+		const auto count = [&](const char *of) { return fmt("%d × %s", std::max<int>(1, t.amount), what.empty() ? of : what.c_str()); };
 		if (win) {
 			if (t.cond == cSideOut) add(fmt(tr("Derrote %s", "Defeat %s", "Derrota a %s"), name(t.arg).c_str()));
 			else if (t.cond == cHeroAt || t.cond == cUnitAt) add(tr("Leve o herói ao destino no mapa", "Bring your hero to the destination on the map", "Lleva al héroe a su destino en el mapa"));
 			else if (t.cond == cHeroDead) add(fmt(tr("Mate o herói de %s", "Kill the hero of %s", "Mata al héroe de %s"), name(t.side).c_str()));
+			else if (t.cond == cBuild) add(fmt(tr("Construa: %s", "Build: %s", "Construye: %s"), count(tr("qualquer construção", "any building", "cualquier construcción")).c_str()));
+			else if (t.cond == cMake) add(fmt(tr("Treine: %s", "Train: %s", "Entrena: %s"), count(tr("qualquer tropa", "any troop", "cualquier tropa")).c_str()));
+			else if (t.cond == cConverted) add(fmt(tr("Converta: %s", "Convert: %s", "Convierte: %s"), count(tr("qualquer construção", "any building", "cualquier construcción")).c_str()));
+			else if (t.cond == cKillUnit && what.size()) add(fmt(tr("Mate: %s", "Kill: %s", "Mata: %s"), count("").c_str()));
+			else if (t.cond == cRaze && what.size()) add(fmt(tr("Destrua: %s", "Raze: %s", "Destruye: %s"), count("").c_str()));
 			else if (t.cond == cCounter) add(fmt(tr("Chegue a %d na contagem", "Reach a count of %d", "Llega a %d en el recuento"), t.amount));
 		}
 		if (lose) {

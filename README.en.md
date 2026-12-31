@@ -79,6 +79,8 @@ items, quests and story. The campaign narration stays in English, as in your cop
 - **Skirmish** on the game's maps or on random ones, with up to 8 sides, teams, 17 races, six AI levels and 13
   victory conditions.
 - **Network play** for up to 8 players, across phone and PC, with a room, chat and a way back for anyone who drops.
+- **Map editor** on phone and PC: ground, troops, buildings, sides and events. Your maps work in skirmishes and
+  online; anyone who joins the room without the map gets it from the host.
 - **Quests, shops, lairs and chests** in battle, with the game's 225 items, sets and potions. What the hero
   carries is kept for the next battle.
 - **Demon Hunters**, a race born in Etheria: 7 troops, 7 buildings, a tower, voices in three languages and
@@ -101,7 +103,6 @@ items, quests and story. The campaign narration stays in English, as in your cop
 
 ## What is missing
 
-- A map editor.
 - Behaviour identical to the original: combat formulas, spells and the AI were written for this engine. The
   differences are in [docs/REGRAS.md](docs/REGRAS.md).
 

@@ -78,6 +78,8 @@ itens, missões e história. A narração da campanha continua em inglês, como 
 - **Batalha avulsa** nos mapas do jogo ou em mapas sorteados, com até 8 lados, times, 17 raças, a máquina em seis
   níveis e 13 condições de vitória.
 - **Jogo em rede** para até 8 jogadores, entre celular e PC, com sala, conversa e volta para quem cair.
+- **Editor de mapas** no celular e no PC: terreno, tropas, construções, lados e acontecimentos. Os mapas valem na
+  batalha avulsa e em rede; quem entra na sala sem o mapa o recebe do anfitrião.
 - **Missões, lojas, covis e baús** dentro das batalhas, com os 225 itens do jogo, conjuntos e poções. O que o
   herói carrega fica para a próxima.
 - **Caçadores de Demônios**, a raça que nasceu no Etheria: 7 tropas, 7 construções, torre, vozes nas três línguas
@@ -101,7 +103,6 @@ itens, missões e história. A narração da campanha continua em inglês, como 
 
 ## O que ainda não existe
 
-- Editor de mapas.
 - Um comportamento idêntico ao original: as fórmulas de combate, as magias e a máquina foram escritas
   para este motor. As diferenças estão em [docs/REGRAS.md](docs/REGRAS.md).
 

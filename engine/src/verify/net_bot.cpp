@@ -1,5 +1,5 @@
 // O motor sem tela numa partida em rede: segue a sala como o jogo e sorteia ordens. Quem o usa é o teste da sala
-// (core/src/test, com -Petheria.bot). Uso: net_bot <pasta do jogo> <match.ini> <segundos> <semente> [turno em que erra a conta]
+// (core/src/test, com -Petheria.bot). Uso: net_bot <pasta do jogo> <match.ini> <segundos> <semente> [turno em que erra a conta] [pasta do jogador]
 // Escreve "turno soma" de tempos em tempos: em todos os aparelhos têm de ser iguais.
 #include "game/match.h"
 #include "net/online.h"
@@ -15,13 +15,13 @@ int main(int argc, char **argv)
 	Vfs vfs;
 	Rules rules;
 	Ini m;
-	if (!vfs.open(argv[1]) || !rules.load(vfs) || !m.load(argv[2])) return printf("dados\n"), 1;
+	if (!openData(vfs, argv[1], argc > 6 ? argv[6] : "") || !rules.load(vfs) || !m.load(argv[2])) return printf("dados\n"), 1;
 	const MatchConfig c = readMatch(m, Ini());
 	Scenario map;
 	World w;
 	Online net;
 	if (!net.open(c.port, c.token)) return printf("sem sala\n"), 1;
-	if (!loadScenario(vfs, c.map, map) || !w.start(rules, map, c.setup)) return printf("mapa\n"), 1;
+	if (!loadScenario(vfs, c.map, map) || !w.start(rules, map, setupOn(map, c))) return printf("mapa\n"), 1;
 	net.ready(w.checksum());
 	printf("pronto %08x\n", w.checksum());
 	Rng dice;

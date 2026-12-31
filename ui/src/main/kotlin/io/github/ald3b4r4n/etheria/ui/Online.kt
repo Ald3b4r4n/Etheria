@@ -65,7 +65,7 @@ class Online(private val app: AppState, private val scope: CoroutineScope) {
         val catalog = (app.platform.dataState.value as? DataState.Ready)?.catalog ?: return
         if (table.value != null || !app.heroReady()) return
         app.ensureHero()
-        val opening = Opening(title.trim().ifEmpty { tr("Sala de $name", "Sala de $name", "$name's room") }, app.battleFor(catalog), password)
+        val opening = Opening(title.trim().ifEmpty { tr("Sala de $name", "Sala de $name", "$name's room") }, app.battleFor(catalog, least = 2), password)
         start { RoomHost(profile(), catalog, app.platform.appVersion, opening) }
     }
 
@@ -129,6 +129,11 @@ class Online(private val app: AppState, private val scope: CoroutineScope) {
     }
 
     private var finder: Finder? = null
+
+    /** O jogador mexeu nos mapas dele: se um deles é o da mesa, a sala fica com o novo. */
+    internal fun mapsChanged() {
+        (table.value as? RoomHost)?.let { h -> scope.launch(Dispatchers.IO) { h.mapsChanged() } }
+    }
 
     internal fun returned() {
         table.value?.returned()

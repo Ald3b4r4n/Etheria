@@ -83,6 +83,8 @@ objetos, misiones e historia. La narración de la campaña sigue en inglés, com
 - **Batalla suelta** en los mapas del juego o en mapas al azar, con hasta 8 bandos, equipos, 17 razas, seis niveles
   de la máquina y 13 condiciones de victoria.
 - **Juego en red** para hasta 8 jugadores, entre móvil y PC, con sala, conversación y regreso para quien se caiga.
+- **Editor de mapas** en el móvil y el PC: terreno, tropas, construcciones, bandos y acontecimientos. Los mapas
+  sirven en la batalla suelta y en red; quien entra en la sala sin el mapa lo recibe del anfitrión.
 - **Misiones, tiendas, guaridas y cofres** dentro de las batallas, con los 225 objetos del juego, conjuntos y
   pociones. Lo que lleva el héroe queda para la siguiente.
 - **Economía y base**: los cuatro recursos, minas, conversión, construcción, niveles del castillo, torres, muros
@@ -101,7 +103,6 @@ objetos, misiones e historia. La narración de la campaña sigue en inglés, com
 
 ## Qué falta
 
-- Editor de mapas.
 - Un comportamiento idéntico al original: las fórmulas de combate, los hechizos y la máquina se escribieron para
   este motor. Las diferencias están en [docs/REGRAS.md](docs/REGRAS.md).
 

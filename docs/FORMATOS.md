@@ -90,7 +90,7 @@ Sequência de blocos: nome de 4 letras, `u32` tamanho (contando os 8 bytes do ca
 | `SCNH` | nome em `20` (32 bytes), jogadores em `40`, largura e altura em células em `44` e `48` |
 | `SIDH` | 44 bytes por lado: ativo, raça, time em `08`, sem herói em `0A`, recursos em `0C`, inteligência em `10`, sem séquito em `12` (todos `u16`) e posição inicial em `14` e `18` |
 | `SM24` | minimapa de 128 × 128 em BGR |
-| `MAPH` | 16 bytes por ladrilho: código do terreno (4 letras) e quadrante em `06` |
+| `MAPH` | 16 bytes por ladrilho de 10 × 10 células: código do terreno (4 letras) e quadrante em `06` (bit 0 = x, bit 1 = y) |
 | `FTRH` | enfeite ou obstáculo: código, posição em pixels em `10` e `14` |
 | `BLDH` | construção já colocada: código, posição em `10` e `14`, lado em `64` |
 | `ARMH` | tropa já colocada: código, posição em `08` e `0C`, lado em `94` |
@@ -114,7 +114,22 @@ O lado 6 é o dos animais e das construções sem dono.
 | `4A0` `4A4` | posição da condição |
 
 As condições e os efeitos conhecidos são os `enum` `Cond` e `Effect` de
-[`world.h`](../engine/src/sim/world.h).
+[`scenario.h`](../engine/src/data/scenario.h), no `namespace trig`.
+
+O texto de uma mensagem é um código da lista de textos do jogo ou, quando não há código igual, o próprio texto:
+`Nome: fala` põe o nome em cima e `|` separa as páginas.
+
+### Terrenos
+
+As quatro letras de um ladrilho dizem o que ele liga: `T`, o terreno de base, o vizinho e, por último, quais dos quatro
+cantos são do vizinho. `X` no lugar do vizinho é o ladrilho liso (`TGX0`), `R` é estrada e `B`, mureta; nesses dois a
+última letra diz para que lados o caminho sai. As tabelas estão em [`terrain.cpp`](../engine/src/data/terrain.cpp).
+
+### Mapas do jogador
+
+O editor grava o mesmo formato em `maps/NOME.SCN`, na pasta `user`; o nome do mapa fica em Latin-1, com até 31 letras. O
+que ainda não foi gravado fica em `NOME.SCN.draft`. No motor esses mapas têm `@` na frente do nome, e nunca se confundem
+com os do jogo nem com os dos mods. Uma partida salva num deles leva uma cópia do mapa ao lado, em `saves/NOME.scn`.
 
 ## Campanha
 

@@ -29,6 +29,8 @@ recebe uma cópia da partida de quem está certo, sem sair do jogo. A mesma cóp
   trapaças são recusados, e todos recusam a mesma ordem.
 - O herói e as regras que vêm de outro aparelho passam por uma lista do que é aceito, com cada número dentro dos
   limites do jogo. Nenhum caminho de arquivo é aceito.
+- O mapa que vem do anfitrião tem de ter a marca anunciada, até 4 MB e um formato que se lê por inteiro. Ele é gravado
+  com a marca no nome, numa pasta à parte, e o que estiver fora do terreno é descartado ao abrir.
 - A senha da sala não viaja: vai uma prova dela, com um número que muda a cada ligação. A conversa e as ordens não são
   cifradas; na internet, uma VPN resolve isso.
 
@@ -36,6 +38,10 @@ recebe uma cópia da partida de quem está certo, sem sair do jogo. A mesma cóp
 
 A versão do Etheria, as regras do jogo (o que inclui os mods que mexem nelas) e o mapa escolhido. A sala confere os três
 antes de começar, por marcas calculadas dos arquivos de cada um. Nenhum arquivo do jogo é enviado.
+
+A exceção é o mapa feito no **editor**. A sala o conhece pela marca (os 16 primeiros bytes do SHA-256 do arquivo): quem
+não o tem pede (`Ask.MAP`), recebe (`Tell.MAP`), confere e guarda em `maps/net/MARCA.SCN`. Ficam ali os 24 mais recentes.
+A partida abre esse arquivo em todos os aparelhos, para que ninguém dependa do nome que o mapa tem em cada um.
 
 ## Recados
 
@@ -57,4 +63,5 @@ endereços locais e com menos bytes do que chegou.
 - `HubTest` e `RoomTest`: quedas, voltas, contas erradas, lentidão, senhas e intrusos, com motores de mentira.
 - `RoomTest.realEngines`, com `-Petheria.game`, `-Petheria.catalog` e `-Petheria.bot=net_bot.exe`: três motores sem tela
   numa partida de verdade, com ordens sorteadas, um que erra a conta e um que cai e volta.
+- `RoomTest.realEnginesOnAHomemadeMap`, com as mesmas opções: a partida num mapa que só o anfitrião tinha.
 - `twin_test`: a mesma partida, compilada por dois compiladores, tem de dar a mesma soma.

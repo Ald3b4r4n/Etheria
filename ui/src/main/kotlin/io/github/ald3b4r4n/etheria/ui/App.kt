@@ -62,6 +62,7 @@ import io.github.ald3b4r4n.etheria.ui.screens.CampaignScreen
 import io.github.ald3b4r4n.etheria.ui.screens.HomeScreen
 import io.github.ald3b4r4n.etheria.ui.screens.KeysScreen
 import io.github.ald3b4r4n.etheria.ui.screens.LoreScreen
+import io.github.ald3b4r4n.etheria.ui.screens.MapsScreen
 import io.github.ald3b4r4n.etheria.ui.screens.MovieScreen
 import io.github.ald3b4r4n.etheria.ui.screens.NetworkScreen
 import io.github.ald3b4r4n.etheria.ui.screens.SavesScreen
@@ -120,6 +121,7 @@ private fun Frame(state: AppState) {
                         Screen.HOME -> HomeScreen(state, wide)
                         Screen.CAMPAIGN -> CampaignScreen(state, wide)
                         Screen.BATTLE -> BattleScreen(state, wide)
+                        Screen.MAPS -> MapsScreen(state)
                         Screen.NETWORK -> NetworkScreen(state, wide)
                         Screen.HERO -> HeroScreen(state, wide)
                         Screen.SAVES -> SavesScreen(state)
@@ -137,7 +139,7 @@ private fun Frame(state: AppState) {
 @Composable
 private fun BottomBar(state: AppState, screen: Screen) {
     NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
-        // Rede, História e atalhos não cabem aqui: no celular em pé, abrem pelo Início.
+        // Mapas, Rede, História e atalhos não cabem aqui: no celular em pé, abrem pelo Início.
         Screen.entries.filter { !it.spare }.forEach { s ->
             NavigationBarItem(
                 selected = s == screen || (s == Screen.HOME && screen.spare),
@@ -169,7 +171,7 @@ private fun SideBar(state: AppState, screen: Screen, full: Boolean, low: Boolean
         if (!low) Emblem(if (full) 124.dp else 54.dp)
         if (full) Text("ETHERIA", style = MaterialTheme.typography.titleLarge.copy(letterSpacing = 4.sp), color = Brand.Gold)
         if (!low) Spacer(Modifier.height(if (full) 14.dp else 4.dp))
-        // Com o celular deitado, essas três também abrem pelo Início: as outras telas já enchem a altura.
+        // Com o celular deitado, essas também abrem pelo Início: as outras telas já enchem a altura.
         Screen.entries.filter { !low || !it.spare }.forEach { s ->
             val selected = s == screen || (low && s == Screen.HOME && screen.spare)
             val item = Modifier.fillMaxWidth().clip(CutShape)

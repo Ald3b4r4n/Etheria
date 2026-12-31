@@ -28,9 +28,9 @@ import kotlin.math.roundToInt
 /** Os montantes de recursos com que uma batalha começa. */
 fun startingResources() = listOf(250 to tr("Poucos", "Pocos", "Low"), 500 to tr("Normais", "Normales", "Normal"), 1000 to tr("Muitos", "Muchos", "High"), 3000 to tr("De sobra", "De sobra", "Plenty"))
 
-/** Do que o mapa sorteado é feito. */
+/** Do que o mapa sorteado é feito; as torres do começo são da partida, não do mapa. */
 @Composable
-fun RandomMapCard(battle: Battle, change: ((Battle) -> Battle) -> Unit) {
+fun RandomMapCard(battle: Battle, towers: Boolean = true, change: ((Battle) -> Battle) -> Unit) {
     val r = battle.random
     fun set(f: (RandomMap) -> RandomMap) = change { it.copy(random = f(it.random)) }
     val any = RandomMap.ANY to tr("À sorte", "Al azar", "Any")
@@ -45,6 +45,7 @@ fun RandomMapCard(battle: Battle, change: ((Battle) -> Battle) -> Unit) {
             PickRow(tr("Templos", "Templos", "Temples"), tr("Convertidos, treinam aliados poderosos", "Convertidos, entrenan aliados poderosos", "Once converted, they train powerful allies"), amounts(List(5) { "$it" }), r.temples) { v -> set { it.copy(temples = v) } }
             PickRow(tr("Feras", "Fieras", "Wild animals"), null, amounts(fewer), r.animals) { v -> set { it.copy(animals = v) } }
             PickRow(tr("Lugares", "Lugares", "Places"), tr("Santuários, mausoléus, lojas e covis", "Santuarios, mausoleos, tiendas y guaridas", "Shrines, mausoleums, shops and lairs"), amounts(few), r.places) { v -> set { it.copy(places = v) } }
+            if (!towers) return@Column
             SwitchRow(tr("Torres no começo", "Torres al inicio", "Starting towers"), tr("Cada castelo já nasce com torres em volta", "Cada castillo empieza con torres alrededor", "Each keep starts with towers around it"), r.towers) { v -> set { it.copy(towers = v) } }
             if (r.towers) SwitchRow(tr("Torres do começo reforçadas", "Torres iniciales reforzadas", "Tough starting towers"), null, r.toughStart) { v -> set { it.copy(toughStart = v) } }
         }

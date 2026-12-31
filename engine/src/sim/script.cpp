@@ -143,7 +143,7 @@ void World::apply(size_t trigger, size_t effect, int doer)
 	auto say = [&](Ev type, int what) {
 		Event v { type };
 		v.x = (e.x * kCellW + kCellW / 2) << 8, v.y = (e.y * kCellH + kCellH / 2) << 8;
-		v.arg = what;
+		v.arg = what, v.player = doer;
 		events.push_back(v);
 	};
 	switch (e.type) {

@@ -7,7 +7,7 @@ import io.github.ald3b4r4n.etheria.BuildConfig
 import io.github.ald3b4r4n.etheria.core.Catalog
 import io.github.ald3b4r4n.etheria.core.Format
 import io.github.ald3b4r4n.etheria.core.GameFolder
-import io.github.ald3b4r4n.etheria.core.Mods
+import io.github.ald3b4r4n.etheria.core.Workspace
 import io.github.ald3b4r4n.etheria.core.tr
 import io.github.ald3b4r4n.etheria.game.Engine
 import io.github.ald3b4r4n.etheria.ui.DataState
@@ -44,15 +44,16 @@ class GameData(private val app: Application) {
 
     private fun open(): DataState {
         if (!store.marker.isFile || !GameFolder.isGame(store.gameDir)) return DataState.Missing
-        val stamp = "${BuildConfig.VERSION_CODE} ${Mods(File(store.userDir, "mods")).stamp()}"
-        var catalog = if (store.catalogStamp.isFile && store.catalogStamp.readText() == stamp) Catalog.load(store.catalogDir) else null
+        val work = Workspace(store.userDir)
+        val stamp = "${BuildConfig.VERSION_CODE} ${work.mods.stamp()}"
+        var catalog = if (store.catalogStamp.isFile && store.catalogStamp.readText() == stamp) Catalog.load(store.catalogDir, work.maps) else null
         if (catalog == null) {
             state.value = DataState.Working(tr("Lendo mapas e raças", "Leyendo mapas y razas", "Reading maps and races"), tr("Leva poucos segundos", "Tarda pocos segundos", "Takes a few seconds"), null)
             store.catalogDir.deleteRecursively()
             store.catalogDir.mkdirs()
             val error = Engine.exportCatalog(store.gameDir.absolutePath, store.userDir.absolutePath, store.catalogDir.absolutePath)
             if (error.isNotEmpty()) return DataState.Failed(tr("Os arquivos do jogo não foram reconhecidos: $error", "No se reconocieron los archivos del juego: $error", "The game files were not recognised: $error"))
-            catalog = Catalog.load(store.catalogDir) ?: return DataState.Failed(tr("Nenhum mapa encontrado", "No se encontró ningún mapa", "No maps found"))
+            catalog = Catalog.load(store.catalogDir, work.maps) ?: return DataState.Failed(tr("Nenhum mapa encontrado", "No se encontró ningún mapa", "No maps found"))
             store.catalogStamp.writeText(stamp)
         }
         return DataState.Ready(catalog, store.marker.readText().trim().toLongOrNull() ?: 0, tr("Memória interna do aplicativo", "Memoria interna de la aplicación", "App internal storage"), store.gameDir)

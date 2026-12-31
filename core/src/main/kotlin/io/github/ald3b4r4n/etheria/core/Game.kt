@@ -193,21 +193,38 @@ data class MapSeat(
 /** Uma tropa das regras do jogo: [races] são as que podem levá-la no exército da campanha, e [points], quanto ela custa ali. */
 data class GameUnit(val code: String, val name: String, val races: Set<Int>, val points: Int)
 
-/** [mark] muda se o arquivo do mapa mudar: na partida em rede ele tem de ser o mesmo para todos. */
-data class GameMap(val file: String, val name: String, val players: Int, val width: Int, val height: Int, val seats: List<MapSeat> = emptyList(), val mark: String = "") {
+/** [mark] muda se o arquivo do mapa mudar: na partida em rede ele tem de ser o mesmo para todos. Os do jogador ([MapShelf]) têm nome começado por "@". */
+data class GameMap(
+    val file: String, val name: String, val players: Int, val width: Int, val height: Int, val seats: List<MapSeat> = emptyList(), val mark: String = "",
+    /** O arquivo de um mapa do jogador; nulo nos da cópia do jogo e no que só tem rascunho. */
+    val own: File? = null,
+    /** Cada lado tem o seu lugar, a sua raça e o seu time; nos outros mapas a partida sorteia os lugares. */
+    val fixed: Boolean = false,
+    /** Um acontecimento dá a vitória: dá para jogar até sozinho. */
+    val story: Boolean = false,
+    /** Há mudanças que o editor ainda não gravou. */
+    val draft: Boolean = false,
+) {
+    val mine get() = file.startsWith("@")
+
     /** Os cenários da campanha ("C_...") servem para batalhas, mas ficam depois dos mapas próprios para isso. */
-    val campaign get() = name.startsWith("C_")
+    val campaign get() = !mine && name.startsWith("C_")
 
     /** O nome no idioma atual; [battles] dá o das batalhas da campanha ([CampaignData.battleNames]). */
     fun title(battles: Map<String, String> = emptyMap()): String =
-        if (campaign) battles[file.substringBeforeLast('.').lowercase()] ?: name.removePrefix("C_").replace(Regex("(?<=[a-z])(?=[A-Z0-9])"), " ") else gameName(name)
+        if (campaign) battles[file.substringBeforeLast('.').lowercase()] ?: name.removePrefix("C_").replace(Regex("(?<=[a-z])(?=[A-Z0-9])"), " ") else if (mine) name else gameName(name)
+
+    /** Quantos lados precisam estar na partida. */
+    val least: Int get() = if (story) 1 else 2
 }
 
 /** Os nomes das classes, das habilidades e das magias, em inglês, na ordem do motor (a habilidade 0 não existe). */
 data class HeroNames(val classes: List<String> = emptyList(), val skills: List<String> = emptyList(), val spells: List<String> = emptyList(), val texts: List<String> = emptyList())
 
-/** O que o motor encontrou na cópia do jogador: mapas, raças e imagens. [mark] resume as regras (com os mods): só joga em rede quem tem as mesmas. */
-data class Catalog(val dir: File, val races: List<Race>, val maps: List<GameMap>, val units: List<GameUnit> = emptyList(), private val hero: HeroNames = HeroNames(), val mark: String = "") {
+/** O que o motor encontrou na cópia do jogador: mapas, raças e imagens. [mark] resume as regras (com os mods): só joga em rede quem tem as mesmas. [shelf]: os mapas que ele mesmo fez. */
+data class Catalog(
+    val dir: File, val races: List<Race>, val maps: List<GameMap>, val units: List<GameUnit> = emptyList(), private val hero: HeroNames = HeroNames(), val mark: String = "", val shelf: MapShelf? = null,
+) {
     private val byCode = units.associateBy { it.code }
 
     fun className(id: String): String = gameName(hero.classes.getOrNull(HeroBook.classes.indexOf(id)) ?: id)
@@ -232,10 +249,10 @@ data class Catalog(val dir: File, val races: List<Race>, val maps: List<GameMap>
     val portraits: List<Int> by lazy { File(dir, "portraits").list().orEmpty().mapNotNull { it.removeSuffix(".png").toIntOrNull() }.sorted() }
     fun unit(code: String) = byCode[code]
     fun race(id: String) = races.firstOrNull { it.id == id }
-    fun map(file: String) = maps.firstOrNull { it.file.equals(file, ignoreCase = true) }
+    fun map(file: String) = if (file.startsWith("@")) shelf?.map(file) else maps.firstOrNull { it.file.equals(file, ignoreCase = true) }
 
     companion object {
-        fun load(dir: File): Catalog? {
+        fun load(dir: File, shelf: MapShelf? = null): Catalog? {
             val file = File(dir, "catalog.json").takeIf { it.isFile } ?: return null
             val json = file.readText()
             val races = Json.objects(Json.array(json, "races") ?: return null).mapNotNull { o ->
@@ -256,7 +273,7 @@ data class Catalog(val dir: File, val races: List<Race>, val maps: List<GameMap>
                 GameUnit(Json.string(o, "code") ?: return@mapNotNull null, Json.string(o, "name").orEmpty(), Json.string(o, "races").orEmpty().split(',').mapNotNull { it.toIntOrNull() }.toSet(), Json.long(o, "points")?.toInt() ?: 1)
             }
             fun names(key: String) = Json.strings(Json.array(json, key).orEmpty())
-            return if (races.isEmpty() || maps.isEmpty()) null else Catalog(dir, races, maps, units, HeroNames(names("classes"), names("skills"), names("spells"), names("spelltexts")), Json.string(json, "mark").orEmpty())
+            return if (races.isEmpty() || maps.isEmpty()) null else Catalog(dir, races, maps, units, HeroNames(names("classes"), names("skills"), names("spells"), names("spelltexts")), Json.string(json, "mark").orEmpty(), shelf)
         }
     }
 }
@@ -429,15 +446,34 @@ data class Battle(
 ) {
     val isRandom: Boolean get() = map == RandomMap.MAP
 
-    /** Só os lugares que cabem no mapa, com pelo menos um adversário. */
-    fun fit(players: Int): Battle {
+    /** Só os lugares que cabem no mapa, com pelo menos um adversário ([least] = 1: o mapa que se joga sozinho). */
+    fun fit(players: Int, least: Int = 2): Battle {
         val limited = seats.mapIndexed { i, s -> if (i >= players && s.open) s.copy(open = false) else s }
-        return copy(seats = if (limited.count { it.open } < 2) limited.mapIndexed { i, s -> if (i < 2) s.copy(open = true) else s } else limited)
+        return copy(seats = if (limited.count { it.open } < least) limited.mapIndexed { i, s -> if (i < least) s.copy(open = true) else s } else limited)
     }
+
+    /** O mapa escolhido, com os lugares que cabem nele. O que já traz os lados prontos entra com as raças, os times e os recursos dele. */
+    fun on(map: GameMap?, catalog: Catalog): Battle {
+        if (map?.fixed == true) return copy(map = map.file).dressed(map, catalog).let { b -> b.copy(seats = b.seats.mapIndexed { i, s -> s.copy(open = i < map.players) }) }
+        val free = if (catalog.map(this.map)?.fixed == true) undressed() else this
+        return free.copy(map = map?.file ?: RandomMap.MAP).fit(map?.players ?: RandomMap.PLAYERS, map?.least ?: 2)
+    }
+
+    /** Os lugares sem o que o mapa de antes mandava. */
+    fun undressed(): Battle = copy(seats = seats.mapIndexed { i, s -> s.copy(team = i, resources = -1) })
+
+    /** Os lugares de um mapa de lados certos, como ele manda; a cor é de quem joga. */
+    fun dressed(map: GameMap, catalog: Catalog): Battle = copy(seats = seats.mapIndexed { i, s ->
+        val m = map.seats.getOrNull(i)?.takeIf { map.fixed } ?: return@mapIndexed s
+        s.copy(race = catalog.races.getOrNull(m.race)?.id.orEmpty(), team = m.team.coerceIn(0, 7), resources = MONEY[m.resources.coerceIn(0, 4)], level = Level.entries[if (m.ai == MARCH) 2 else (m.ai - 1).coerceIn(0, 5)])
+    })
 
     /** Contra a horda os times saem do objetivo; nas outras é preciso ter dois. */
     val twoTeams: Boolean get() = if (rules.victory == Victory.HORDE) seats.count { it.open } > 1 else seats.filter { it.open }.map { it.team }.distinct().size > 1
     val valid: Boolean get() = map.isNotEmpty() && seats.first().open && twoTeams
+
+    /** O mapa que decide a vitória por um acontecimento não precisa de adversário. */
+    fun ready(map: GameMap?): Boolean = valid || map?.story == true && seats.first().open
 
     fun write(ini: IniFile, catalog: Catalog, random: Random = Random.Default, title: String = "", hero: Hero = Hero()) {
         fill(ini, catalog, random, title, hero, null)
@@ -475,6 +511,7 @@ data class Battle(
             if (party == null) Hero.guest(hero, seats.first().race.ifEmpty { "H" }, r.guest).write(ini, "hero.")
         }
         val names = HashMap<String, Int>()
+        val sides = catalog.map(map)?.takeIf { it.fixed }?.seats.orEmpty()
         // A horda é sempre o primeiro lado: quem luta contra ela troca de lugar com o primeiro adversário. Em rede, é quem estiver nele.
         val order = seats.indices.toMutableList()
         if (party == null && r.victory == Victory.HORDE && !r.horde) seats.indices.firstOrNull { it > 0 && seats[it].open }?.let { order[0] = it; order[it] = 0 }
@@ -493,6 +530,10 @@ data class Battle(
             ini.set("p$i.points", r.points + if (party?.handicap == true && r.guest == 0) party.bonus(from, seats) else 0)
             if (player != null) (if (r.guest > 0) Hero.guest(player.hero, race.id, r.guest) else player.hero).write(ini, "p$i.hero.")
             if (s.resources >= 0) ini.set("p$i.resources", s.resources)
+            sides.getOrNull(i)?.let { m ->
+                if (m.noHero) ini.set("p$i.nohero", true)
+                if (m.ai == STILL || m.ai == MARCH) ini.set("p$i.mind", if (m.ai == STILL) "still" else "march")
+            }
             if (r.greatest && from > 0) ini.set("p$i.hero", Hero.MAX_LEVEL)
         }
     }
@@ -506,6 +547,11 @@ data class Battle(
     companion object {
         /** O bit do motor que proíbe erguer castelos (banKeeps). */
         private const val NO_KEEPS = 32
+
+        /** Os recursos com que o mapa faz um lado começar, e as duas formas de jogar da máquina que não são um nível. */
+        private val MONEY = listOf(100, 250, 500, 1000, 2000)
+        const val STILL = 0
+        const val MARCH = 7
 
         fun decode(text: String): Battle? = runCatching {
             val p = text.split('|')
@@ -608,6 +654,7 @@ class Saves(private val dir: File) {
     fun delete(s: SavedGame) {
         File(dir, "${s.slot}.sav").delete()
         File(dir, "${s.slot}.ini").delete()
+        File(dir, "${s.slot}.scn").delete() // o mapa, quando era do jogador
     }
 
     private companion object {
@@ -679,15 +726,26 @@ class Workspace(val user: File) {
     val saves = Saves(File(user, "saves"))
     val modsDir = File(user, "mods")
     val mods = Mods(modsDir)
+    val maps = MapShelf(File(user, "maps"))
 
     /** Onde fica cada uma das campanhas (docs/REGRAS.md). */
     fun campaign(slot: Int) = File(user, "campaign/$slot.ini")
 
-    fun writeLoad(slot: String) {
-        val ini = IniFile(match)
-        ini.values.clear()
-        ini.set("load", slot)
-        ini.save()
+    fun writeLoad(slot: String) = IniFile(match).run {
+        values.clear()
+        set("load", slot)
+        save()
+    }
+
+    /** Abre o editor no mapa [file] ("@PRAIA.SCN"). Se ele ainda não existe, nasce de [from]: um mapa do jogo ou a receita de um sorteado; sem isso, um campo liso. */
+    fun writeEdit(file: String, title: String = "", from: String = "", size: Int = 1, ground: Char = 'G') = IniFile(match).run {
+        values.clear()
+        set("edit", file)
+        if (title.isNotEmpty()) set("edit.title", title)
+        if (from.isNotEmpty()) set("edit.from", from)
+        set("edit.size", size)
+        set("edit.ground", ground)
+        save()
     }
 }
 

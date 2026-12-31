@@ -2,6 +2,7 @@ package io.github.ald3b4r4n.etheria.core.net
 
 import io.github.ald3b4r4n.etheria.core.Battle
 import io.github.ald3b4r4n.etheria.core.Catalog
+import io.github.ald3b4r4n.etheria.core.GameMap
 import io.github.ald3b4r4n.etheria.core.Hero
 import io.github.ald3b4r4n.etheria.core.HeroBook
 import io.github.ald3b4r4n.etheria.core.IniFile
@@ -39,12 +40,14 @@ enum class Block { ALONE, ONE_TEAM, NO_MAP, NOT_READY }
 data class Room(
     val title: String, val battle: Battle, val capacity: Int, val places: List<Place>, val people: Map<Int, Person>,
     val mapName: String = "", val mapMark: String = "", val handicap: Boolean = true, val playing: Boolean = false, val me: Int = 0,
+    /** Um acontecimento do mapa dá a vitória: todos podem estar do mesmo lado. */
+    val story: Boolean = false,
 ) {
     /** Por que o anfitrião não pode começar; nulo quando pode. */
     val block: Block?
         get() = when {
             places.count { it == Place.AI || it == Place.PERSON } < 2 -> Block.ALONE
-            !battle.twoTeams -> Block.ONE_TEAM
+            !battle.twoTeams && !story -> Block.ONE_TEAM
             people.values.any { !it.hasMap } -> Block.NO_MAP
             people.values.any { !it.host && !it.ready } -> Block.NOT_READY
             else -> null
@@ -55,8 +58,12 @@ data class Room(
     /** As cores que ninguém está usando. */
     val freeColors: List<Int> get() = battle.seats.filterIndexed { i, _ -> places[i] == Place.AI || places[i] == Place.PERSON }.map { it.color }.let { used -> (0 until Hub.SIDES).filter { it !in used } }
 
-    /** O mapa daqui é o mesmo do anfitrião? */
-    fun mapIn(catalog: Catalog): Boolean = battle.isRandom || catalog.map(battle.map)?.mark == mapMark
+    /** O mapa foi feito pelo anfitrião: quem não tem recebe dele. */
+    val homemade: Boolean get() = battle.map.startsWith("@")
+
+    /** O mapa da mesa neste aparelho; nulo se é sorteado, se falta ou se é outra versão dele. */
+    fun map(catalog: Catalog): GameMap? = (if (battle.isRandom) null else if (homemade) catalog.shelf?.arrived(mapMark) else catalog.map(battle.map))?.takeIf { it.mark == mapMark }
+    fun mapIn(catalog: Catalog): Boolean = battle.isRandom || map(catalog) != null
 
     internal fun write(out: DataOutputStream) = with(out) {
         writeUTF(title)
@@ -67,6 +74,7 @@ data class Room(
         writeUTF(mapMark)
         writeBoolean(handicap)
         writeBoolean(playing)
+        writeBoolean(story)
         writeByte(me)
         writeByte(people.size)
         for ((seat, p) in people) {
@@ -91,6 +99,7 @@ data class Room(
             val mark = clean(readUTF(), 40)
             val handicap = readBoolean()
             val playing = readBoolean()
+            val story = readBoolean()
             val me = readUnsignedByte()
             val people = LinkedHashMap<Int, Person>()
             repeat(readUnsignedByte()) {
@@ -104,7 +113,7 @@ data class Room(
                 people[seat] = Person(name, level, race, cls, portrait, flags and 1 != 0, flags and 2 != 0, flags and 4 != 0, readUnsignedShort(), flags and 8 != 0)
             }
             require(me < Hub.SIDES && people.keys.all { it < Hub.SIDES }) { "lugar" }
-            Room(title, battle, capacity, places, people, mapName, mark, handicap, playing, me)
+            Room(title, battle, capacity, places, people, mapName, mark, handicap, playing, me, story)
         }
     }
 }
@@ -181,7 +190,7 @@ abstract class Lobby {
 // ---- recados entre os aparelhos
 
 internal const val MAGIC = "ETHR"
-internal const val PROTOCOL = 1
+internal const val PROTOCOL = 2
 internal const val NAME = 24
 internal const val LINE = 200
 
@@ -196,6 +205,7 @@ internal object Ask {
     const val ENGINE = 7
     const val LEAVE = 8
     const val PING = 9
+    const val MAP = 10
 }
 
 /** Do anfitrião para o convidado. */
@@ -208,6 +218,7 @@ internal object Tell {
     const val START = 6
     const val GAME = 7
     const val PONG = 8
+    const val MAP = 9
 }
 
 /** Como está o motor do convidado ([Ask.ENGINE]). */

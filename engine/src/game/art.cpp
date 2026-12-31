@@ -341,6 +341,20 @@ bool Art::portrait(Code c, float x, float y, float size, int team, Color tint)
 	return true;
 }
 
+void Art::small(const SpriteSheet &s, float x, float y, float w, float h, int team, Color tint)
+{
+	const FrameRect &f = s.frames[0];
+	if (!f.w || !f.h) return;
+	const float k = std::min({ w / float(f.w), h / float(f.h), 1.6f }), fw = float(f.w) * k, fh = float(f.h) * k;
+	x += (w - fw) / 2, y += (h - fh) / 2;
+	if (s.rgba || s.scale > 0) {
+		draw(s, 0, 0, x, y, team, tint);
+		return;
+	}
+	draw(s, 0, 0, -1e6f, -1e6f, team); // a primeira vez prepara a paleta do time
+	r_.quad(s.tex, x, y, fw, fh, f.x, f.y, f.x + f.w, f.y + f.h, tint, 5, s.row[size_t(s.team ? std::clamp(team, 0, kTeamColors - 1) : 0)][0]);
+}
+
 Art::Pic Art::picture(const std::string &name, bool lasting, bool key)
 {
 	auto it = pics_.find(upper(name));

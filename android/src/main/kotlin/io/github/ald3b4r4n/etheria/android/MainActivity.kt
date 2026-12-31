@@ -26,6 +26,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -71,31 +72,33 @@ import kotlinx.coroutines.withContext
 class MainActivity : ComponentActivity() {
     private val store by lazy { Store(this) }
     private val data get() = (application as EtheriaApplication).data
-    private var modDone: (String?) -> Unit = {}
 
     private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
     private val pickFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> uri?.let { import(it, true) } }
     private val pickZip = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { import(it, false) } }
-    private val pickMod = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(::installMod) }
+    private val pickMod: ActivityResultLauncher<Array<String>> = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { u -> onFile { contentResolver.openInputStream(u)?.use { platform.workspace.mods.install(nameOf(u) ?: "mod.zip", it) } ?: throw IOException(u.toString()) } } }
+
+    private var fileDone: (String?) -> Unit = {}
+    private var leaving: File? = null
+    private val pickMap: ActivityResultLauncher<Array<String>> = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { u -> onFile { contentResolver.openInputStream(u)?.use { platform.workspace.maps.import(nameOf(u) ?: "", it) } ?: throw IOException(u.toString()) } } }
+    private val saveFile: ActivityResultLauncher<String> = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        val file = leaving
+        if (uri != null && file != null) onFile { contentResolver.openOutputStream(uri)?.use { out -> file.inputStream().use { it.copyTo(out) } } ?: throw IOException(uri.toString()) }
+    }
+
+    private fun nameOf(uri: Uri): String? = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
+
+    /** Lê ou grava o arquivo escolhido e avisa quem pediu. */
+    private fun onFile(work: () -> Unit) {
+        val done = fileDone
+        lifecycleScope.launch { done(withContext(Dispatchers.IO) { runCatching(work) }.exceptionOrNull()?.let { it.message ?: it.toString() }) }
+    }
 
     private fun import(uri: Uri, folder: Boolean) {
         // A permissão dura até a cópia acabar, mesmo com esta tela fechada.
         if (folder) runCatching { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
         if (Build.VERSION.SDK_INT >= 33) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
         ImportService.start(this, uri, folder)
-    }
-
-    private fun installMod(uri: Uri) {
-        val done = modDone
-        lifecycleScope.launch {
-            val error = withContext(Dispatchers.IO) {
-                runCatching {
-                    val name = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } ?: "mod.zip"
-                    contentResolver.openInputStream(uri)?.use { platform.workspace.mods.install(name, it) } ?: throw IOException(name)
-                }.exceptionOrNull()
-            }
-            done(error?.let { it.message ?: it.toString() })
-        }
     }
 
     private val shown = MutableStateFlow(false)
@@ -122,8 +125,19 @@ class MainActivity : ComponentActivity() {
         override fun rebuildCatalog() = data.refresh()
 
         override fun installMod(done: (String?) -> Unit) {
-            modDone = done
+            fileDone = done
             pickMod.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"))
+        }
+
+        override fun importMap(done: (String?) -> Unit) {
+            fileDone = done
+            pickMap.launch(arrayOf("*/*")) // o Android não conhece .scn
+        }
+
+        override fun exportFile(file: File, name: String, done: (String?) -> Unit) {
+            fileDone = done
+            leaving = file
+            saveFile.launch(name)
         }
 
         override fun networking(room: String?) {
@@ -241,10 +255,17 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** O sistema pode fechar esta tela enquanto se escolhe onde gravar. */
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        leaving?.let { outState.putString("leaving", it.path) }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         platform.settings // carrega o idioma escolhido antes de qualquer texto
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        leaving = savedInstanceState?.getString("leaving")?.let(::File)
         setContent {
             val scope = rememberCoroutineScope()
             val state = remember { AppState(platform, scope) }

@@ -2,6 +2,7 @@
 //   etheria-engine --data PASTA --user PASTA [--config ARQUIVO] [--match ARQUIVO] [--set chave=valor]
 //   etheria-engine --data PASTA --user PASTA --export-catalog PASTA
 //   etheria-engine --data PASTA --user PASTA --theme VOLUME
+#include "game/editor.h"
 #include "game/game.h"
 #include "game/gametext.h"
 #include "game/match.h"
@@ -23,6 +24,7 @@ struct App {
 	std::string data, user, config, match, picture;
 	bool active = true, quit = false;
 	Game *game = nullptr;
+	Editor *editor = nullptr;
 
 	void loading(float k, const char *what)
 	{
@@ -82,6 +84,7 @@ struct App {
 		case SDL_APP_WILLENTERBACKGROUND:
 			if (game && game->exit == Exit::None && !game->demo) game->keep();
 			if (game) game->onSettings();
+			if (editor) editor->keep();
 			audio.pause(true);
 			r.suspend();
 			active = false;
@@ -104,6 +107,7 @@ struct App {
 		default: break;
 		}
 		if (game) game->event(e);
+		else if (editor) editor->event(e);
 	}
 
 	bool open()
@@ -159,6 +163,7 @@ struct App {
 		audio.init(vfs);
 		Ini m, hero;
 		if (!m.load(match)) return fail(tr("Partida não configurada", "No match configured", "Partida no configurada"));
+		if (const EditOrder order = EditOrder::read(m); order.on()) return edit(order);
 		std::string slot = m.str("load");
 		Online net;
 		while (!quit) {
@@ -167,18 +172,12 @@ struct App {
 			MatchConfig mc = readMatch(m, hero);
 			r.releaseMatch();
 			Game g(vfs, rules, r, text, audio, settings, user);
+			prepare(g);
 			g.canRestart = !mc.map.empty() && !mc.port, g.portrait = mc.portrait;
 			if (mc.port) {
 				if (!net.open(mc.port, mc.token)) return fail(tr("Sem ligação com a sala", "No connection to the room", "Sin conexión con la sala"));
 				g.net = &net;
 			}
-			g.onSettings = [&] {
-				Ini c;
-				c.load(config);
-				settings.save(c);
-				c.save(config);
-			};
-			g.onResolution = [&] { fitWindow(); };
 			loading(0.1f, tr("Preparando o mapa", "Preparing the map", "Preparando el mapa"));
 			bool ok = slot.empty() ? g.startMatch(mc) : g.loadSlot(slot);
 			if (!ok) return fail(slot.empty() ? tr("Não foi possível abrir o mapa", "Could not open the map", "No se pudo abrir el mapa") : tr("Não foi possível abrir a partida salva", "Could not open the saved game", "No se pudo abrir la partida guardada"));
@@ -196,27 +195,85 @@ struct App {
 		return true;
 	}
 
-	void play(Game &g)
+	void prepare(Game &g)
+	{
+		g.onSettings = [this] {
+			Ini c;
+			c.load(config);
+			settings.save(c);
+			c.save(config);
+		};
+		g.onResolution = [this] { fitWindow(); };
+	}
+
+	/// Um quadro depois do outro, até `done`. Fora da tela, `away` anda no lugar de `frame`.
+	void loop(const std::function<bool()> &done, const std::function<void(double)> &frame, const std::function<void(double)> &away)
 	{
 		const double freq = double(SDL_GetPerformanceFrequency());
 		u64 last = SDL_GetPerformanceCounter();
-		while (!quit && g.exit == Exit::None) {
+		while (!quit && !done()) {
 			SDL_Event e;
 			while (SDL_PollEvent(&e)) handle(e);
 			u64 now = SDL_GetPerformanceCounter();
 			double dt = double(now - last) / freq;
 			last = now;
 			if (!active) {
-				if (g.online()) g.netStep(std::min(dt, 0.25)); // os outros seguem jogando: aqui também anda, sem desenhar
-				SDL_Delay(g.online() ? 15 : 50);
+				away(dt);
 				continue;
 			}
-			g.frame(dt);
+			frame(dt);
 			if (settings.video.fps > 0) {
 				double left = 1.0 / settings.video.fps - double(SDL_GetPerformanceCounter() - now) / freq;
 				if (left > 0.001) SDL_Delay(u32(left * 1000));
 			}
 		}
+	}
+
+	/// O editor de mapas e as partidas de teste que saem dele.
+	bool edit(const EditOrder &order)
+	{
+		const char *const reading = tr("Abrindo o mapa", "Opening the map", "Abriendo el mapa");
+		Editor ed(vfs, rules, r, text, audio, settings, user);
+		loading(0.1f, reading);
+		if (!ed.open(order)) return fail(tr("Não foi possível abrir o mapa", "Could not open the map", "No se pudo abrir el mapa"));
+		while (!quit) {
+			ed.preload([&](float k) { loading(0.1f + 0.9f * k, reading); });
+			editor = &ed;
+			loop([&] { return ed.leave != Editor::Leave::No; }, [&](double dt) { ed.frame(dt); }, [](double) { SDL_Delay(50); });
+			editor = nullptr;
+			if (ed.leave != Editor::Leave::Test) break;
+			Ini own;
+			own.load(user + "/hero.ini");
+			HeroSetup hero;
+			readHero(own, "", hero);
+			for (bool again = true; again && !quit;) {
+				const MatchConfig mc = ed.trial(hero);
+				r.releaseMatch();
+				Game g(vfs, rules, r, text, audio, settings, user);
+				prepare(g);
+				g.portrait = std::clamp(own.num("portrait", -1), -1, 99);
+				if (!g.startMap(ed.map(), mc)) break;
+				g.preload([&](float k) { loading(k, tr("Reunindo os exércitos", "Gathering the armies", "Reuniendo los ejércitos")); });
+				game = &g;
+				play(g);
+				game = nullptr;
+				g.onSettings();
+				again = g.exit == Exit::Restart;
+			}
+			r.releaseMatch();
+			ed.wake();
+			ed.back();
+		}
+		if (quit) ed.keep();
+		return true;
+	}
+
+	void play(Game &g)
+	{
+		loop([&] { return g.exit != Exit::None; }, [&](double dt) { g.frame(dt); }, [&](double dt) {
+			if (g.online()) g.netStep(std::min(dt, 0.25)); // os outros seguem jogando: aqui também anda, sem desenhar
+			SDL_Delay(g.online() ? 15 : 50);
+		});
 		if (quit && g.exit == Exit::None && !g.demo) g.keep();
 		if (g.online()) g.net->leave();
 	}

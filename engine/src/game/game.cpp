@@ -76,7 +76,7 @@ void Settings::save(Ini &i) const
 // ---------------------------------------------------------------- partida
 
 Game::Game(const Vfs &vfs, const Rules &rules, Renderer &r, Text &text, Audio &audio, Settings &settings, const std::string &userDir)
-	: vfs_(vfs), rules_(rules), r_(r), t_(text), a_(audio), s_(settings), user_(userDir), art_(std::make_unique<Art>(vfs, r))
+	: Skin(r, text, settings), vfs_(vfs), rules_(rules), a_(audio), user_(userDir), art_(std::make_unique<Art>(vfs, r))
 {
 	pickSeed_ = u32(time(nullptr));
 	names_.load(vfs);
@@ -125,10 +125,16 @@ void Game::bindMap()
 
 bool Game::startMatch(const MatchConfig &m)
 {
-	if (!loadScenario(vfs_, m.map, map_)) return false;
-	mapFile_ = m.map, me = m.me, quest = m.quest, guest = m.guest, prize = m.prize;
+	Scenario map;
+	return loadScenario(vfs_, m.map, map) && startMap(map, m);
+}
+
+bool Game::startMap(const Scenario &map, const MatchConfig &m)
+{
+	map_ = map;
+	mapFile_ = m.map, mapBytes_ = m.map[0] == '@' ? vfs_.read(m.map) : Bytes(), me = m.me, quest = m.quest, guest = m.guest, prize = m.prize, trial = m.trial;
 	if (!quest.title.empty()) map_.name = quest.title;
-	if (!world.start(rules_, map_, m.setup)) return false;
+	if (!world.start(rules_, map_, setupOn(map_, m))) return false;
 	bindMap();
 	if (quest.on()) say(goalText(), rgb(0xFFE080));
 	return true;
@@ -148,7 +154,7 @@ std::string clockText(i64 seconds)
 
 bool Game::saveSlot(const std::string &slot)
 {
-	if (resultShown_ || ending_ || net) return false;
+	if (resultShown_ || ending_ || net || trial) return false;
 	Bytes out;
 	put32(out, kSlotMagic), put32(out, 3), put32(out, u32(me));
 	for (const std::string *s : { &mapFile_, &quest.token, &quest.slot, &quest.title, &quest.text }) {
@@ -157,6 +163,10 @@ bool Game::saveSlot(const std::string &slot)
 	}
 	put32(out, guest), put32(out, u32(prize));
 	world.save(out);
+	// O mapa de um jogador pode mudar ou sumir: a partida guarda o dela.
+	const std::string own = user_ + "/saves/" + slot + ".scn";
+	if (const Bytes d = mapFile_[0] == '@' ? mapBytes_ : Bytes(); d.empty()) ::remove(own.c_str());
+	else if (!writeFile(own, d.data(), d.size())) return false;
 	if (!writeFile(user_ + "/saves/" + slot + ".sav", out.data(), out.size())) return false;
 	Ini meta;
 	meta.set("map", map_.name);
@@ -196,13 +206,16 @@ bool Game::loadSlot(const std::string &slot)
 		more[0] = rd32(&in[at]), more[1] = rd32(&in[at + 4]), at += 8;
 	}
 	Scenario map;
-	if (!loadScenario(vfs_, file, map)) return false;
+	Bytes own = file[0] == '@' ? readFile(user_ + "/saves/" + slot + ".scn") : Bytes();
+	if (own.empty() ? !loadScenario(vfs_, file, map) : !readScenario(vfs_, file, own, map)) return false;
+	if (!own.empty()) packSides(map);
+	else if (file[0] == '@') own = vfs_.read(file);
 	if (!q.title.empty()) map.name = q.title;
 	World w;
 	if (!w.load(rules_, Bytes(in.begin() + long(at), in.end())) || w.w != map.w || w.h != map.h) return false;
 	w.refit(map);
 	world = std::move(w);
-	map_ = std::move(map), mapFile_ = file, me = int(who), quest = q, guest = more[0], prize = int(std::min(more[1], 1000u));
+	map_ = std::move(map), mapFile_ = file, mapBytes_ = std::move(own), me = int(who), quest = q, guest = more[0], prize = int(std::min(more[1], 1000u));
 	bindMap();
 	return true;
 }
@@ -220,7 +233,7 @@ void Game::quickLoad()
 
 void Game::saveHero(bool won)
 {
-	if (heroSaved_ || demo || guest || quest.on()) return; // na campanha o herói volta pelo result.ini
+	if (heroSaved_ || demo || guest || trial || quest.on()) return; // na campanha o herói volta pelo result.ini
 	const Player &p = world.players[size_t(me)];
 	Ini h;
 	h.load(user_ + "/hero.ini");
@@ -240,6 +253,7 @@ void Game::finish(bool won)
 	a_.play(won ? "Victory.wav" : "Defeat.wav", 1);
 	themeIn_ = won ? 16.5 : 10; // a duração de cada vinheta
 	saveHero(won);
+	if (trial) return;
 	Ini r;
 	const Player &p = world.players[size_t(me)];
 	r.set("won", int(won)), r.set("map", map_.name), r.set("seconds", world.now / kTicksPerSecond), r.set("kills", p.kills), r.set("lost", p.lost);

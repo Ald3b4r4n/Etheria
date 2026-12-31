@@ -804,7 +804,7 @@ void Game::consumeEvents()
 			if (mine && !resultShown_ && !ending_) ending_ = 2;
 			else if (!mine && e.player >= 0) say(fmt(tr("%s foi derrotado", "%s has been defeated", "%s ha sido derrotado"), world.players[size_t(e.player)].name.c_str()), rgb(0xFFE080));
 			break;
-		case Ev::Scene: tell(world.script.triggers[size_t(e.arg / 4)].effects[size_t(e.arg % 4)]); break;
+		case Ev::Scene: tell(world.script.triggers[size_t(e.arg / 4)].effects[size_t(e.arg % 4)], e.player); break;
 		case Ev::Sound: {
 			std::string n = world.script.triggers[size_t(e.arg / 4)].effects[size_t(e.arg % 4)].text;
 			n = n.substr(n.find_last_of("\\/") + 1);

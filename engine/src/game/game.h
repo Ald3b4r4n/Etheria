@@ -5,45 +5,12 @@
 #include "game/effects.h"
 #include "game/lang.h"
 #include "game/match.h"
+#include "game/skin.h"
 #include "hal/audio.h"
-#include "hal/text.h"
 #include "sim/world.h"
 
 union SDL_Event;
 class Online;
-
-/// Resoluções oferecidas para desenhar o mundo, em linhas; 0 = a da tela.
-constexpr int kLines[] = { 0, 360, 480, 540, 720, 900, 1080, 1440, 2160, 4320 };
-
-struct Settings {
-	VideoOptions video;
-	float effects = 0.8f, voices = 0.9f, music = 0.45f;
-	float uiScale = 1;
-	bool touch = false;       // botões grandes e gestos
-	bool dragSelects = false; // no toque: arrastar com um dedo seleciona em vez de rolar
-	bool edgeScroll = true, healthBars = false, cheatsAllowed = true, showFps = false;
-	bool remade = true; // heróis recriados; desligado = os originais
-	bool newEffects = true; // fogo, raios e explosões por fórmula; desligado = os desenhos do jogo
-	int scrollSpeed = 100;
-	int inset = 0; // furo da câmera: pixels livres nas laterais
-	void load(const Ini &i);
-	void save(Ini &i) const;
-};
-
-struct Rect {
-	float x = 0, y = 0, w = 0, h = 0;
-	bool has(float px, float py) const { return px >= x && py >= y && px < x + w && py < y + h; }
-};
-
-/// Botão da interface: refeito a cada quadro, clicado no quadro seguinte.
-struct Button {
-	Rect r;
-	int id = 0, arg = 0;
-	Code code;
-	std::string tipTitle, tipText;
-	int hotkey = 0;
-	bool enabled = true;
-};
 
 // book.cpp
 const char *spellSheet(int spell); // o desenho original que combina com a magia
@@ -52,11 +19,12 @@ const char *spellSound(int spell);
 enum class Exit { None, Quit, Restart };
 enum Panel { kNoPanel, kMenu, kOptions, kCheats, kResult, kSpawn, kHero, kHelp, kSave, kLoad, kTrade, kScene, kGoals, kBagPanel, kShop, kQuest, kAllies, kBook, kChat };
 
-class Game {
+class Game : Skin {
 public:
 	Game(const Vfs &vfs, const Rules &rules, Renderer &r, Text &text, Audio &audio, Settings &settings, const std::string &userDir);
 	~Game();
 	bool startMatch(const MatchConfig &m);
+	bool startMap(const Scenario &map, const MatchConfig &m); // com o mapa já lido
 	bool loadSlot(const std::string &slot);
 	bool saveSlot(const std::string &slot);
 	void keep() { saveSlot(slotName("auto")); } // o aplicativo vai fechar ou sair da frente
@@ -71,6 +39,7 @@ public:
 	Mission quest; // vazia fora da campanha
 	bool guest = false; // o herói é só desta partida
 	int prize = 0;      // experiência a mais na vitória
+	bool trial = false; // experiência do editor de mapas: nada dela fica guardado
 	Online *net = nullptr; // a sala, na partida em rede
 	bool online() const;   // com a sala ainda de pé: sem pausa, trapaça nem jogo salvo
 	void netReady();
@@ -194,12 +163,6 @@ private:
 	void panelKeys(Rect r);
 	void panelTrade(Rect r);
 	void panelSlots(Rect r, bool save);
-	void frameBox(Rect r, bool strong = false);
-	void bar(Rect r, float k, Color c);
-	bool button(Rect r, int id, const std::string &label, bool on = false, bool enabled = true, int arg = 0);
-	Button &iconButton(Rect r, int id, int arg, bool enabled, bool on = false);
-	void slider(Rect r, int id, const std::string &label, float value, float lo, float hi, const std::string &shown);
-	void toggle(Rect r, int id, const std::string &label, bool on);
 	void costLine(float x, float y, float size, const Cost &c, bool check);
 	void drawIcon(Code item, Rect r, bool enabled);
 	void drawHeroFace(Rect r, Color tint = {});
@@ -287,21 +250,20 @@ private:
 	void drawWeather(double dt);
 	void drawClock();
 	void drawLesson();
-	void tell(const MapEffect &e); // uma instrução do tutorial, ou uma cena
+	void tell(const MapEffect &e, int doer); // uma instrução do tutorial, uma cena ou o recado de um mapa do jogador
+	void speak(const MapEffect &e, int doer);
 	void tellLesson(); // conta à simulação o que está selecionado e aberto
 	std::string goalText() const;
 	std::string titleName(const Ent &e) const;
 
 	const Vfs &vfs_;
 	const Rules &rules_;
-	Renderer &r_;
-	Text &t_;
 	Audio &a_;
-	Settings &s_;
 	std::string user_;
 	std::unique_ptr<Art> art_;
 	Scenario map_;
 	std::string mapFile_;
+	Bytes mapBytes_; // o arquivo do mapa, quando é de um jogador: vai junto nos jogos salvos
 	std::unordered_map<Code, TexId> tiles_;
 	std::vector<std::pair<int, int>> tileSize_;
 	TexId fogTex_ = 0, waterTex_ = 0, miniTex_ = 0;
@@ -315,7 +277,6 @@ private:
 	float speed_ = 1;
 	bool paused_ = false;
 	float camX_ = 0, camY_ = 0, zoomUser_ = 0; // canto da vista, em pixels do mapa
-	float S = 1;                               // escala da interface
 
 	std::vector<EntId> selection_;
 	std::array<std::vector<EntId>, 10> groups_;
@@ -343,18 +304,14 @@ private:
 	int panel_ = kNoPanel, tab_ = 0, page_ = 0, spawnCount_ = 1, spawnRace_ = 0;
 	int dropAsk_ = -1; // posição salva à espera da confirmação para apagar
 	bool resultShown_ = false, won_ = false, heroSaved_ = false;
-	std::vector<Button> buttons_, live_;
 	Rect worldView_, mini_, cmdBox_, selBox_;
 	std::vector<Rect> solid_; // partes da interface que seguram o clique
 
 	// Ponteiros
-	float mx_ = -1, my_ = -1; // negativo: o mouse ainda não se mexeu nesta partida
 	bool leftDown_ = false, dragging_ = false, middle_ = false, miniDrag_ = false;
 	float downX_ = 0, downY_ = 0;
 	double lastClick_ = -10;
 	float lastX_ = 0, lastY_ = 0;
-	int sliderId_ = 0;
-	Rect sliderRect_;
 	struct Finger {
 		i64 id;
 		float x, y, x0, y0;
@@ -378,7 +335,6 @@ private:
 	u32 pickSeed_ = 1;
 	int lastTap_ = 0;
 	Code lastTapCode_;
-	bool pressed_ = false; // dedo em cima de um botão
 	Button candidate_;
 	std::vector<Scene> scenes_; // a primeira está na tela
 	size_t line_ = 0;

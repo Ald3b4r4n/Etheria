@@ -37,6 +37,18 @@ std::string fmt(const char *f, ...)
 	return std::string(buf, size_t(std::clamp(n, 0, int(sizeof buf) - 1)));
 }
 
+std::string utf8ToLatin1(std::string_view s)
+{
+	std::string o;
+	for (size_t i = 0; i < s.size(); i++) {
+		const u8 c = u8(s[i]);
+		if (c < 0x80) o += char(c);
+		else if ((c == 0xC2 || c == 0xC3) && i + 1 < s.size()) o += char((c & 3) << 6 | (u8(s[++i]) & 63));
+		else if ((c & 0xC0) != 0x80) o += '?';
+	}
+	return o;
+}
+
 std::string latin1ToUtf8(std::string_view s)
 {
 	std::string o;

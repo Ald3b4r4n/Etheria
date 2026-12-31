@@ -17,6 +17,7 @@ struct MatchConfig {
 	int portrait = -1; // retrato escolhido entre os do jogo; -1 = o da raça
 	bool guest = false; // herói só desta partida: o do jogador fica como está
 	int prize = 0;      // experiência a mais para o herói na vitória
+	bool trial = false; // experiência do editor de mapas: nada dela fica guardado
 	int port = 0;       // partida em rede: onde o aplicativo espera, neste aparelho, e a senha da vez
 	std::string token;
 };
@@ -25,6 +26,8 @@ void writeHero(Ini &i, const std::string &prefix, const HeroSetup &h, const Ent 
 void readHero(const Ini &i, const std::string &prefix, HeroSetup &h);
 Goal goalOf(const std::string &name);
 MatchConfig readMatch(const Ini &match, const Ini &hero);
+/// Como a partida começa neste mapa: nos de jogador com lados certos (fixedSides), cada um no seu lugar e com os acontecimentos dele.
+GameSetup setupOn(const Scenario &map, const MatchConfig &m);
 /// Abre a pasta do jogo mais os mods de <user>/mods.
 bool openData(Vfs &vfs, const std::string &data, const std::string &user);
 /// Escreve em `out` o que o aplicativo mostra antes da partida: mapas, raças, imagens e sons.

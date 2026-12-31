@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.School
+import androidx.compose.material.icons.rounded.Terrain
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -117,6 +118,12 @@ fun HomeScreen(state: AppState, wide: Boolean) {
             Column(Modifier.padding(16.dp)) {
                 CardHeader(Icons.Rounded.School, tr("Tutorial", "Tutorial", "Tutorial"),
                     tr("Aprenda a jogar em doze minutos: minas, tropas, magias e a primeira vitória", "Aprende a jugar en doce minutos: minas, tropas, hechizos y la primera victoria", "Learn to play in twelve minutes: mines, troops, spells and your first victory")) { Icon(Icons.Rounded.PlayArrow, null) }
+            }
+        }
+        if (data is DataState.Ready) EtheriaCard(Modifier.fillMaxWidth().clickable { state.go(Screen.MAPS) }) {
+            Column(Modifier.padding(16.dp)) {
+                CardHeader(Icons.Rounded.Terrain, tr("Editor de mapas", "Editor de mapas", "Map editor"),
+                    tr("Faça os seus mapas e jogue neles, sozinho ou em rede", "Haz tus propios mapas y juega en ellos, solo o en red", "Make your own maps and play on them, alone or online")) { Icon(Icons.AutoMirrored.Rounded.ArrowForward, null) }
             }
         }
         EtheriaCard(Modifier.fillMaxWidth().clickable { state.go(Screen.LORE) }) {

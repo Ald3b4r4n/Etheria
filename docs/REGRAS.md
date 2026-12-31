@@ -245,9 +245,18 @@ lugares, ações, textos, itens e condições vêm dos arquivos do jogo ([FORMAT
   corrigida ao ler.
 - O bando de mercenários 34 cita uma tropa que não existe nas regras do jogo; ela é ignorada.
 
+## Mapas do editor
+
+- Um mapa só de terreno, minas e feras vale como os do jogo: qualquer raça, em qualquer lugar. Se ele traz tropas ou
+  construções com dono, ou acontecimentos, cada lado fica no lugar que o mapa manda. Quem joga
+  sozinho é o primeiro; em rede, cada um escolhe o seu.
+- O lado que já tem castelo no mapa começa nele, com os dois construtores, e não ganha outro.
+- Na batalha avulsa e em rede ainda dá para trocar a raça, o time e os recursos de cada lado.
+- São até seis lados por mapa, o limite do formato original.
+- A mensagem de um acontecimento é o texto escrito no mapa, igual para todos, sem tradução.
+
 ## Diferenças conhecidas
 
-- Não há editor de mapas.
 - A força das magias, os efeitos especiais e a inteligência da máquina são implementações próprias. Fogo, raios, explosões e
   magias são calculados na placa de vídeo ([`fx.frag`](../engine/shaders/fx.frag)); a opção **Efeitos** volta aos
   desenhos do jogo onde eles existem.

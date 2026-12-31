@@ -10,14 +10,17 @@ import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Terrain
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.ui.graphics.vector.ImageVector
 import io.github.ald3b4r4n.etheria.core.Battle
 import io.github.ald3b4r4n.etheria.core.Catalog
+import io.github.ald3b4r4n.etheria.core.GameMap
 import io.github.ald3b4r4n.etheria.core.Hero
 import io.github.ald3b4r4n.etheria.core.HeroBook
 import io.github.ald3b4r4n.etheria.core.IniFile
 import io.github.ald3b4r4n.etheria.core.Language
+import io.github.ald3b4r4n.etheria.core.MapFile
 import io.github.ald3b4r4n.etheria.core.RandomMap
 import io.github.ald3b4r4n.etheria.core.SavedGame
 import io.github.ald3b4r4n.etheria.core.Tutorial
@@ -39,6 +42,7 @@ enum class Screen(private val pt: String, private val es: String, private val en
     HOME("Início", "Inicio", "Home", Icons.Rounded.Castle),
     CAMPAIGN("Campanha", "Campaña", "Campaign", Icons.Rounded.Explore),
     BATTLE("Batalha", "Batalla", "Battle", Icons.Rounded.Map),
+    MAPS("Mapas", "Mapas", "Maps", Icons.Rounded.Terrain),
     NETWORK("Em rede", "En red", "Online", Icons.Rounded.Groups),
     HERO("Herói", "Héroe", "Hero", Icons.Rounded.Shield),
     SAVES("Saves", "Partidas", "Saves", Icons.Rounded.Save),
@@ -50,13 +54,13 @@ enum class Screen(private val pt: String, private val es: String, private val en
     val label: String get() = tr(pt, es, en)
 
     /** Onde falta espaço, a tela sai da barra e abre pelo Início. */
-    val spare: Boolean get() = this == NETWORK || this == LORE || this == KEYS
+    val spare: Boolean get() = this == MAPS || this == NETWORK || this == LORE || this == KEYS
 }
 
 /** Como terminou a última partida (result.ini, escrito pelo motor). */
 data class LastResult(val won: Boolean, val map: String, val seconds: Int, val kills: Int, val lost: Int, val tutorial: Boolean = false)
 
-class AppState(val platform: Platform, scope: CoroutineScope) {
+class AppState(val platform: Platform, private val scope: CoroutineScope) {
     val updater = Updater(platform, scope)
     private val work = platform.workspace
 
@@ -75,6 +79,10 @@ class AppState(val platform: Platform, scope: CoroutineScope) {
     /** Batalhas interrompidas das campanhas, com o número de cada campanha. */
     private val _campaignSaves = MutableStateFlow(work.saves.campaign())
     val campaignSaves: StateFlow<List<Pair<Int, SavedGame>>> = _campaignSaves.asStateFlow()
+
+    /** Os mapas que o jogador fez ou trouxe, e os que só têm rascunho. */
+    private val _maps = MutableStateFlow<List<GameMap>>(emptyList())
+    val maps: StateFlow<List<GameMap>> = _maps.asStateFlow()
 
     private val _result = MutableStateFlow<LastResult?>(null)
     val result: StateFlow<LastResult?> = _result.asStateFlow()
@@ -137,6 +145,7 @@ class AppState(val platform: Platform, scope: CoroutineScope) {
         campaign.reload()
         online.returned()
         listSaves()
+        listMaps()
         val r = IniFile(work.result)
         // O resultado de uma batalha da campanha é dela, não da tela inicial; o do tutorial é daqui.
         val tutorial = r.string("campaign") == Tutorial.SLOT
@@ -150,6 +159,7 @@ class AppState(val platform: Platform, scope: CoroutineScope) {
 
     fun go(screen: Screen) {
         if (screen == Screen.SAVES) listSaves()
+        if (screen == Screen.MAPS || screen == Screen.BATTLE) listMaps()
         _screen.value = screen
     }
 
@@ -169,19 +179,21 @@ class AppState(val platform: Platform, scope: CoroutineScope) {
         val next = change(_battle.value)
         _battle.value = next
         platform.settings.battle = next
+        val own = _maps.value.firstOrNull { it.file.equals(next.map, true) }
+        if (own != null) platform.settings.set(MAP_MARK, own.mark)
     }
 
-    /** A partida guardada, ajustada ao mapa escolhido (ou a um mapa para dois, se ainda não houver). */
-    fun battleFor(catalog: Catalog): Battle {
+    /** A partida guardada, ajustada ao mapa escolhido (ou a um mapa para dois, se ainda não houver, ou se ele for para menos de [least]). */
+    fun battleFor(catalog: Catalog, least: Int = 1): Battle {
         val b = _battle.value
         if (b.isRandom) return b.fit(RandomMap.PLAYERS)
-        val map = catalog.map(b.map) ?: catalog.maps.firstOrNull { it.name.equals("The Hill", true) } ?: catalog.maps.first()
-        return b.copy(map = map.file).fit(map.players)
+        val map = catalog.map(b.map)?.takeIf { it.players >= least } ?: catalog.maps.firstOrNull { it.name.equals("The Hill", true) } ?: catalog.maps.first()
+        return b.copy(map = map.file).fit(map.players, map.least)
     }
 
     fun startBattle(catalog: Catalog) {
         val b = battleFor(catalog)
-        if (!b.valid) {
+        if (!b.ready(catalog.map(b.map))) {
             toast(tr("Coloque pelo menos dois times na batalha.", "Pon al menos dos equipos en la batalla.", "Put at least two teams in the battle."))
             return
         }
@@ -233,6 +245,56 @@ class AppState(val platform: Platform, scope: CoroutineScope) {
             IniFile(work.match).apply { set("portrait", portrait) }.save()
             platform.play()
         }.onFailure { toast(it.message ?: tr("Não foi possível iniciar o jogo", "No se pudo iniciar el juego", "Could not start the game")) }.isSuccess
+    }
+
+    // ---- mapas do jogador
+
+    /** Relê a pasta dos mapas: o editor pode ter mudado algum, até o da batalha que está montada ou o da sala aberta. */
+    private fun listMaps() {
+        val now = work.maps.list()
+        if (now != _maps.value) {
+            _maps.value = now
+            online.mapsChanged()
+        }
+        val catalog = (platform.dataState.value as? DataState.Ready)?.catalog ?: return
+        val map = now.firstOrNull { it.fixed && it.own != null && it.file.equals(_battle.value.map, true) } ?: return
+        if (map.mark != platform.settings.string(MAP_MARK, "")) updateBattle { it.on(map, catalog) }
+    }
+
+    /** Mexe na pasta dos mapas fora da linha da tela e relê a lista. */
+    private fun onMaps(work: () -> Unit) {
+        scope.launch {
+            withContext(Dispatchers.IO) { runCatching(work) }.onFailure { toast(it.message ?: "maps") }
+            listMaps()
+        }
+    }
+
+    fun editMap(m: GameMap) = launch(_hero.value.portrait, needsHero = false) { work.writeEdit(m.file) }
+
+    /** Abre o editor num mapa que ainda não existe; ele só entra na lista depois de gravado, ou se ficar em rascunho. */
+    fun newMap(title: String, from: String, size: Int, ground: Char) {
+        val name = MapFile.titled(title).ifEmpty { tr("Mapa sem nome", "Mapa sin nombre", "Untitled map") }
+        launch(_hero.value.portrait, needsHero = false) { work.writeEdit("@" + work.maps.name(name), name, from, size, ground) }
+    }
+
+    fun playMap(m: GameMap) {
+        val catalog = (platform.dataState.value as? DataState.Ready)?.catalog ?: return
+        updateBattle { it.on(m, catalog) }
+        go(Screen.BATTLE)
+    }
+
+    fun renameMap(m: GameMap, title: String) = onMaps { work.maps.rename(m, title) }
+    fun duplicateMap(m: GameMap) = onMaps { work.maps.duplicate(m, MapFile.titled(m.name.take(MapFile.TITLE - 8) + tr(" (cópia)", " (copia)", " (copy)"))) }
+    fun deleteMap(m: GameMap) = onMaps { work.maps.delete(m) }
+    fun dropDraft(m: GameMap) = onMaps { work.maps.dropDraft(m) }
+
+    fun importMap() = platform.importMap { error ->
+        if (error != null) toast(error)
+        listMaps()
+    }
+
+    fun exportMap(m: GameMap) {
+        platform.exportFile(m.own ?: return, m.file.drop(1)) { error -> toast(error ?: tr("Mapa copiado", "Mapa copiado", "Map copied")) }
     }
 
     private fun listSaves() {
@@ -301,5 +363,8 @@ class AppState(val platform: Platform, scope: CoroutineScope) {
     private companion object {
         /** A abertura já passou desde que o programa foi aberto (a tela do Android pode ser refeita). */
         var opened = false
+
+        /** A marca do mapa do jogador escolhido para a batalha, para saber se o editor mexeu nele. */
+        const val MAP_MARK = "battleMap"
     }
 }

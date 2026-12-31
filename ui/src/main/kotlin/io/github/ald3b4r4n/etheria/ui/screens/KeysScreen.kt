@@ -29,7 +29,7 @@ fun KeysScreen(state: AppState) {
     val desktop = state.platform.isDesktop
     Page(1000.dp) {
         Muted(tr("Durante a partida, a mesma lista está em Opções, na aba Atalhos.", "Durante la partida, la misma lista está en Opciones, en la pestaña Atajos.", "During a game, the same list is in Options, under the Shortcuts tab."))
-        (if (desktop) mouseHints() + touchHints() else touchHints() + mouseHints()).forEach { g ->
+        (if (desktop) mouseHints() + editorHints() + touchHints() else touchHints() + mouseHints() + editorHints()).forEach { g ->
             SectionTitle(g.title)
             HintCard(g.hints)
         }
@@ -93,6 +93,17 @@ private fun mouseHints() = listOf(
             Hint("Enter", tr("em rede, conversa: com Ctrl fala só aos aliados, com Shift aos inimigos", "en red, conversación: con Ctrl habla solo a los aliados, con Shift a los enemigos", "online, chat: with Ctrl only allies hear it, with Shift the enemies")),
             Hint("F10 · F11", tr("trapaças e tela cheia", "trucos y pantalla completa", "cheats and full screen")),
         ),
+    ),
+)
+
+/** O editor também mostra a lista dele no menu, em "Como usar". */
+private fun editorHints() = HintGroup(
+    tr("Editor de mapas", "Editor de mapas", "Map editor"),
+    listOf(
+        Hint(tr("Botões do mouse", "Botones del ratón", "Mouse buttons"), tr("o esquerdo usa a ferramenta, o direito apaga ou copia o que está ali, o do meio arrasta a vista", "el izquierdo usa la herramienta, el derecho borra o copia lo que hay ahí, el central arrastra la vista", "left uses the tool, right erases or picks up what is there, middle drags the view")),
+        Hint("1…9 · 0 · [ ]", tr("a ferramenta e o tamanho do pincel", "la herramienta y el tamaño del pincel", "the tool and the brush size")),
+        Hint("Ctrl + Z · Y · S", tr("desfaz, refaz e grava", "deshace, rehace y guarda", "undo, redo and save")),
+        Hint("G · T", tr("mostra onde não se passa; testa o mapa numa partida", "muestra por dónde no se pasa; prueba el mapa en una partida", "shows where nobody can walk; tests the map in a match")),
     ),
 )
 

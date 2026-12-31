@@ -1,5 +1,29 @@
 # Mudanças
 
+## [0.17.0]
+
+**Editor de mapas**
+
+- Tela **Mapas**: comece de um campo vazio, de um mapa sorteado ou de um mapa do jogo, no celular ou no PC. Há quatro
+  tamanhos, de 64 a 256 células.
+- 15 terrenos, com as bordas acertadas sozinhas, e mais estradas, muretas, pontes, montanhas e ruínas.
+- Enfeites, construções, tropas de todas as raças, feras e baús. Cada lado tem raça, time, recursos e a máquina no nível
+  que você quiser.
+- **Acontecimentos**: uma condição (tempo, chegada a um lugar, morte, construção…) e até quatro efeitos, como
+  mensagens, reforços, contagens, vitória e derrota. São os mesmos dos mapas da campanha.
+- **Conferir o mapa** aponta o que impede ou atrapalha a partida, e **Testar** joga nele e volta ao editor.
+- Desfazer e refazer, cópia automática a cada minuto e a lista de atalhos em **Atalhos**.
+- Os mapas ficam em arquivos `.SCN`, o formato do jogo original. Dá para trazer e levar mapas entre aparelhos.
+- Seus mapas aparecem na batalha avulsa e em rede. Quem entra na sala sem o mapa o recebe do anfitrião.
+
+**Partida**
+
+- A neve mostra o desenho dela: antes, o brilho das luzes a deixava quase toda em branco puro.
+- A partida salva num mapa seu guarda uma cópia dele, e abre mesmo que o mapa mude ou seja apagado.
+- Um lado que já tem castelo no mapa não ganha outro. Isso muda duas batalhas da campanha, Kalpaxotl e Lunarion, que
+  tinham um castelo repetido.
+- Em rede é preciso que todos tenham a 0.17.0.
+
 ## [0.16.0]
 
 **Jogo em rede**

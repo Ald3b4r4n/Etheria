@@ -1,6 +1,7 @@
 #include "data/scenario.h"
 
 namespace {
+constexpr size_t kTriggerSize = 1196, kEffectSize = 284, kTriggers = 128; // bloco EVSH
 template <class F> bool chunks(const Bytes &d, F f)
 {
 	size_t p = 0;
@@ -13,15 +14,14 @@ template <class F> bool chunks(const Bytes &d, F f)
 	return p == d.size();
 }
 
-/// 128 registros de 1196 bytes; o primeiro repete os termos de vitória e fica de fora.
+/// 128 registros; o primeiro repete os termos de vitória e fica de fora.
 void readTriggers(const u8 *b, size_t n, std::vector<MapTrigger> &out)
 {
-	constexpr size_t kSize = 1196, kEffect = 284;
 	// Só valem os primeiros, tantos quantos estão marcados como em uso; o resto é sobra de edição.
 	size_t used = 0;
-	for (size_t i = 0; (i + 1) * kSize <= n; i++) used += b[i * kSize + 1193] == 1;
+	for (size_t i = 0; (i + 1) * kTriggerSize <= n; i++) used += b[i * kTriggerSize + 1193] == 1;
 	for (size_t i = 1; i < used; i++) {
-		const u8 *r = b + i * kSize;
+		const u8 *r = b + i * kTriggerSize;
 		if (!rd32(r + 1152)) continue;
 		MapTrigger t;
 		t.side = rds16(r), t.cond = rds16(r + 2), t.amount = rds16(r + 4);
@@ -29,7 +29,7 @@ void readTriggers(const u8 *b, size_t n, std::vector<MapTrigger> &out)
 		t.needs = rd16(r + 12), t.radius = rds16(r + 14), t.repeat = rd16(r + 1158), t.every = std::max<u16>(1, rd16(r + 1182));
 		t.x = i16(rd32(r + 1184)), t.y = i16(rd32(r + 1188));
 		for (size_t k = 0; k < 4; k++) {
-			const u8 *e = r + 16 + k * kEffect;
+			const u8 *e = r + 16 + k * kEffectSize;
 			MapEffect &f = t.effects[k];
 			f.on = rd16(e) != 0, f.who = rds16(e + 2), f.side = rds16(e + 4), f.type = rds16(e + 6), f.p1 = rds16(e + 8), f.p2 = rds16(e + 10);
 			f.p3 = i32(rd32(e + 12)), f.code = Code(std::string_view(reinterpret_cast<const char *>(e + 12), 4));
@@ -41,11 +41,51 @@ void readTriggers(const u8 *b, size_t n, std::vector<MapTrigger> &out)
 	}
 }
 
-struct Ground {
-	bool large = false;
-	Bytes ter;
-};
+void put16(Bytes &b, size_t at, int v) { b[at] = u8(v), b[at + 1] = u8(v >> 8); }
+void put32(Bytes &b, size_t at, i64 v)
+{
+	for (size_t i = 0; i < 4; i++) b[at + i] = u8(v >> (8 * i));
+}
+void putCode(Bytes &b, size_t at, Code c) { put32(b, at, c.v); }
+void putText(Bytes &b, size_t at, size_t room, const std::string &s)
+{
+	const std::string t = utf8ToLatin1(s);
+	for (size_t i = 0; i < t.size() && i + 1 < room; i++) b[at + i] = u8(t[i]);
+}
+void putChunk(Bytes &out, const char *tag, const Bytes &body)
+{
+	const size_t at = out.size();
+	out.resize(at + 8);
+	memcpy(&out[at], tag, 4);
+	put32(out, at + 4, i64(body.size() + 8));
+	out.insert(out.end(), body.begin(), body.end());
+}
 } // namespace
+
+const Pieces::Ground &Pieces::ground(Code c)
+{
+	auto [it, fresh] = grounds_.try_emplace(c);
+	if (fresh) {
+		it->second.ter = vfs.read(c.str() + ".TER");
+		const Bytes bmp = vfs.read(c.str() + ".BMP");
+		it->second.large = bmp.size() > 26 && rd32(&bmp[18]) > u32(kTileW);
+	}
+	return it->second;
+}
+
+const Bytes &Pieces::feature(Code c)
+{
+	auto [it, fresh] = features_.try_emplace(c);
+	if (fresh) it->second = vfs.read(c.str() + ".FEA");
+	return it->second;
+}
+
+int Pieces::kind(const MapTile &t, int x, int y)
+{
+	const Ground &g = ground(t.code);
+	const size_t at = 4 + size_t(((x + (g.large ? t.qx * 10 : 0)) * 20 + y + (g.large ? t.qy * 10 : 0)) * 4);
+	return at + 4 > g.ter.size() ? -1 : rd16(&g.ter[at]) >> 8;
+}
 
 bool loadScenarioHeader(const Bytes &d, Scenario &o)
 {
@@ -79,14 +119,16 @@ bool loadScenarioHeader(const Bytes &d, Scenario &o)
 	return ok && head;
 }
 
-namespace {
-void buildCells(const Vfs &vfs, Scenario &o);
-}
-
 bool loadScenario(const Vfs &vfs, const std::string &file, Scenario &o)
 {
 	if (RandomMap r; RandomMap::parse(file, r)) return buildRandomMap(vfs, r, o);
-	Bytes d = vfs.read(file);
+	if (!readScenario(vfs, file, vfs.read(file), o)) return false;
+	if (file[0] == '@') packSides(o);
+	return true;
+}
+
+bool readScenario(const Vfs &vfs, const std::string &file, const Bytes &d, Scenario &o)
+{
 	o = {};
 	o.file = file;
 	if (!loadScenarioHeader(d, o)) return false;
@@ -108,7 +150,8 @@ bool loadScenario(const Vfs &vfs, const std::string &file, Scenario &o)
 		}
 		auto *list = tag == "FTRH" ? &o.features : tag == "BLDH" ? &o.buildings : tag == "ARMH" ? &o.armies : tag == "ITMH" ? &o.chests : tag == "EFFH" ? &o.effects : nullptr;
 		if (list == &o.effects && n >= 28) { // o nome do efeito ocupa os 20 primeiros bytes
-			list->push_back({ Code(std::string_view(reinterpret_cast<const char *>(b), 4)), i32(rd32(b + 20)) / kCellW, i32(rd32(b + 24)) / kCellH, kNoSide });
+			const char *s = reinterpret_cast<const char *>(b);
+			list->push_back({ Code(std::string_view(s, 4)), i32(rd32(b + 20)) / kCellW, i32(rd32(b + 24)) / kCellH, kNoSide, latin1ToUtf8(std::string_view(s, strnlen(s, 20))) });
 			return;
 		}
 		if (!list || n < 24) return;
@@ -121,26 +164,25 @@ bool loadScenario(const Vfs &vfs, const std::string &file, Scenario &o)
 		list->push_back(m);
 	});
 	if (o.tiles.empty()) return false;
-	buildCells(vfs, o);
+	if (file[0] == '@') { // dos jogadores, e talvez de outro aparelho: o que estiver fora do mapa não entra
+		for (auto *list : { &o.features, &o.buildings, &o.armies, &o.chests, &o.effects })
+			std::erase_if(*list, [&](const MapObject &m) { return m.cx < 0 || m.cy < 0 || m.cx >= o.w || m.cy >= o.h; });
+		for (MapStart &s : o.starts) s.active = s.active && s.cx < o.w && s.cy < o.h;
+		o.starts.resize(std::min<size_t>(o.starts.size(), 6));
+	}
+	Pieces p(vfs);
+	buildCells(p, o);
 	return true;
 }
 
-namespace {
 /// O que é livre, água e pedra em cada célula, a partir do terreno e das decorações.
-void buildCells(const Vfs &vfs, Scenario &o)
+void buildCells(Pieces &p, Scenario &o)
 {
 	o.cells.assign(size_t(o.w * o.h), kRock);
-	std::unordered_map<Code, Ground> grounds;
 	for (int ty = 0; ty < o.tilesH; ty++)
 		for (int tx = 0; tx < o.tilesW; tx++) {
 			MapTile &t = o.tiles[size_t(ty * o.tilesW + tx)];
-			auto [it, fresh] = grounds.try_emplace(t.code);
-			if (fresh) {
-				it->second.ter = vfs.read(t.code.str() + ".TER");
-				Bytes bmp = vfs.read(t.code.str() + ".BMP");
-				it->second.large = bmp.size() > 26 && rd32(&bmp[18]) > u32(kTileW);
-			}
-			const Ground &g = it->second;
+			const Pieces::Ground &g = p.ground(t.code);
 			if (!g.large) t.qx = t.qy = 0;
 			for (int y = 0; y < 10; y++)
 				for (int x = 0; x < 10; x++) {
@@ -153,11 +195,8 @@ void buildCells(const Vfs &vfs, Scenario &o)
 					o.cells[size_t(cy * o.w + cx)] = liquid ? kWater : pass ? kFree : kRock;
 				}
 		}
-	std::unordered_map<Code, Bytes> feas;
 	for (const MapObject &m : o.features) {
-		auto [it, fresh] = feas.try_emplace(m.code);
-		if (fresh) it->second = vfs.read(m.code.str() + ".FEA");
-		const Bytes &f = it->second;
+		const Bytes &f = p.feature(m.code);
 		if (f.size() < 0x3C) continue;
 		int w = f[0x18], h = f[0x19], left = baseLeft(m.cx, w);
 		for (int y = 0; y < h && y < 16; y++) {
@@ -170,6 +209,105 @@ void buildCells(const Vfs &vfs, Scenario &o)
 	}
 }
 
+bool sameMap(const Scenario &a, const Scenario &b)
+{
+	return a.name == b.name && a.w == b.w && a.h == b.h && a.starts == b.starts && a.tiles == b.tiles && a.features == b.features && a.buildings == b.buildings && a.armies == b.armies && a.chests == b.chests && a.effects == b.effects && a.triggers == b.triggers;
+}
+
+void packSides(Scenario &m)
+{
+	std::array<int, 7> now;
+	now.fill(kNoSide);
+	std::vector<MapStart> sides;
+	for (size_t i = 0; i < m.starts.size() && i < 6; i++)
+		if (m.starts[i].active) now[i] = int(sides.size()), sides.push_back(m.starts[i]);
+	m.starts = std::move(sides), m.players = int(m.starts.size());
+	const auto turn = [&](auto side) { return decltype(side)(side >= 0 && side < 6 ? now[size_t(side)] : side); };
+	for (auto *list : { &m.buildings, &m.armies })
+		for (MapObject &b : *list) b.side = b.side < 0 || b.side > kNoSide ? kNoSide : turn(b.side);
+	for (MapTrigger &t : m.triggers) {
+		t.side = turn(t.side);
+		if (trig::argIsSide(t.cond)) t.arg = turn(t.arg);
+		for (MapEffect &e : t.effects) e.side = turn(e.side);
+	}
+}
+
+bool fixedSides(const Scenario &m)
+{
+	const auto owned = [](const MapObject &o) { return o.side >= 0 && o.side < kNoSide; };
+	return !m.triggers.empty() || std::any_of(m.buildings.begin(), m.buildings.end(), owned) || std::any_of(m.armies.begin(), m.armies.end(), owned);
+}
+
+Bytes saveScenario(const Scenario &m)
+{
+	Bytes out, b(344);
+	memcpy(b.data(), "WARLORDS 3.00", 13);
+	putText(b, 0x20, 0x20, m.name);
+	put32(b, 0x40, m.players), put32(b, 0x44, m.w), put32(b, 0x48, m.h);
+	put16(b, 0x116, 0x100), put16(b, 0x11C, 0x100), put16(b, 0x126, 5), put16(b, 0x12C, 1), put16(b, 0x142, 0x100), put16(b, 0x144, 0x101);
+	putChunk(out, "SCNH", b);
+	b.assign(44 * 7, 0);
+	for (size_t i = 0; i < 7; i++) {
+		const MapStart s = i < m.starts.size() && i < 6 ? m.starts[i] : MapStart { false, 0, -1, -1 };
+		const size_t at = i * 44;
+		put16(b, at, s.active), put16(b, at + 2, s.race), put16(b, at + 8, s.team), put16(b, at + 10, s.noHero), put16(b, at + 12, s.resources);
+		put16(b, at + 16, s.ai), put16(b, at + 18, s.noRetinue);
+		put32(b, at + 0x14, s.active ? s.cx : -1), put32(b, at + 0x18, s.active ? s.cy : -1);
+	}
+	putChunk(out, "SIDH", b);
+	b.assign(128 * 128 * 3, 0);
+	for (size_t i = 0; i < 128 * 128 && i * 3 + 2 < m.minimap.size(); i++)
+		for (size_t c = 0; c < 3; c++) b[i * 3 + 2 - c] = m.minimap[i * 3 + c];
+	putChunk(out, "SM24", b);
+	b.assign(m.tiles.size() * 16, 0);
+	for (size_t i = 0; i < m.tiles.size(); i++) {
+		const MapTile &t = m.tiles[i];
+		putCode(b, i * 16, t.code), put16(b, i * 16 + 6, t.qx | t.qy << 1), put16(b, i * 16 + 8, 0x100);
+	}
+	putChunk(out, "MAPH", b);
+	// Todos guardam a posição em pixels, no meio da célula.
+	const auto spot = [&](size_t at, const MapObject &o) { put32(b, at, o.cx * kCellW + kCellW / 2), put32(b, at + 4, o.cy * kCellH + kCellH / 2); };
+	for (const MapObject &o : m.features) b.assign(24, 0), putCode(b, 0, o.code), spot(16, o), putChunk(out, "FTRH", b);
+	for (const MapObject &o : m.buildings) {
+		b.assign(152, 0), putCode(b, 0, o.code), spot(16, o);
+		put16(b, 0x1A, 1), put16(b, 0x44, 10), put16(b, 0x64, o.side), put32(b, 0x90, 0xFFFFFFFF);
+		putChunk(out, "BLDH", b);
+	}
+	for (const MapObject &o : m.armies) {
+		b.assign(152, 0), putCode(b, 0, o.code), spot(8, o);
+		put16(b, 4, 6), put16(b, 0x18, 2), put16(b, 0x62, 1), put16(b, 0x64, 1), put16(b, 0x86, 1), put16(b, 0x94, o.side);
+		putChunk(out, "ARMH", b);
+	}
+	for (const MapObject &o : m.chests) b.assign(104, 0), memcpy(b.data(), "IMAP", 4), put16(b, 8, 4), spot(16, o), putChunk(out, "ITMH", b);
+	for (const MapObject &o : m.effects) {
+		b.assign(28, 0);
+		putText(b, 0, 20, o.name.empty() ? o.code.str() : o.name), spot(20, o);
+		putChunk(out, "EFFH", b);
+	}
+	if (!m.triggers.empty()) {
+		b.assign(kTriggers * kTriggerSize, 0);
+		b[1193] = 1; // o primeiro é dos termos de vitória
+		for (size_t i = 0; i + 1 < kTriggers && i < m.triggers.size(); i++) {
+			const MapTrigger &t = m.triggers[i];
+			const size_t r = (i + 1) * kTriggerSize;
+			b[r + 1193] = 1, put32(b, r + 1152, 1);
+			put16(b, r, t.side), put16(b, r + 2, t.cond), put16(b, r + 4, t.amount), put32(b, r + 8, t.arg);
+			put16(b, r + 12, t.needs), put16(b, r + 14, t.radius), put16(b, r + 1158, t.repeat), put16(b, r + 1182, t.every);
+			put32(b, r + 1184, t.x), put32(b, r + 1188, t.y);
+			for (size_t k = 0; k < t.effects.size(); k++) {
+				const MapEffect &f = t.effects[k];
+				const size_t e = r + 16 + k * kEffectSize;
+				put16(b, e, f.on), put16(b, e + 2, f.who), put16(b, e + 4, f.side), put16(b, e + 6, f.type), put16(b, e + 8, f.p1), put16(b, e + 10, f.p2);
+				put32(b, e + 12, f.p3), putText(b, e + 16, 260, f.text), put32(b, e + 276, f.x), put32(b, e + 280, f.y);
+			}
+		}
+		putChunk(out, "EVSH", b);
+	}
+	putChunk(out, "ENDX", {});
+	return out;
+}
+
+namespace {
 // ---------------------------------------------------------------- mapas aleatórios
 
 /// Bloco de 3x3 quadrantes (30x30 células) com as decorações dele.
@@ -217,15 +355,7 @@ bool RandomMap::parse(const std::string &f, RandomMap &r)
 bool buildRandomMap(const Vfs &vfs, const RandomMap &r, Scenario &o)
 {
 	std::vector<Chunk> set;
-	std::unordered_map<Code, std::pair<Bytes, bool>> grounds;
-	auto ground = [&](Code c) -> const std::pair<Bytes, bool> & {
-		auto [it, fresh] = grounds.try_emplace(c);
-		if (fresh) {
-			Bytes bmp = vfs.read(c.str() + ".BMP");
-			it->second = { vfs.read(c.str() + ".TER"), bmp.size() > 26 && rd32(&bmp[18]) > u32(kTileW) };
-		}
-		return it->second;
-	};
+	Pieces pieces(vfs);
 	for (const char *const *fam = families(r.terrain); *fam; fam++)
 		for (int i = 0; i < 90; i++) {
 			Bytes d = vfs.read(std::string(*fam) + std::to_string(i) + ".GOM");
@@ -236,7 +366,7 @@ bool buildRandomMap(const Vfs &vfs, const RandomMap &r, Scenario &o)
 				int q = rd16(&d[size_t(40 + k * 2)]);
 				MapTile &t = c.tiles[size_t(k)];
 				t = { Code(std::string_view(reinterpret_cast<const char *>(&d[size_t(4 + k * 4)]), 4)), u8(q & 1), u8(q >> 1 & 1) };
-				const auto &[ter, large] = ground(t.code);
+				const auto &[ter, large] = pieces.ground(t.code);
 				if (!large) t.qx = t.qy = 0;
 				for (int y = 0; y < 10 && ok; y++)
 					for (int x = 0; x < 10 && ok; x++) {
@@ -315,7 +445,7 @@ bool buildRandomMap(const Vfs &vfs, const RandomMap &r, Scenario &o)
 					o.features.push_back(m);
 				}
 			}
-		buildCells(vfs, o);
+		buildCells(pieces, o);
 		for (auto [x, y] : homes) o.starts.push_back({ true, 0, x * 30 + 15, y * 30 + 15 });
 
 		// Todos precisam se alcançar por terra.
@@ -397,9 +527,7 @@ bool buildRandomMap(const Vfs &vfs, const RandomMap &r, Scenario &o)
 		for (int x = 0; x < 128; x++) {
 			int cx = x * o.w / 128, cy = y * o.h / 128;
 			const MapTile &t = o.tiles[size_t(cy / 10 * o.tilesW + cx / 10)];
-			const Bytes &ter = grounds[t.code].first;
-			size_t at = 4 + size_t(((cx % 10 + t.qx * 10) * 20 + cy % 10 + t.qy * 10) * 4);
-			int kind = at + 4 <= ter.size() ? rd16(&ter[at]) >> 8 : 0;
+			const int kind = std::max(0, pieces.kind(t, cx % 10, cy % 10));
 			static const u32 tone[] = { 0x4E6B2A, 0x8A6A40, 0xC0A060, 0x2C5A86, 0x5A5048, 0xC04818, 0x55503C, 0x3C5A28, 0xDCE4EC, 0x100C10 };
 			u32 c = tone[std::clamp(kind, 0, 9)];
 			int k = o.cells[size_t(cy * o.w + cx)] == kRock ? 65 : 100;

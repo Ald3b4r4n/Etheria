@@ -297,7 +297,14 @@ bool World::start(const Rules &r, const Scenario &map, const GameSetup &setup)
 		for (auto &[id, side] : owned)
 			if (Ent *b = side == i ? get(id) : nullptr) changeOwner(*b, i), refresh(*b, true);
 		const MapStart &at0 = map.starts[size_t(spot)];
-		if (setup.castles) {
+		const Ent *own = nullptr; // o castelo que o mapa já dá ao lado
+		for (auto &[id, side] : owned)
+			if (const Ent *b = side == i && setup.castles ? get(id) : nullptr; b && !own && this->build(*b).keep) own = b;
+		if (own) {
+			const BuildDef &b = this->build(*own);
+			p.startX = own->cx, p.startY = std::min(h - 2, own->cy + b.h + 1);
+			for (int k = 0; k < 2 && p.mind != Mind::Still; k++) spawnUnit(r.builderOf(p.race), i, p.startX - 2 + k * 2, p.startY);
+		} else if (setup.castles) {
 			Code keep = r.keepOf(p.race);
 			const BuildDef &b = r.builds[size_t(r.build(keep))];
 			int kx = std::clamp(at0.cx, b.w, w - b.w - 1), ky = std::clamp(at0.cy - b.h / 2, 1, h - b.h - 3);

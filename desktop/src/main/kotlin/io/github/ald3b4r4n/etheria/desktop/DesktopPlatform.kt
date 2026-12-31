@@ -122,14 +122,14 @@ class DesktopPlatform(gameArgument: String?, private val window: () -> Frame?) :
         val game = File(folder)
         if (!GameFolder.isGame(game)) return DataState.Failed(tr("A pasta do jogo não está mais lá: $folder", "La carpeta del juego ya no está: $folder", "The game folder is no longer there: $folder"))
         val stamp = "$appVersion $folder ${workspace.mods.stamp()}"
-        var catalog = if (catalogStamp.isFile && catalogStamp.readText() == stamp) Catalog.load(catalogDir) else null
+        var catalog = if (catalogStamp.isFile && catalogStamp.readText() == stamp) Catalog.load(catalogDir, workspace.maps) else null
         if (catalog == null) {
             state.value = DataState.Working(tr("Lendo mapas e raças", "Leyendo mapas y razas", "Reading maps and races"), folder, null)
             if (!engine.isFile) throw IOException(tr("Motor não encontrado: $engine", "Motor no encontrado: $engine", "Engine not found: $engine"))
             catalogDir.deleteRecursively()
             catalogDir.mkdirs()
             val code = engine("--data", folder, "--user", workspace.user.absolutePath, "--export-catalog", catalogDir.absolutePath).start().waitFor()
-            catalog = Catalog.load(catalogDir)
+            catalog = Catalog.load(catalogDir, workspace.maps)
             if (code != 0 || catalog == null) {
                 val why = IniFile(File(catalogDir, "error.ini")).string("error", "$code")
                 return DataState.Failed(tr("Os arquivos do jogo não foram reconhecidos: $why", "No se reconocieron los archivos del juego: $why", "The game files were not recognised: $why"))
@@ -167,15 +167,21 @@ class DesktopPlatform(gameArgument: String?, private val window: () -> Frame?) :
         state.value = DataState.Missing
     }
 
-    override fun installMod(done: (String?) -> Unit) = SwingUtilities.invokeLater {
-        val dialog = FileDialog(window(), "Mod (.zip)", FileDialog.LOAD).apply {
-            file = "*.zip"
+    /** A janela do sistema para abrir ou gravar um arquivo; [use] recebe o escolhido, e [done], o motivo se ele falhar. */
+    private fun ask(title: String, mode: Int, name: String, done: (String?) -> Unit, use: (File) -> Unit) = SwingUtilities.invokeLater {
+        val dialog = FileDialog(window(), title, mode).apply {
+            file = name
             isVisible = true
         }
-        val zip = dialog.file?.let { File(dialog.directory, it) } ?: return@invokeLater
-        val error = runCatching { zip.inputStream().use { workspace.mods.install(zip.name, it) } }.exceptionOrNull()
-        done(error?.let { it.message ?: it.toString() })
+        val chosen = dialog.file?.let { File(dialog.directory, it) } ?: return@invokeLater
+        done(runCatching { use(chosen) }.exceptionOrNull()?.let { it.message ?: it.toString() })
     }
+
+    override fun installMod(done: (String?) -> Unit) = ask("Mod (.zip)", FileDialog.LOAD, "*.zip", done) { f -> f.inputStream().use { workspace.mods.install(f.name, it) } }
+
+    override fun importMap(done: (String?) -> Unit) = ask(tr("Mapa (.scn)", "Mapa (.scn)", "Map (.scn)"), FileDialog.LOAD, "*.scn", done) { f -> f.inputStream().use { workspace.maps.import(f.name, it) } }
+
+    override fun exportFile(file: File, name: String, done: (String?) -> Unit) = ask(tr("Levar o mapa", "Llevar el mapa", "Export the map"), FileDialog.SAVE, name, done) { file.copyTo(it, overwrite = true) }
 
     override fun play() {
         if (game?.isAlive == true) throw IOException(tr("A partida já está aberta", "La partida ya está abierta", "The game is already open"))

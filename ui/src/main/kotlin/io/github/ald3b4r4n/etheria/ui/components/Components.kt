@@ -73,6 +73,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import io.github.ald3b4r4n.etheria.core.Catalog
+import io.github.ald3b4r4n.etheria.core.GameMap
+import io.github.ald3b4r4n.etheria.core.MapFile
+import io.github.ald3b4r4n.etheria.core.MapShelf
 import io.github.ald3b4r4n.etheria.core.tr
 import io.github.ald3b4r4n.etheria.ui.Platform
 import io.github.ald3b4r4n.etheria.ui.theme.Brand
@@ -162,6 +165,11 @@ fun SwitchRow(title: String, subtitle: String?, checked: Boolean, onChange: (Boo
     }
 }
 
+/** Lista que abre por cima da tela, com o contorno que a separa do cartão de baixo. */
+@Composable
+fun Menu(open: Boolean, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) =
+    DropdownMenu(open, onClose, shape = CutCornerShape(6.dp), containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline), content = content)
+
 /** Botão pequeno que abre uma lista. */
 @Composable
 fun <T> Picker(text: String, options: List<Pair<T, String>>, onPick: (T) -> Unit) {
@@ -173,7 +181,7 @@ fun <T> Picker(text: String, options: List<Pair<T, String>>, onPick: (T) -> Unit
                 .clickable { open = true }.padding(horizontal = 10.dp, vertical = 10.dp),
             style = MaterialTheme.typography.labelMedium, maxLines = 1,
         )
-        DropdownMenu(open, { open = false }) {
+        Menu(open, { open = false }) {
             options.forEach { (v, label) ->
                 DropdownMenuItem({ Text(label) }, {
                     open = false
@@ -404,6 +412,20 @@ fun FullDialog(onDismiss: () -> Unit, maxWidth: Dp = 860.dp, content: @Composabl
 @Composable
 fun Framed(file: File?, size: Dp, modifier: Modifier = Modifier, border: Color = Brand.GoldDark, contentScale: ContentScale = ContentScale.Fit) =
     Framed(rememberImage(file), size, modifier, border, contentScale)
+
+/** O minimapa de [map]: o da cópia do jogo já vem pronto no catálogo; o de um mapa do jogador sai do arquivo dele. */
+@Composable
+fun MapImage(catalog: Catalog, map: GameMap, size: Dp, modifier: Modifier = Modifier) {
+    if (!map.mine) return Framed(catalog.mapImage(map), size, modifier, contentScale = ContentScale.FillBounds)
+    val platform = LocalPlatform.current
+    val file = map.own ?: catalog.shelf?.let { File(it.dir, map.file.drop(1) + MapShelf.DRAFT) }
+    val image by produceState<ImageBitmap?>(null, file, map.mark) {
+        value = withContext(Dispatchers.IO) {
+            ImageCache.get("*map:${map.mark}") { runCatching { MapFile.read(file!!.readBytes())?.picture()?.let { platform?.picture(it, MapFile.MINI, MapFile.MINI) } }.getOrNull() }
+        }
+    }
+    Framed(image, size, modifier, Brand.GoldDark, ContentScale.FillBounds)
+}
 
 /** O retrato do herói da raça: o recriado ou o da cópia do jogador, conforme a opção em Ajustes. */
 @Composable

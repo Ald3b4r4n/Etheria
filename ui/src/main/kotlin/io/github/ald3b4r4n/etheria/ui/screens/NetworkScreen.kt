@@ -42,6 +42,7 @@ import androidx.compose.material.icons.rounded.Login
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Terrain
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.WifiFind
 import androidx.compose.material3.Icon
@@ -96,6 +97,7 @@ import io.github.ald3b4r4n.etheria.ui.components.ConfirmDialog
 import io.github.ald3b4r4n.etheria.ui.components.EtheriaCard
 import io.github.ald3b4r4n.etheria.ui.components.FullDialog
 import io.github.ald3b4r4n.etheria.ui.components.GoldButton
+import io.github.ald3b4r4n.etheria.ui.components.GoldProgressBar
 import io.github.ald3b4r4n.etheria.ui.components.GoldProgressBar
 import io.github.ald3b4r4n.etheria.ui.components.Muted
 import io.github.ald3b4r4n.etheria.ui.components.OutlineButton
@@ -260,7 +262,8 @@ private fun Table(state: AppState, catalog: Catalog, lobby: Lobby, room: Room, t
     val rules by state.campaign.rules.collectAsState()
     val names = rules?.data?.battleNames.orEmpty()
     var picking by remember { mutableStateOf(false) }
-    val map = catalog.map(room.battle.map)
+    val map = room.map(catalog)
+    val own by state.maps.collectAsState()
     fun change(f: (Battle) -> Battle) {
         if (host?.setBattle(f) == false) state.toast(tr("Há mais jogadores na sala do que lugares nesse mapa.", "Hay más jugadores en la sala que lugares en ese mapa.", "The room has more players than that map has places."))
     }
@@ -270,7 +273,7 @@ private fun Table(state: AppState, catalog: Catalog, lobby: Lobby, room: Room, t
             MapSummary(catalog, names, map) { picking = true }
         } else GuestMap(catalog, names, room, map)
         Places(catalog, lobby, room)
-        if (host != null && !room.playing && map == null) RandomMapCard(room.battle, ::change)
+        if (host != null && !room.playing && room.battle.isRandom) RandomMapCard(room.battle, change = ::change)
         if (host != null && !room.playing) {
             EtheriaCard(Modifier.fillMaxWidth()) {
                 SwitchRow(
@@ -304,7 +307,7 @@ private fun Table(state: AppState, catalog: Catalog, lobby: Lobby, room: Room, t
         GoButton(lobby, room)
     }
     if (picking) FullDialog({ picking = false }) {
-        MapPicker(catalog, names, map, Modifier.fillMaxSize().padding(14.dp)) { m ->
+        MapPicker(catalog, own.filter { it.players > 1 }, names, room.battle.map, Modifier.fillMaxSize().padding(14.dp)) { m ->
             change { it.copy(map = m?.file ?: RandomMap.MAP) }
             picking = false
         }
@@ -363,10 +366,13 @@ private fun Header(state: AppState, lobby: Lobby, room: Room, tie: Tie) {
 
 @Composable
 private fun GuestMap(catalog: Catalog, names: Map<String, String>, room: Room, map: GameMap?) {
-    if (room.battle.isRandom || room.mapIn(catalog)) return MapSummary(catalog, names, map, null)
+    if (room.battle.isRandom || map != null) return MapSummary(catalog, names, map, null)
     EtheriaCard(Modifier.fillMaxWidth(), highlight = true) {
-        Column(Modifier.padding(16.dp)) {
-            CardHeader(
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (room.homemade) {
+                CardHeader(Icons.Rounded.Terrain, room.mapName, tr("Recebendo este mapa do anfitrião", "Recibiendo este mapa del anfitrión", "Getting this map from the host"))
+                GoldProgressBar(0f, indeterminate = true)
+            } else CardHeader(
                 Icons.Rounded.Close, gameName(room.mapName),
                 tr("Este mapa não existe na sua cópia do jogo, ou é outra versão dele. O anfitrião precisa escolher outro.", "Este mapa no existe en tu copia del juego, o es otra versión. El anfitrión tiene que elegir otro.", "This map is missing from your copy of the game, or it is a different version. The host has to pick another."), Brand.Red,
             )
@@ -458,7 +464,7 @@ private fun PlaceRow(catalog: Catalog, room: Room, i: Int, mine: Boolean, canClo
                         Muted(listOfNotNull(
                             title,
                             person?.let { p -> if (p.cls.isEmpty()) tr("herói nível ${p.level}", "héroe nivel ${p.level}", "level ${p.level} hero") else tr("${catalog.className(p.cls)} nível ${p.level}", "${catalog.className(p.cls)} nivel ${p.level}", "level ${p.level} ${catalog.className(p.cls)}") },
-                            person?.let { p -> if (!p.linked) tr("caiu", "desconectado", "disconnected") else if (!p.hasMap) tr("sem este mapa", "sin este mapa", "missing this map") else if (p.ping > 0) "${p.ping} ms" else null },
+                            person?.let { p -> if (!p.linked) tr("caiu", "desconectado", "disconnected") else if (!p.hasMap) if (room.homemade) tr("recebendo o mapa", "recibiendo el mapa", "getting the map") else tr("sem este mapa", "sin este mapa", "missing this map") else if (p.ping > 0) "${p.ping} ms" else null },
                         ).joinToString(" · "))
                     }
                 }
@@ -480,7 +486,7 @@ private fun GoButton(lobby: Lobby, room: Room) {
             null -> null
             Block.ALONE -> tr("Falta um adversário: espere alguém ou ponha o computador", "Falta un rival: espera a alguien o pon al ordenador", "An opponent is missing: wait for someone or add the computer")
             Block.ONE_TEAM -> tr("Todos estão no mesmo time", "Todos están en el mismo equipo", "Everyone is on the same team")
-            Block.NO_MAP -> tr("Alguém não tem este mapa", "Alguien no tiene este mapa", "Someone is missing this map")
+            Block.NO_MAP -> if (room.homemade) tr("Mandando o mapa a quem não tem", "Enviando el mapa a quien no lo tiene", "Sending the map to whoever is missing it") else tr("Alguém não tem este mapa", "Alguien no tiene este mapa", "Someone is missing this map")
             Block.NOT_READY -> tr("Esperando todos ficarem prontos", "Esperando que todos estén listos", "Waiting for everyone to be ready")
         }
         Column(whole, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {

@@ -428,8 +428,8 @@ void Game::panelMenu(Rect r)
 		{ bClose, 0, tr("Voltar ao jogo", "Back to game", "Volver al juego"), true },
 		{ bPanel, kGoals, tr("Objetivos", "Objectives", "Objetivos"), true },
 		{ bPanel, kAllies, tr("Aliados", "Allies", "Aliados"), hasAllies() },
-		{ bPanel, kSave, tr("Salvar", "Save", "Guardar"), !resultShown_ && !quest.on() && !net },
-		{ bPanel, kLoad, tr("Carregar", "Load", "Cargar"), !quest.on() && !net },
+		{ bPanel, kSave, tr("Salvar", "Save", "Guardar"), !resultShown_ && !quest.on() && !net && !trial },
+		{ bPanel, kLoad, tr("Carregar", "Load", "Cargar"), !quest.on() && !net && !trial },
 		{ bPanel, kChat, tr("Conversa", "Chat", "Charla"), online() },
 		{ bQuickSave, 0, tr("Salvar", "Save", "Guardar"), !resultShown_ && quest.on() },
 		{ bQuickLoad, 0, tr("Voltar ao salvo", "Load last save", "Volver a lo guardado"), !resultShown_ && quest.on() },
@@ -438,7 +438,7 @@ void Game::panelMenu(Rect r)
 		{ bPanel, kHelp, tr("Atalhos", "Shortcuts", "Atajos"), true },
 		{ bRestart, 0, tr("Recomeçar", "Restart", "Reiniciar"), canRestart },
 		{ bResign, 0, tr("Desistir", "Resign", "Rendirse"), !resultShown_ },
-		{ bQuit, 0, net ? tr("Sair da partida", "Leave the match", "Salir de la partida") : tr("Salvar e sair", "Save and quit", "Guardar y salir"), true },
+		{ bQuit, 0, trial ? tr("Voltar ao editor", "Back to the editor", "Volver al editor") : net ? tr("Sair da partida", "Leave the match", "Salir de la partida") : tr("Salvar e sair", "Save and quit", "Guardar y salir"), true },
 	};
 	int shown = 0;
 	for (const Row &w : rows) shown += w.show;
@@ -611,7 +611,7 @@ void Game::panelResult(Rect r)
 	const float w = (r.w - 40 * S) / 3, by = r.y + r.h - 62 * S;
 	button({ r.x, by, w, 60 * S }, bClose, tr("Ver o mapa", "View the map", "Ver el mapa"));
 	button({ r.x + w + 20 * S, by, w, 60 * S }, bRestart, quest.on() ? tr("Tentar de novo", "Try again", "Intentar de nuevo") : tr("Jogar de novo", "Play again", "Jugar de nuevo"), false, canRestart && !(quest.on() && won_));
-	button({ r.x + (w + 20 * S) * 2, by, w, 60 * S }, bQuit, quest.on() && quest.slot != "tutorial" ? tr("Continuar a campanha", "Continue the campaign", "Continuar la campaña") : tr("Voltar ao início", "Back to menu", "Volver al inicio"), true);
+	button({ r.x + (w + 20 * S) * 2, by, w, 60 * S }, bQuit, trial ? tr("Voltar ao editor", "Back to the editor", "Volver al editor") : quest.on() && quest.slot != "tutorial" ? tr("Continuar a campanha", "Continue the campaign", "Continuar la campaña") : tr("Voltar ao início", "Back to menu", "Volver al inicio"), true);
 }
 
 void Game::panelSlots(Rect r, bool save)

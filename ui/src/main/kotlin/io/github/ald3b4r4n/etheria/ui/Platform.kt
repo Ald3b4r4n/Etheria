@@ -44,6 +44,12 @@ interface Platform {
     /** Escolhe um .zip e instala em mods/; avisa com null se deu certo ou com o motivo do erro. */
     fun installMod(done: (String?) -> Unit)
 
+    /** Escolhe um mapa (.scn) e o guarda entre os do jogador; avisa com null se deu certo ou com o motivo do erro. */
+    fun importMap(done: (String?) -> Unit)
+
+    /** Grava uma cópia de [file] onde o jogador escolher, com o nome [name]; avisa como [importMap]. */
+    fun exportFile(file: File, name: String, done: (String?) -> Unit)
+
     /** Há uma sala aberta ou uma busca por salas: o sistema não pode adormecer o aplicativo nem a rede. [room] é o título, para o aviso. */
     fun networking(room: String?) {}
 

@@ -11,6 +11,8 @@ public:
 	void addBuiltin(const std::string &name, const u8 *data, size_t size);
 	/// Uma pasta de mod: os arquivos dela valem no lugar dos originais; os .cfg se somam a eles.
 	void addMod(const std::string &dir);
+	/// Um mapa do jogador: vale pelo nome dado, que começa com "@".
+	void addOwn(const std::string &name, const std::string &path) { files_[upper(name)] = Entry { -1, 0, 0, false, path }; }
 	/// Lê um arquivo pelo nome, sem pasta e sem diferenciar maiúsculas ("AHKX.RLE").
 	Bytes read(const std::string &name) const;
 	std::string text(const std::string &name) const;

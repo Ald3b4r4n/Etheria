@@ -17,6 +17,8 @@ class RoomGuest(private val address: String, private val port: Int, private var 
     private var ready = false
     private var refused: Tie.Out? = null
     private var ping = 0
+    /** O mapa pedido ao anfitrião nesta ligação. */
+    private var asked = ""
 
     private var door: EngineDoor? = null
     private var script: Map<String, String> = emptyMap()
@@ -101,6 +103,7 @@ class RoomGuest(private val address: String, private val port: Int, private var 
             }
             Tell.WELCOME -> {
                 pipe = from
+                asked = ""
                 ties.value = Tie.In
                 tellMotor()
                 return true
@@ -113,6 +116,10 @@ class RoomGuest(private val address: String, private val port: Int, private var 
             }
             Tell.START -> begin(b.readUnsignedByte(), b.readBoolean(), Script.read(b.readUTF()))
             Tell.GAME -> if (body.isNotEmpty()) door?.send(body[0].toInt(), body.copyOfRange(1, body.size))
+            Tell.MAP -> {
+                val mark = b.readUTF()
+                if (mark == asked && catalog.shelf?.take(mark, b.readBytes()) != null) rooms.value?.let { room(it) }
+            }
             Tell.PONG -> ping = ((System.nanoTime() - b.readLong()) / 1_000_000).toInt().coerceIn(0, 60_000)
         }
         return false
@@ -122,6 +129,10 @@ class RoomGuest(private val address: String, private val port: Int, private var 
         rooms.value = r
         val mine = r.people[r.me] ?: return
         ready = mine.ready
+        if (r.homemade && asked != r.mapMark && !r.mapIn(catalog) && catalog.shelf?.find(r.mapMark) == null) {
+            asked = r.mapMark
+            pipe?.send(Ask.MAP, frame { writeUTF(asked) })
+        }
         if (mine.hasMap != r.mapIn(catalog)) tellSeat(r.battle.seats[r.me], ready)
         if (r.playing || door == null) return
         door?.close() // todos saíram: a mesa volta a se arrumar
@@ -178,7 +189,7 @@ class RoomGuest(private val address: String, private val port: Int, private var 
             writeByte(s.color)
             writeInt(s.resources)
             writeBoolean(ready)
-            writeBoolean(r.mapIn(catalog))
+            writeUTF(if (r.mapIn(catalog)) r.mapMark else "-")
         })
     }
 

@@ -2,6 +2,7 @@ package io.github.ald3b4r4n.etheria.core.net
 
 import io.github.ald3b4r4n.etheria.core.Battle
 import io.github.ald3b4r4n.etheria.core.Catalog
+import io.github.ald3b4r4n.etheria.core.GameMap
 import io.github.ald3b4r4n.etheria.core.Hero
 import io.github.ald3b4r4n.etheria.core.IniFile
 import io.github.ald3b4r4n.etheria.core.Party
@@ -36,6 +37,8 @@ class RoomHost(private val me: Profile, private val catalog: Catalog, private va
         var ready = false
         var hasMap = true
         var ping = 0
+        /** O último mapa que foi mandado a ele, e quando. */
+        var sent = "" to 0L
         /** Qual abertura do motor dele a partida conhece ([Ask.ENGINE]). */
         var opening = 0
     }
@@ -46,6 +49,8 @@ class RoomHost(private val me: Profile, private val catalog: Catalog, private va
     private val password = opening.password
     private val title = clean(opening.title, 60)
     private var battle = opening.battle
+    /** O mapa da mesa, nulo se é sorteado. Um mapa feito pelo jogador entra como estava quando foi escolhido. */
+    private var map: GameMap? = null
     private var handicap = true
     private var capacity = 0
     private val places = MutableList(Hub.SIDES) { Place.CLOSED }
@@ -66,7 +71,8 @@ class RoomHost(private val me: Profile, private val catalog: Catalog, private va
     init {
         members[0] = Member("", clean(me.name, NAME), me.hero)
         places[0] = Place.PERSON
-        capacity = sizeOf(battle)
+        map = pick(battle)
+        capacity = sizeOf(battle, map)
         for (i in 1 until capacity) places[i] = Place.FREE
         settle()
         ties.value = Tie.In
@@ -92,20 +98,36 @@ class RoomHost(private val me: Profile, private val catalog: Catalog, private va
 
     // ---- o anfitrião arruma a mesa
 
-    private fun sizeOf(b: Battle) = if (b.isRandom) RandomMap.PLAYERS else catalog.map(b.map)?.players ?: 2
+    private fun sizeOf(b: Battle, m: GameMap?) = if (b.isRandom) RandomMap.PLAYERS else m?.players ?: 2
+
+    private fun pick(b: Battle): GameMap? = if (b.isRandom) null else catalog.map(b.map)?.let { m -> if (m.mine) runCatching { catalog.shelf?.share(m) }.getOrNull() else m }
 
     /** Mapa e regras. Falso quando há gente demais para o mapa novo. */
     fun setBattle(f: (Battle) -> Battle): Boolean = edit {
         val b = f(battle)
-        val size = sizeOf(b)
-        if (members.size > size) return@edit false
+        lay(b, if (b.map == battle.map) map else pick(b) ?: if (b.isRandom) null else return@edit false)
+    }
+
+    /** O jogador mexeu nos mapas dele: se o da mesa mudou, vale o novo. */
+    fun mapsChanged() {
+        synchronized(lock) {
+            val now = catalog.map(battle.map)
+            if (now != null && now.mine && now.mark != map?.mark) edit { pick(battle)?.let { lay(battle, it) } == true }
+        }
+    }
+
+    private fun lay(b: Battle, next: GameMap?): Boolean {
+        val size = sizeOf(b, next)
+        if (members.size > size || size < 2) return false
         if (size != capacity) {
             for (from in members.keys.filter { it >= size }) places.indices.first { it < size && places[it] != Place.PERSON }.let { swap(from, it) }
             for (i in places.indices) places[i] = if (i >= size) Place.CLOSED else if (i >= capacity && places[i] == Place.CLOSED) Place.FREE else places[i]
             capacity = size
         }
         battle = b.copy(seats = battle.seats)
-        true
+        if (next?.mark != map?.mark) battle = if (next?.fixed == true) battle.dressed(next, catalog) else if (map?.fixed == true) battle.undressed() else battle
+        map = next
+        return true
     }
 
     fun setHandicap(on: Boolean) = edit { handicap = on; true }
@@ -139,7 +161,7 @@ class RoomHost(private val me: Profile, private val catalog: Catalog, private va
         if (closed || hub != null || now.block != null) return false
         val rng = Random(random.nextLong())
         val ini = IniFile(File(""))
-        battle.fill(ini, catalog, rng, "", me.hero, Party(members.mapValues { Player(it.value.name, it.value.hero) }, handicap))
+        battle.copy(map = map?.file ?: battle.map).fill(ini, catalog, rng, "", me.hero, Party(members.mapValues { Player(it.value.name, it.value.hero) }, handicap))
         script = Script.read(ini.text())
         val sides = members.mapValues { battle.seats[it.key].team }
         members.values.forEach { it.opening = 0 }
@@ -219,13 +241,14 @@ class RoomHost(private val me: Profile, private val catalog: Catalog, private va
         battle = battle.copy(seats = battle.seats.mapIndexed { i, s -> s.copy(open = places[i] == Place.AI || places[i] == Place.PERSON) })
     }
 
-    /** Um lado que entra: um time e uma cor que ninguém usa. */
+    /** Um lado que entra: uma cor que ninguém usa, e um time também, se o mapa não disser qual é. */
     private fun dress(seat: Int) {
         val others = battle.seats.filterIndexed { i, _ -> i != seat && (places[i] == Place.AI || places[i] == Place.PERSON) }
-        val s = battle.seats[seat]
+        val fixed = map?.takeIf { it.fixed }
+        val s = (if (fixed != null) battle.dressed(fixed, catalog) else battle).seats[seat]
         val color = s.color.takeIf { c -> others.none { it.color == c } } ?: (0 until Hub.SIDES).first { c -> others.none { it.color == c } }
-        val team = s.team.takeIf { t -> others.none { it.team == t } } ?: (0 until Hub.SIDES).first { t -> others.none { it.team == t } }
-        battle = battle.copy(seats = battle.seats.mapIndexed { i, x -> if (i == seat) x.copy(color = color, team = team) else x })
+        val team = s.team.takeIf { t -> fixed != null || others.none { it.team == t } } ?: (0 until Hub.SIDES).first { t -> others.none { it.team == t } }
+        battle = battle.copy(seats = battle.seats.mapIndexed { i, x -> if (i == seat) s.copy(color = color, team = team) else x })
     }
 
     private fun put(seat: Int, s: Seat) {
@@ -239,7 +262,10 @@ class RoomHost(private val me: Profile, private val catalog: Catalog, private va
     private fun swap(a: Int, b: Int) {
         val seats = battle.seats.toMutableList()
         seats[a] = battle.seats[b].also { seats[b] = battle.seats[a] }
-        battle = battle.copy(seats = seats)
+        val moved = battle.copy(seats = seats)
+        // Num mapa de lados certos a raça, o time e os recursos são do lugar, não de quem muda.
+        val fixed = map?.takeIf { it.fixed }?.let { moved.dressed(it, catalog).seats }
+        battle = moved.copy(seats = seats.mapIndexed { i, s -> if (fixed != null && (i == a || i == b)) fixed[i] else s })
         places[a] = places[b].also { places[b] = places[a] }
         val ma = members.remove(a)
         val mb = members.remove(b)
@@ -265,11 +291,10 @@ class RoomHost(private val me: Profile, private val catalog: Catalog, private va
     }
 
     private fun picture(viewer: Int): Room {
-        val map = catalog.map(battle.map)
         return Room(
             title, battle, capacity, places.toList(),
             members.entries.associate { (i, m) -> i to Person(m.name, m.hero.level, m.hero.race, m.hero.cls, m.hero.portrait, m.ready, i == mine, i == mine || m.link != null, m.ping, m.hasMap) },
-            map?.name.orEmpty(), map?.mark.orEmpty(), handicap, hub != null, viewer,
+            map?.name.orEmpty(), map?.mark.orEmpty(), handicap, hub != null, viewer, map?.story == true,
         )
     }
 
@@ -334,7 +359,7 @@ class RoomHost(private val me: Profile, private val catalog: Catalog, private va
                 val was = battle.seats[seat]
                 put(seat, was.copy(race = clean(b.readUTF(), 1), team = b.readUnsignedByte(), color = b.readUnsignedByte(), resources = b.readInt()))
                 m.ready = b.readBoolean()
-                m.hasMap = b.readBoolean()
+                m.hasMap = map == null || b.readUTF() == map?.mark
                 if (!m.hasMap) m.ready = false
                 publish()
             }
@@ -345,6 +370,13 @@ class RoomHost(private val me: Profile, private val catalog: Catalog, private va
             Ask.MOVE -> if (hub == null && goTo(seat, b.readUnsignedByte(), canPush = false)) {
                 settle()
                 publish()
+            }
+            Ask.MAP -> {
+                val mark = b.readUTF()
+                val own = map?.takeIf { it.mine && it.mark == mark }?.own ?: return
+                if (m.sent.first == mark && clock() - m.sent.second < AGAIN) return
+                m.sent = mark to clock()
+                runCatching { own.readBytes() }.onSuccess { data -> c.pipe.send(Tell.MAP, frame { writeUTF(mark); write(data) }) }
             }
             Ask.TALK -> said(seat, b.readUTF())
             Ask.GAME -> if (body.isNotEmpty() && body[0].toInt() !in setOf(Up.HELLO, Up.READY)) hub?.receive(seat, body[0].toInt(), body.copyOfRange(1, body.size), clock())
@@ -451,5 +483,8 @@ class RoomHost(private val me: Profile, private val catalog: Catalog, private va
         /** Sem sinal por esse tempo, a ligação morreu. */
         const val SILENCE = 12_000
         private const val STRANGERS = 16
+
+        /** O mesmo mapa só vai de novo a alguém depois desse tempo. */
+        private const val AGAIN = 3_000
     }
 }

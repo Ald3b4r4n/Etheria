@@ -48,7 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.ald3b4r4n.etheria.core.Battle
@@ -63,12 +63,14 @@ import io.github.ald3b4r4n.etheria.core.gameName
 import io.github.ald3b4r4n.etheria.core.tr
 import io.github.ald3b4r4n.etheria.ui.AppState
 import io.github.ald3b4r4n.etheria.ui.DataState
+import io.github.ald3b4r4n.etheria.ui.Screen
 import io.github.ald3b4r4n.etheria.ui.components.RaceImage
 import io.github.ald3b4r4n.etheria.ui.components.ChoiceChips
 import io.github.ald3b4r4n.etheria.ui.components.EtheriaCard
 import io.github.ald3b4r4n.etheria.ui.components.Framed
 import io.github.ald3b4r4n.etheria.ui.components.FullDialog
 import io.github.ald3b4r4n.etheria.ui.components.GoldButton
+import io.github.ald3b4r4n.etheria.ui.components.MapImage
 import io.github.ald3b4r4n.etheria.ui.components.Muted
 import io.github.ald3b4r4n.etheria.ui.components.OutlineButton
 import io.github.ald3b4r4n.etheria.ui.components.Page
@@ -100,16 +102,21 @@ fun BattleScreen(state: AppState, wide: Boolean) {
     val names = rules?.data?.battleNames.orEmpty()
     var picking by remember { mutableStateOf(false) }
     fun change(f: (Battle) -> Battle) = state.updateBattle { f(battle) }
-    fun choose(m: GameMap?) = change { it.copy(map = m?.file ?: RandomMap.MAP).fit(m?.players ?: RandomMap.PLAYERS) }
+    val own by state.maps.collectAsState()
+    fun choose(m: GameMap?) = change { it.on(m, catalog) }
     val setup: @Composable () -> Unit = {
-        if (map == null) RandomMapCard(battle, ::change)
-        Seats(catalog, battle, players, ::change)
+        if (map == null) RandomMapCard(battle, change = ::change)
+        if (map?.fixed == true) Muted(
+            tr("Este mapa já traz a raça, o time e os recursos de cada lado, e cada um começa no lugar dele. Você é o primeiro.", "Este mapa ya trae la raza, el equipo y los recursos de cada bando, y cada uno empieza en su lugar. Tú eres el primero.", "This map comes with each side's race, team and resources, and everyone starts in their own place. You are the first.")
+                + if (map.story) " " + tr("A vitória pode vir de um acontecimento.", "La victoria puede venir de un acontecimiento.", "Victory may come from an event.") else "",
+        )
+        Seats(catalog, battle, map, players, ::change)
         BattleOptions(battle, hero, change = ::change)
     }
 
     if (wide) {
         Row(Modifier.fillMaxSize().padding(start = 16.dp, top = 12.dp, end = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            MapPicker(catalog, names, map, Modifier.weight(0.42f).fillMaxHeight(), ::choose)
+            MapPicker(catalog, own, names, battle.map, Modifier.weight(0.42f).fillMaxHeight(), onMake = { state.go(Screen.MAPS) }, onPick = ::choose)
             Column(Modifier.weight(0.58f).fillMaxHeight()) {
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     MapSummary(catalog, names, map, null)
@@ -129,7 +136,7 @@ fun BattleScreen(state: AppState, wide: Boolean) {
     }
     if (picking) {
         FullDialog({ picking = false }) {
-            MapPicker(catalog, names, map, Modifier.fillMaxSize().padding(14.dp)) {
+            MapPicker(catalog, own, names, battle.map, Modifier.fillMaxSize().padding(14.dp), onMake = { state.go(Screen.MAPS) }) {
                 choose(it)
                 picking = false
             }
@@ -146,7 +153,7 @@ private fun StartButton(state: AppState, catalog: Catalog) {
 internal fun MapSummary(catalog: Catalog, names: Map<String, String>, map: GameMap?, onChange: (() -> Unit)?) {
     EtheriaCard(Modifier.fillMaxWidth().then(if (onChange != null) Modifier.clickable(onClick = onChange) else Modifier)) {
         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (map != null) Framed(catalog.mapImage(map), 92.dp, contentScale = ContentScale.FillBounds) else Dice(Modifier.size(92.dp))
+            if (map != null) MapImage(catalog, map, 92.dp) else Dice(Modifier.size(92.dp))
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(map?.title(names) ?: RandomMap.title(), style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -162,59 +169,74 @@ internal fun MapSummary(catalog: Catalog, names: Map<String, String>, map: GameM
 
 /** O lugar da imagem de um mapa que ainda não existe. */
 @Composable
-private fun Dice(modifier: Modifier) {
+private fun Dice(modifier: Modifier, icon: ImageVector = Icons.Rounded.Casino) {
     Box(modifier.clip(CutCornerShape(5.dp)).background(MaterialTheme.colorScheme.surfaceVariant).border(1.dp, Brand.GoldDark, CutCornerShape(5.dp)), contentAlignment = Alignment.Center) {
-        Icon(Icons.Rounded.Casino, null, Modifier.size(44.dp), tint = MaterialTheme.colorScheme.primary)
+        Icon(icon, null, Modifier.size(44.dp), tint = MaterialTheme.colorScheme.primary)
     }
 }
 
-private fun mapInfo(m: GameMap) = tr("Até ${m.players} jogadores · ${m.width} × ${m.height}", "Hasta ${m.players} jugadores · ${m.width} × ${m.height}", "Up to ${m.players} players · ${m.width} × ${m.height}")
+internal fun mapInfo(m: GameMap) = (if (m.players == 1) tr("Para um jogador", "Para un jugador", "Single player") else tr("Até ${m.players} jogadores", "Hasta ${m.players} jugadores", "Up to ${m.players} players")) + " · ${m.width} × ${m.height}"
 
+/** [own]: os mapas do jogador, que vêm antes dos do jogo; [selected] é o arquivo do escolhido. [onMake] leva a quem quer fazer um. */
 @Composable
-internal fun MapPicker(catalog: Catalog, names: Map<String, String>, selected: GameMap?, modifier: Modifier, onPick: (GameMap?) -> Unit) {
+internal fun MapPicker(
+    catalog: Catalog, own: List<GameMap>, names: Map<String, String>, selected: String, modifier: Modifier, random: Boolean = true, onMake: (() -> Unit)? = null, onPick: (GameMap?) -> Unit,
+) {
     var players by rememberSaveable { mutableIntStateOf(0) }
     var query by rememberSaveable { mutableStateOf("") }
-    val counts = remember(catalog) { catalog.maps.map { it.players }.distinct().sorted() }
-    val maps = remember(catalog, names, players, query) {
-        catalog.maps.filter { !it.file.equals(Tutorial.MAP, true) && (players == 0 || it.players == players) && (it.title(names).contains(query.trim(), ignoreCase = true) || it.name.contains(query.trim(), ignoreCase = true)) }
+    val mine = own.filter { it.own != null }
+    val counts = remember(catalog, own) { (mine + catalog.maps).map { it.players }.distinct().sorted() }
+    val maps = remember(catalog, own, names, players, query) {
+        (mine + if (players == MINE) emptyList() else catalog.maps)
+            .filter { !it.file.equals(Tutorial.MAP, true) && (players <= 0 || it.players == players) && (it.title(names).contains(query.trim(), ignoreCase = true) || it.name.contains(query.trim(), ignoreCase = true)) }
     }
     Column(modifier) {
         OutlinedTextField(
             query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, shape = CutCornerShape(6.dp),
             placeholder = { Text(tr("Procurar mapa", "Buscar mapa", "Search map")) }, leadingIcon = { Icon(Icons.Rounded.Search, null) },
         )
-        ChoiceChips(null, listOf(0 to tr("Todos", "Todos", "All")) + counts.map { it to "$it" }, players) { players = it }
+        ChoiceChips(null, listOf(0 to tr("Todos", "Todos", "All")) + (if (own.isEmpty()) emptyList() else listOf(MINE to tr("Meus", "Míos", "Mine"))) + counts.map { it to "$it" }, players) { players = it }
         LazyVerticalGrid(
             GridCells.Adaptive(104.dp), Modifier.weight(1f),
             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             // O mapa sorteado vem primeiro, enquanto a lista não está filtrada.
-            items(if (players == 0 && query.isBlank()) listOf(null) + maps else maps, key = { it?.file ?: RandomMap.MAP }) { m ->
-                val on = m?.file == selected?.file
+            if (onMake != null && players <= 0 && query.isBlank()) item {
+                Column(Modifier.clip(CutCornerShape(6.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).border(1.dp, MaterialTheme.colorScheme.outlineVariant, CutCornerShape(6.dp)).clickable(onClick = onMake).padding(6.dp)) {
+                    Dice(Modifier.fillMaxWidth().aspectRatio(1f), Icons.Rounded.Add)
+                    Text(tr("Fazer um mapa", "Hacer un mapa", "Make a map"), Modifier.padding(top = 4.dp), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Muted(tr("no editor", "en el editor", "in the editor"))
+                }
+            }
+            items(if (random && players == 0 && query.isBlank()) listOf(null) + maps else maps, key = { it?.file ?: RandomMap.MAP }) { m ->
+                val on = (m?.file ?: RandomMap.MAP).equals(selected, true)
                 Column(
                     Modifier.clip(CutCornerShape(6.dp)).background(if (on) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh)
                         .border(if (on) 2.dp else 1.dp, if (on) Brand.Gold else MaterialTheme.colorScheme.outlineVariant, CutCornerShape(6.dp))
                         .clickable { onPick(m) }.padding(6.dp),
                 ) {
                     val whole = Modifier.fillMaxWidth().aspectRatio(1f)
-                    if (m != null) Framed(catalog.mapImage(m), 104.dp, whole, contentScale = ContentScale.FillBounds) else Dice(whole)
+                    if (m != null) MapImage(catalog, m, 104.dp, whole) else Dice(whole)
                     Text(m?.title(names) ?: RandomMap.title(), Modifier.padding(top = 4.dp), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val most = m?.players ?: RandomMap.PLAYERS
-                    Muted(tr("$most jogadores", "$most jugadores", "$most players"))
+                    Muted(if (most == 1) tr("1 jogador", "1 jugador", "1 player") else tr("$most jogadores", "$most jugadores", "$most players"))
                 }
             }
         }
     }
 }
 
+/** Na lista de mapas, só os do jogador. */
+private const val MINE = -1
+
 @Composable
-private fun Seats(catalog: Catalog, battle: Battle, players: Int, change: ((Battle) -> Battle) -> Unit) {
+private fun Seats(catalog: Catalog, battle: Battle, map: GameMap?, players: Int, change: ((Battle) -> Battle) -> Unit) {
     var racing by remember { mutableIntStateOf(-1) }
     fun seat(i: Int, f: (Seat) -> Seat) = change { b -> b.copy(seats = b.seats.mapIndexed { k, s -> if (k == i) f(s) else s }) }
     EtheriaCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(vertical = 8.dp)) {
             battle.seats.forEachIndexed { i, s ->
-                if (s.open && i < players) SeatRow(catalog, i, s, canClose = i > 0 && battle.seats.count { it.open } > 2, onRace = { racing = i }) { f -> seat(i, f) }
+                if (s.open && i < players) SeatRow(catalog, i, s, map?.seats?.getOrNull(i)?.ai?.takeIf { map.fixed }, canClose = i > 0 && battle.seats.count { it.open } > (map?.least ?: 2), onRace = { racing = i }) { f -> seat(i, f) }
             }
             val free = battle.seats.indices.firstOrNull { it < players && !battle.seats[it].open }
             if (free != null) {
@@ -238,7 +260,7 @@ private fun Seats(catalog: Catalog, battle: Battle, players: Int, change: ((Batt
 }
 
 @Composable
-private fun SeatRow(catalog: Catalog, i: Int, s: Seat, canClose: Boolean, onRace: () -> Unit, change: ((Seat) -> Seat) -> Unit) {
+private fun SeatRow(catalog: Catalog, i: Int, s: Seat, mind: Int?, canClose: Boolean, onRace: () -> Unit, change: ((Seat) -> Seat) -> Unit) {
     val race = catalog.race(s.race)
     val pickers: @Composable () -> Unit = {
         if (i > 0) Picker(s.level.label, Level.entries.map { it to it.label }) { l -> change { it.copy(level = l) } }
@@ -262,7 +284,13 @@ private fun SeatRow(catalog: Catalog, i: Int, s: Seat, canClose: Boolean, onRace
                     Spacer(Modifier.width(10.dp))
                     Column {
                         Text(race?.title ?: tr("Raça sorteada", "Raza al azar", "Random race"), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Muted(if (i == 0) tr("Você", "Tú", "You") else tr("Computador", "Ordenador", "Computer"))
+                        Muted(
+                            if (i == 0) tr("Você", "Tú", "You") else tr("Computador", "Ordenador", "Computer") + when (mind) {
+                                Battle.STILL -> tr(", só se defende", ", solo se defiende", ", only defends")
+                                Battle.MARCH -> tr(", só ataca", ", solo ataca", ", only attacks")
+                                else -> ""
+                            },
+                        )
                     }
                 }
                 if (!narrow) pickers()

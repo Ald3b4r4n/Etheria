@@ -233,15 +233,6 @@ struct GameSetup {
 	u32 seed = 1;
 };
 
-/// Números das condições e dos efeitos nos arquivos de cenário (só os que a campanha usa).
-namespace trig {
-enum Cond { cTime, cUnitAt, cHeroAt, cBuild, cMake, cKillUnit, cKillUnitOf, cItem, cRaze, cRazeOf,
-	cPickUnits = 24, cPickBuilding, cConverting, cConverted, cDialog = 32, // do tutorial
-	cSideOut = 33, cCounter, cHeroDead };
-enum Effect { eDamage = 0, eFlag = 2, eWin, eLose, eUnits, eBlast, eSound, eRain = 15, eDay = 17, eNamed = 20, eTell, eTellFlag, eArrow, eReveal = 25, eScene, eClock, eTellPanel = 29,
-	eCounterOn = 31, eCounterSet = 33, eCounterAdd };
-}
-
 /// Estado dos gatilhos do cenário.
 struct Script {
 	struct State {

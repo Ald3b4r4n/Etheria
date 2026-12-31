@@ -75,7 +75,7 @@ void main()
 		vec4 h = texelFetch(detail, ivec2(gl_FragCoord.xy), 0);
 		c = c * (1.0 - h.a) + h.rgb;
 	}
-	if (pc.dst.z > 0.0) c += texture(glow, at).rgb * pc.dst.z;
+	if (pc.dst.z > 0.0) c += texture(glow, at).rgb * pc.dst.z * (1.0 - c * c); // o que já é claro (a neve) guarda o desenho
 	// A arte é de 16 bits: um ruído de meio nível desfaz as faixas dos degradês.
 	if (pc.extra.z > 0.0) {
 		float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));

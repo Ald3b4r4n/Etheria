@@ -60,7 +60,7 @@ foreach(s sprite.vert sprite.frag fx.frag screen.vert easu.frag smooth.frag blur
 endforeach()
 
 add_library(rules_core STATIC
-	src/core/base.cpp src/data/vfs.cpp src/data/sprite.cpp src/data/pack.cpp src/data/rules.cpp src/data/items.cpp src/data/heroes.cpp src/data/scenario.cpp
+	src/core/base.cpp src/data/vfs.cpp src/data/sprite.cpp src/data/pack.cpp src/data/rules.cpp src/data/items.cpp src/data/heroes.cpp src/data/scenario.cpp src/data/terrain.cpp
 	src/sim/world.cpp src/sim/path.cpp src/sim/combat.cpp src/sim/magic.cpp src/sim/loot.cpp src/sim/ai.cpp src/sim/script.cpp src/sim/save.cpp)
 target_include_directories(rules_core PUBLIC src PRIVATE third_party)
 target_compile_definitions(rules_core PRIVATE PACK_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets/pack" SHARED_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../shared")
@@ -70,7 +70,8 @@ set_target_properties(rules_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 add_library(game_core STATIC
 	src/gfx/renderer.cpp src/hal/text.cpp src/hal/audio.cpp
-	src/game/art.cpp src/game/effects.cpp src/game/view.cpp src/game/game.cpp src/game/hud.cpp src/game/panels.cpp src/game/bag.cpp src/game/book.cpp src/game/lesson.cpp src/game/scene.cpp src/game/match.cpp src/game/gametext.cpp src/game/online.cpp
+	src/game/skin.cpp src/game/art.cpp src/game/effects.cpp src/game/view.cpp src/game/game.cpp src/game/hud.cpp src/game/panels.cpp src/game/bag.cpp src/game/book.cpp src/game/lesson.cpp src/game/scene.cpp src/game/match.cpp src/game/gametext.cpp src/game/online.cpp
+	src/game/editor.cpp src/game/editor_view.cpp src/game/editor_panels.cpp
 	src/net/wire.cpp src/net/link.cpp src/net/online.cpp ${SHADER_FILES})
 target_include_directories(game_core PUBLIC src third_party third_party/vulkan PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
 target_compile_definitions(game_core PRIVATE FONT_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets/fonts" I18N_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../i18n")
@@ -120,14 +121,18 @@ if(ETHERIA_TESTS)
 	target_link_libraries(twin_test PRIVATE game_core)
 	add_executable(net_bot src/verify/net_bot.cpp)
 	target_link_libraries(net_bot PRIVATE game_core)
+	add_executable(map_test src/verify/map_test.cpp)
+	target_link_libraries(map_test PRIVATE rules_core)
 	add_executable(lang_test src/verify/lang_test.cpp)
 	target_link_libraries(lang_test PRIVATE game_core)
 	add_executable(goal_test src/verify/goal_test.cpp)
 	target_link_libraries(goal_test PRIVATE game_core)
+	add_executable(edit_test src/verify/edit_test.cpp)
+	target_link_libraries(edit_test PRIVATE game_core)
 	add_executable(shot src/verify/shot.cpp)
 	target_link_libraries(shot PRIVATE game_core)
 	if(WIN32)
-		foreach(t rules_test sim_test camp_test order_test magic_test loot_test twin_test net_bot lang_test goal_test shot)
+		foreach(t rules_test sim_test camp_test order_test magic_test loot_test twin_test net_bot map_test lang_test goal_test edit_test shot)
 			target_link_options(${t} PRIVATE -static)
 		endforeach()
 	endif()

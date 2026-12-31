@@ -134,6 +134,13 @@ MatchConfig readMatch(const Ini &m, const Ini &own)
 	return c;
 }
 
+GameSetup setupOn(const Scenario &map, const MatchConfig &m)
+{
+	GameSetup g = m.setup;
+	g.scripted |= m.map[0] == '@' && fixedSides(map);
+	return g;
+}
+
 bool openData(Vfs &vfs, const std::string &data, const std::string &user)
 {
 	if (!vfs.open(data)) return false;
@@ -143,6 +150,10 @@ bool openData(Vfs &vfs, const std::string &data, const std::string &user)
 		if (d.is_directory(ec) && !fs::exists(d.path() / "desligado", ec)) mods.push_back(user + "/mods/" + d.path().filename().string());
 	std::sort(mods.begin(), mods.end());
 	for (auto &m : mods) vfs.addMod(m), logf("mod: %s", m.c_str());
+	// Os mapas do jogador, e os que chegaram pela rede (a marca do arquivo é o nome deles).
+	for (const auto &[dir, mark] : { std::pair { "/maps/", "@" }, { "/maps/net/", "@NET-" } })
+		for (auto &d : fs::directory_iterator(fs::path(user + dir), ec))
+			if (const std::string n = d.path().filename().string(); d.is_regular_file(ec) && n.size() > 4 && upper(n.substr(n.size() - 4)) == ".SCN") vfs.addOwn(mark + n, user + dir + n);
 	return true;
 }
 
@@ -280,6 +291,7 @@ bool exportCatalog(const std::string &data, const std::string &user, const std::
 	j += "\n],\n\"maps\": [\n";
 	first = true;
 	std::vector<std::string> files = vfs.withSuffix(".SCN");
+	std::erase_if(files, [](const std::string &f) { return f[0] == '@'; }); // os do jogador, o aplicativo lê sozinho
 	std::sort(files.begin(), files.end());
 	for (const std::string &f : files) {
 		Scenario s;

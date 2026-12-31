@@ -1,4 +1,5 @@
 // Desenha uma partida sem janela e grava a imagem: para conferir a tela sem abrir o jogo.
+#include "game/editor.h"
 #include "game/game.h"
 #include "game/gametext.h"
 #include "game/lang.h"
@@ -138,6 +139,49 @@ static int playTutor(Game &g, int until, const std::function<void(int)> &told)
 	return g.over() && w.winner == g.me ? 1000 : last;
 }
 
+/// Toques do mouse: "x:y", com o botão direito "!x:y", arrastando "x:y>x:y>x:y", e a roda, "+x:y" ou "-x:y". Com `finger`, os do botão esquerdo são de um dedo.
+template <class T> static void clicks(T &g, const std::string &list, bool finger, int W, int H)
+{
+	for (const std::string &s : split(list, ",")) {
+		const bool wheel = s[0] == '+' || s[0] == '-', right = s[0] == '!';
+		SDL_Event e {};
+		e.type = SDL_MOUSEMOTION, e.motion.x = atoi(s.c_str() + (wheel || right)), e.motion.y = atoi(s.c_str() + s.find(':') + 1);
+		if (finger && !wheel && !right) {
+			SDL_Event f {};
+			f.tfinger.x = float(e.motion.x) / float(W), f.tfinger.y = float(e.motion.y) / float(H);
+			f.type = SDL_FINGERDOWN, g.event(f), g.frame(0.05);
+			for (size_t to = s.find('>'); to != std::string::npos; to = s.find('>', to + 1)) {
+				f.tfinger.x = float(atoi(s.c_str() + to + 1)) / float(W), f.tfinger.y = float(atoi(s.c_str() + s.find(':', to) + 1)) / float(H);
+				f.type = SDL_FINGERMOTION, g.event(f), g.frame(0.05);
+			}
+			f.type = SDL_FINGERUP, g.event(f), g.frame(0.05);
+			continue;
+		}
+		g.event(e), g.frame(0.05);
+		SDL_Event b {};
+		if (wheel) b.type = SDL_MOUSEWHEEL, b.wheel.y = s[0] == '+' ? 1 : -1, g.event(b);
+		else {
+			b.button.button = right ? SDL_BUTTON_RIGHT : SDL_BUTTON_LEFT, b.button.x = e.motion.x, b.button.y = e.motion.y;
+			b.type = SDL_MOUSEBUTTONDOWN, g.event(b), g.frame(0.05);
+			for (size_t to = s.find('>'); to != std::string::npos; to = s.find('>', to + 1)) {
+				b.button.x = e.motion.x = atoi(s.c_str() + to + 1), b.button.y = e.motion.y = atoi(s.c_str() + s.find(':', to) + 1);
+				g.event(e), g.frame(0.05);
+			}
+			b.type = SDL_MOUSEBUTTONUP, g.event(b);
+		}
+		g.frame(0.05);
+	}
+}
+template <class T> static void typeKeys(T &g, const std::string &list)
+{
+	for (std::string s : split(list, ",")) { // "esc", "sp", uma letra, ou "^z" com Ctrl
+		SDL_Event e {};
+		const bool ctrl = s.size() == 2 && s[0] == '^';
+		e.type = SDL_KEYDOWN, e.key.keysym.sym = s == "esc" ? SDLK_ESCAPE : s == "sp" ? SDLK_SPACE : s == "del" ? SDLK_DELETE : s[size_t(ctrl)], e.key.keysym.mod = ctrl ? KMOD_LCTRL : 0;
+		g.event(e), g.frame(0.2);
+	}
+}
+
 int main(int argc, char **argv)
 {
 	SDL_SetMainReady();
@@ -166,6 +210,44 @@ int main(int argc, char **argv)
 	if (!r.init(nullptr, a.num("w", 1920), a.num("h", 1080), false)) return printf("video: %s\n", r.error.c_str()), 1;
 	if (!t.init(r)) return puts("texto"), 1;
 	printf("placa: %s\n", r.deviceName.c_str());
+	if (const EditOrder order = EditOrder::read(a); order.on()) { // o editor de mapas
+		Editor ed(vfs, rules, r, t, audio, set, user);
+		if (!ed.open(order)) return puts("mapa"), 1;
+		ed.preload([](float) {});
+		ed.use(a.num("tool", 0), a.num("group", 0), a.num("item", 0));
+		for (const std::string &s : split(a.str("cells"), ",")) { // "x:y" usa a ferramenta na célula; "!x:y" apaga; "ferramenta/grupo/item" troca
+			int x = 0, y = 0, k = 0;
+			if (sscanf(s.c_str(), "%d/%d/%d", &k, &x, &y) == 3) ed.use(k, x, y);
+			else if (const bool wipe = s[0] == '!'; sscanf(s.c_str() + wipe, "%d:%d", &x, &y) == 2) ed.click(x, y, wipe);
+		}
+		if (a.num("cx", -1) >= 0) ed.centerOn(float(a.num("cx") * kCellW), float(a.num("cy") * kCellH));
+		if (a.num("pane", 0)) ed.openPane(a.num("pane"), a.num("event", 0));
+		const auto run = [&](int n) {
+			for (int i = 0; i < n; i++) ed.frame(0.03), SDL_Delay(2);
+		};
+		run(40);
+		clicks(ed, a.str("click"), set.touch, r.width(), r.height());
+		typeKeys(ed, a.str("keys"));
+		if (const std::string s = a.str("type"); !s.empty()) {
+			SDL_Event e {};
+			e.type = SDL_TEXTINPUT, snprintf(e.text.text, sizeof e.text.text, "%s", s.c_str()), ed.event(e);
+		}
+		clicks(ed, a.str("click2"), set.touch, r.width(), r.height());
+		if (a.num("mx", -1) >= 0) {
+			SDL_Event e {};
+			e.type = SDL_MOUSEMOTION, e.motion.x = a.num("mx"), e.motion.y = a.num("my"), ed.event(e);
+		}
+		run(a.num("settle", 60));
+		const auto from = std::chrono::steady_clock::now();
+		for (int i = 0; i < 60; i++) ed.frame(0.016);
+		printf("quadro %.2f ms, %d chamadas, %d quads, %.1f MB; %d enfeites, %d construcoes, %d tropas, %d gatilhos, saida %d\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - from).count() / 60, r.drawCalls, r.quads, double(r.textureBytes()) / 1048576,
+			int(ed.map().features.size()), int(ed.map().buildings.size()), int(ed.map().armies.size()), int(ed.map().triggers.size()), int(ed.leave));
+		r.capture([&](const Bytes &px, int w, int h) { stbi_write_png(out.c_str(), w, h, 4, px.data(), w * 4); });
+		ed.frame(0.0001);
+		if (a.num("save", 0)) ed.save();
+		r.shutdown();
+		return 0;
+	}
 	Ini hero;
 	hero.set("name", "Aldebaran");
 	hero.set("points", 3);
@@ -284,11 +366,7 @@ int main(int argc, char **argv)
 	if (a.num("cx", -1) >= 0) g.centerOn(float(a.num("cx") * kCellW), float(a.num("cy") * kCellH));
 	if (fightX >= 0) g.centerOn(float(fightX) / 256, float(fightY) / 256);
 	for (int i = 0; i < a.num("settle", 40); i++) g.frame(0.05), SDL_Delay(4); // névoa e folhas que faltam
-	for (std::string s : split(a.str("keys"), ",")) {
-		SDL_Event e {};
-		e.type = SDL_KEYDOWN, e.key.keysym.sym = s == "esc" ? SDLK_ESCAPE : s == "sp" ? SDLK_SPACE : s[0];
-		g.event(e), g.frame(0.2);
-	}
+	typeKeys(g, a.str("keys"));
 	if (a.num("mx", -1) >= 0) {
 		SDL_Event e {};
 		e.type = SDL_MOUSEMOTION, e.motion.x = a.num("mx"), e.motion.y = a.num("my");
@@ -308,24 +386,7 @@ int main(int argc, char **argv)
 	if (a.num("mode", 0)) g.hold(a.num("mode"), Code(a.str("item", "BABA")), a.num("turn", 0), a.num("from", -1) < 0 ? -1 : int(w.at(w.players[0].startX, w.players[0].startY)) + a.num("from"));
 	if (a.num("panel", 0)) g.openPanel(a.num("panel", 0));
 	for (int i = 0; i < 12; i++) g.frame(0.02), SDL_Delay(5);
-	for (const std::string &s : split(a.str("click"), ",")) { // toques do mouse, "x:y", com o botão direito, "!x:y", arrastando, "x:y>x:y", e a roda, "+x:y" ou "-x:y"
-		const bool wheel = s[0] == '+' || s[0] == '-', right = s[0] == '!';
-		SDL_Event e {};
-		e.type = SDL_MOUSEMOTION, e.motion.x = atoi(s.c_str() + (wheel || right)), e.motion.y = atoi(s.c_str() + s.find(':') + 1);
-		g.event(e), g.frame(0.05);
-		SDL_Event b {};
-		if (wheel) b.type = SDL_MOUSEWHEEL, b.wheel.y = s[0] == '+' ? 1 : -1, g.event(b);
-		else {
-			b.button.button = right ? SDL_BUTTON_RIGHT : SDL_BUTTON_LEFT, b.button.x = e.motion.x, b.button.y = e.motion.y;
-			b.type = SDL_MOUSEBUTTONDOWN, g.event(b), g.frame(0.05);
-			if (size_t to = s.find('>'); to != std::string::npos) {
-				b.button.x = e.motion.x = atoi(s.c_str() + to + 1), b.button.y = e.motion.y = atoi(s.c_str() + s.find(':', to) + 1);
-				g.event(e), g.frame(0.05);
-			}
-			b.type = SDL_MOUSEBUTTONUP, g.event(b);
-		}
-		g.frame(0.05);
-	}
+	clicks(g, a.str("click"), false, r.width(), r.height());
 	double f0 = clock();
 	for (int i = 0; i < 60; i++) g.frame(0.016);
 	printf("quadro %.2f ms, %d chamadas, %d quads\n", (clock() - f0) / 60, r.drawCalls, r.quads);
