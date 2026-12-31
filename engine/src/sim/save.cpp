@@ -3,7 +3,8 @@
 
 namespace {
 constexpr u32 kMagic = 0x53485445; // "ETHS"
-constexpr u32 kVersion = 3; // ainda se leem a 1 (0.9.x, sem os campos da campanha) e a 2 (0.10.x, sem o intervalo dos gatilhos)
+// Ainda se leem a 1 (0.9.x, sem os campos da campanha), a 2 (0.10.x, sem o intervalo dos gatilhos) e a 3 (até a 0.12, com seis magias).
+constexpr u32 kVersion = 4;
 
 struct Writer {
 	Bytes &out;
@@ -95,7 +96,11 @@ template <class A> void visit(A &a, Ent &e)
 	a(e.foe), a(e.nextAttack), a(e.strikeAt), a(e.strikeTarget), a(e.anim), a(e.animStart), a(e.until), a(e.inside), a(e.hurtBy), a(e.hurtAt), a(e.bornAt);
 	a(e.progress), a(e.work), a(e.built), a(e.items), a(e.guests), a(e.rally), a(e.convert), a(e.convertBy), a(e.bank);
 	if (a.version > 1) a(e.tag), a(e.title);
-	a(e.hero), a(e.attr), a(e.points), a(e.mana), a(e.maxMana), a(e.ready);
+	a(e.hero), a(e.attr), a(e.points), a(e.mana), a(e.maxMana);
+	if (a.version > 3) return a(e.ready);
+	std::array<i32, 6> first {};
+	a(first);
+	std::copy(first.begin(), first.end(), e.ready.begin());
 }
 
 template <class A> void visit(A &a, Player &p)
@@ -103,6 +108,7 @@ template <class A> void visit(A &a, Player &p)
 	a(p.ctl), a(p.race), a(p.team), a(p.color), a(p.level), a(p.name), a(p.heroSetup.name), a(p.heroSetup.level), a(p.heroSetup.xp), a(p.heroSetup.attr), a(p.heroSetup.points);
 	a(p.res), a(p.techs), a(p.hero), a(p.heroBack), a(p.startX), a(p.startY), a(p.armies), a(p.limit), a(p.keepLevel), a(p.defeated);
 	if (a.version > 1) a(p.heroSetup.bonus), a(p.heroFell), a(p.asleep), a(p.mind);
+	if (a.version > 3) a(p.heroSetup.spells);
 	a(p.kills), a(p.lost), a(p.made), a(p.razed), a(p.built), a(p.gathered), a(p.cheats), a(p.ai), a(p.lastAlarm);
 }
 

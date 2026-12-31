@@ -104,7 +104,8 @@ private fun touchHints() = listOf(
         tr("Toque: botões", "Toque: botones", "Touch: buttons"),
         listOf(
             Hint(tr("Botões da esquerda", "Botones de la izquierda", "Left-side buttons"), tr("herói, construtor parado, exército e seleção", "héroe, constructor libre, ejército y selección", "hero, idle builder, army and selection")),
-            Hint("+", tr("soma tropas à seleção e enfileira ordens", "suma tropas a la selección y encola órdenes", "adds troops to the selection and queues orders")),
+            Hint("+", tr("ligado, cada toque soma tropas à seleção em vez de trocá-la, e as ordens entram em fila", "encendido, cada toque suma tropas a la selección en vez de cambiarla, y las órdenes entran en cola", "while on, each tap adds troops to the selection instead of replacing it, and orders are queued")),
+            Hint("X", tr("no canto do painel de seleção, solta o herói ou as tropas; o botão voltar do Android faz o mesmo", "en la esquina del panel de selección, suelta al héroe o las tropas; el botón atrás de Android hace lo mismo", "in the corner of the selection panel, lets go of the hero or the troops; Android's back button does the same")),
             Hint(tr("Anel", "Anillo", "Ring"), tr("mostra o raio de comando do herói", "muestra el radio de mando del héroe", "shows the hero's command radius")),
             Hint(tr("Converter", "Convertir", "Convert"), tr("o herói converte tudo o que está no raio de comando", "el héroe convierte todo lo que está en el radio de mando", "the hero converts everything inside the command radius")),
             Hint(tr("Girar", "Girar", "Turn"), tr("vira o prédio antes de construir; no muro, troca a peça", "gira el edificio antes de construir; en el muro, cambia la pieza", "turns the building before placing it; on walls, changes the piece")),

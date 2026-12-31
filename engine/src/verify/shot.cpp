@@ -90,6 +90,11 @@ int main(int argc, char **argv)
 		hits = 0;
 		for (const Event &e : w.events) hits += e.type == Ev::Hit, fightX = e.type == Ev::Hit ? e.x : fightX, fightY = e.type == Ev::Hit ? e.y : fightY;
 	}
+	for (int i : w.alive) { // construções feridas e tropas em chamas
+		Ent &e = w.ents[size_t(i)];
+		if (int k = a.num("hurt", 0); k && e.kind == Kind::Building) e.hp = std::max(1, e.maxHp * k / 100);
+		if (a.num("burn", 0) && e.kind == Kind::Unit) e.until[stBurning] = w.now + 100000;
+	}
 	std::vector<EntId> pick;
 	std::string sel = a.str("sel");
 	for (int i : w.alive) {
@@ -138,6 +143,52 @@ int main(int argc, char **argv)
 	double f0 = clock();
 	for (int i = 0; i < 60; i++) g.frame(0.016);
 	printf("quadro %.2f ms, %d chamadas, %d quads\n", (clock() - f0) / 60, r.drawCalls, r.quads);
+	if (std::string list = a.str("fx"); !list.empty()) { // efeitos: "cast6:dx:dy,explode0:dx:dy|outra cena...", e em after= os instantes a fotografar
+		const bool there = a.num("cx", -1) >= 0;
+		const float cx = float((there ? a.num("cx") : w.players[0].startX) * kCellW + 16), cy = float((there ? a.num("cy") : w.players[0].startY) * kCellH + 12);
+		int scene = 0;
+		for (const std::string &one : split(list, "|")) {
+		g.effects().clear(), w.shots.clear();
+		for (const std::string &s : split(one, ",")) {
+			char what[32] {};
+			int n = 0;
+			float dx = 0, dy = 0;
+			sscanf(s.c_str(), "%31[a-z]%d:%f:%f", what, &n, &dx, &dy);
+			const float x = cx + dx, y = cy + dy;
+			const std::string k = what;
+			Effects &f = g.effects();
+			if (k == "cast") f.cast(n, x, y, (float(kSpellInfo[n].radius) + 0.5f) * kCellW);
+			else if (k == "explode") f.explode(x, y, a.real("size", 44), Element(n));
+			else if (k == "impact") f.impact(x, y, a.real("size", 20), Element(n));
+			else if (k == "crit") f.crit(n, x, y);
+			else if (k == "strike") f.strike(x, y, 44);
+			else if (k == "collapse") f.collapse(x, y, float(n) * kCellW, float(n) * kCellH, n < 3);
+			else if (k == "level") f.level(x, y);
+			else if (k == "meteor") f.meteor(x, y, 46, 0);
+			else if (k == "missile")
+				for (int i = 0; i < 8; i++) {
+					Shot sh;
+					const float ang = float(i) * 0.785398f;
+					sh.art = Code(n % 2 ? "EMF0" : "EMM0"), sh.type = n / 2, sh.speed = 1;
+					sh.x = sh.px = i32((x + std::cos(ang) * 60) * 256), sh.y = sh.py = i32((y + std::sin(ang) * 60) * 256);
+					sh.tx = sh.x + i32(std::cos(ang) * 60000), sh.ty = sh.y + i32(std::sin(ang) * 60000);
+					w.shots.push_back(sh);
+				}
+		}
+		double at = 0;
+		int n = 0;
+		for (const std::string &s : split(a.str("after", "0.2"), ",")) {
+			const double from = clock();
+			int frames = 0;
+			for (const double to = atof(s.c_str()); at < to; at += 0.02) g.frame(0.02), frames++;
+			if (frames) printf("cena %d ate %s s: %.2f ms por quadro, %d efeitos\n", scene, s.c_str(), (clock() - from) / frames, int(g.effects().size()));
+			shoot(out.substr(0, out.size() - 4) + fmt("%02d-%d.png", scene, n++));
+		}
+		scene++;
+		}
+		r.shutdown();
+		return 0;
+	}
 	shoot(out);
 	if (a.num("keep", 0)) g.keep();
 	if (std::string end = a.str("end"); !end.empty()) { // termina a partida e grava o result.ini

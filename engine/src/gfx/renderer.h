@@ -75,6 +75,10 @@ public:
 	void ring(float cx, float cy, float rx, float ry, float thick, Color c);
 	void disc(float cx, float cy, float rx, float ry, Color c);
 	void glow(float cx, float cy, float rx, float ry, Color c);
+	/// Efeito desenhado por fórmula (shaders/fx.frag), na resolução da tela: centro e os dois meios eixos do quadro.
+	/// seed: 0 a 4095; more: a idade, de 0 a 1, ou o comprimento de um raio em meias larguras (até 511).
+	enum FxKind { kBurst = 32, kFlame, kBolt, kComet, kSmoke, kPlume, kShock, kScorch, kSpark, kRune, kBeam, kShards, kLight, kChunk, kSlash };
+	void fx(FxKind kind, float cx, float cy, float ax, float ay, float bx, float by, Color c, int seed = 0, float more = 0);
 	void clip(float x, float y, float w, float h); // só na interface
 	void noClip();
 	int drawCalls = 0, quads = 0;
@@ -91,6 +95,7 @@ private:
 		u32 first, count;
 		i32 clip[4];
 		bool cut = false; // na camada de detalhe: só abre passagem para o mapa
+		bool fx = false;  // outro sombreador, o dos efeitos
 	};
 	void push(TexId t, const Vertex v[4]);
 	enum Layer { kUi, kWorld, kDetailLayer };

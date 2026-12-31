@@ -96,6 +96,11 @@ fun SettingsScreen(state: AppState) {
                     listOf("remade" to tr("Recriados", "Recreados", "Remade"), "original" to tr("Originais", "Originales", "Original")), config["video.heroes"] ?: "remade",
                 ) { state.setConfig("video.heroes", it) }
                 Muted(tr("Vale para os retratos e para os bonecos na batalha.", "Vale para los retratos y para los personajes en la batalla.", "Applies to the portraits and to the figures in battle."), Modifier.padding(horizontal = 18.dp))
+                ChoiceChips(
+                    tr("Efeitos", "Efectos", "Effects"),
+                    listOf("new" to tr("Novos", "Nuevos", "New"), "original" to tr("Originais", "Originales", "Original")), config["video.effects"] ?: "new",
+                ) { state.setConfig("video.effects", it) }
+                Muted(tr("Fogo, raios, explosões e magias.", "Fuego, rayos, explosiones y hechizos.", "Fire, lightning, explosions and spells."), Modifier.padding(horizontal = 18.dp))
                 SwitchRow(tr("Água viva", "Agua viva", "Living water"), null, on("video.water", true)) { state.setConfig("video.water", it) }
                 ChoiceChips(
                     tr("Quadros por segundo", "Cuadros por segundo", "Frames per second"),
@@ -148,7 +153,11 @@ fun SettingsScreen(state: AppState) {
                 SwitchRow(tr("Mostrar quadros por segundo", "Mostrar cuadros por segundo", "Show frames per second"), null, on("ui.fps", false)) { state.setConfig("ui.fps", it) }
                 SwitchRow(
                     tr("Painel de trapaças", "Panel de trucos", "Cheats panel"),
-                    tr("O botão das caveiras: recursos, mapa revelado, tropas imortais, construção imediata, criar qualquer tropa…", "El botón de las calaveras: recursos, mapa revelado, tropas inmortales, construcción inmediata, crear cualquier tropa…", "The skulls button: resources, revealed map, immortal troops, instant building, create any troop…"),
+                    tr(
+                        "Na partida, o botão das caveiras: recursos, mapa revelado, tropas imortais, criar qualquer tropa… Fora dela, a varinha na campanha e na tela Herói: dinheiro, itens, magias, pontos, amizades.",
+                        "En la partida, el botón de las calaveras: recursos, mapa revelado, tropas inmortales, crear cualquier tropa… Fuera de ella, la varita en la campaña y en la pantalla Héroe: dinero, objetos, hechizos, puntos, amistades.",
+                        "In the game, the skulls button: resources, revealed map, immortal troops, create any troop… Outside it, the wand in the campaign and on the Hero screen: money, items, spells, points, friendships.",
+                    ),
                     on("ui.cheats", true),
                 ) { state.setConfig("ui.cheats", it) }
             }

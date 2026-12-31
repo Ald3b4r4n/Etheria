@@ -171,7 +171,7 @@ void World::deploy(int i, const PlayerSetup &s)
 	for (const UnitDef &u : rules->units)
 		if (u.race == p.race && !u.hero && !u.titan && u.damage > 0 && !(u.abilities & kBuilder && u.buildSkill >= 8) && u.anims[kStand].present) menu.emplace_back(pointsOf(u), u.code);
 	std::sort(menu.begin(), menu.end());
-	int left = std::min(s.points, 100);
+	int left = std::min(s.points, 200);
 	while (left > 0 && !menu.empty()) {
 		std::vector<Code> can;
 		for (auto &[cost, code] : menu)
@@ -832,6 +832,7 @@ void World::cheat(const Cmd &c)
 	case chFreeCost: flip(p.cheats.freeCost); break;
 	case chAllTech: flip(p.cheats.allTech); break;
 	case chMana: flip(p.cheats.mana); break;
+	case chSpells: p.heroSetup.spells = (p.heroSetup.spells & 0x7FFFFFFFu) | u32(c.x ? 1 : 0) << 31; break;
 	case chPassiveAi: flip(passiveAi); break;
 	case chHeroLevel:
 		if (Ent *e = get(p.hero)) gainXp(*e, std::max(1, heroXp(std::min(kMaxHeroLevel - 1, e->level + 4)) - e->xp));

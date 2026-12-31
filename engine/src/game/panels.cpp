@@ -45,8 +45,16 @@ void Game::press(const Button &b)
 	case bArmy: selectArmy(); break;
 	case bIdle: selectIdleBuilder(); break;
 	case bHeroKey: selectHero(false); break;
-	case bBox: boxMode_ = !boxMode_; break;
-	case bAdd: addMode_ = !addMode_; break;
+	case bBox:
+		boxMode_ = !boxMode_;
+		if (boxMode_) say(tr("Caixa: arraste o dedo em volta das tropas", "Box: drag your finger around the troops", "Caja: arrastra el dedo alrededor de las tropas"), rgb(0x9AD0FF));
+		break;
+	case bAdd:
+		addMode_ = !addMode_;
+		if (addMode_) say(tr("Somar: toque em mais tropas para juntá-las ao grupo; ordens dadas agora entram na fila", "Add: tap more troops to join them to the group; orders given now are queued", "Sumar: toca más tropas para unirlas al grupo; las órdenes dadas ahora van a la cola"), rgb(0x9AD0FF));
+		else say(tr("Somar desligado", "Add turned off", "Sumar desactivado"), rgb(0x9AD0FF));
+		break;
+	case bDeselect: deselect(); break;
 	case bCancel: setMode(kNormal); break;
 	case bConfirm: place(false); break;
 	case bMove: mode(kAimMove); break;
@@ -199,6 +207,7 @@ void Game::press(const Button &b)
 		case tEdge: s_.edgeScroll = !s_.edgeScroll; break;
 		case tDragSelect: s_.dragSelects = !s_.dragSelects; break;
 		case tRemade: s_.remade = !s_.remade; break;
+		case tEffects: s_.newEffects = !s_.newEffects; break;
 		default: break;
 		}
 		break;
@@ -215,6 +224,7 @@ void Game::press(const Button &b)
 		case chAllTech: on = c.allTech; break;
 		case chMana: on = c.mana; break;
 		case chPassiveAi: on = world.passiveAi; break;
+		case chSpells: on = world.players[size_t(me)].heroSetup.spells >> 31; break;
 		default: break;
 		}
 		cheat(b.arg, !on);
@@ -425,6 +435,7 @@ void Game::panelOptions(Rect r)
 	flip(1, 1.8f, tEdge, tr("Rolar nas bordas da tela", "Scroll at screen edges", "Desplazar en los bordes"), s_.edgeScroll);
 	flip(0, 2.8f, tDragSelect, tr("No toque, arrastar seleciona", "Touch: drag selects", "Táctil: arrastrar selecciona"), s_.dragSelects);
 	flip(1, 2.8f, tRemade, tr("Heróis recriados", "Remade heroes", "Héroes recreados"), s_.remade);
+	flip(0, 3.8f, tEffects, tr("Efeitos novos (fogo, raios, explosões)", "New effects (fire, lightning, blasts)", "Efectos nuevos (fuego, rayos, explosiones)"), s_.newEffects);
 }
 
 void Game::panelCheats(Rect r)
@@ -445,6 +456,7 @@ void Game::panelCheats(Rect r)
 		{ chAllTech, tr("Liberar tudo", "Unlock everything", "Desbloquear todo"), c.allTech },
 		{ chMana, tr("Mana infinita", "Infinite mana", "Maná infinito"), c.mana },
 		{ chPassiveAi, tr("Inimigos parados", "Passive enemies", "Enemigos pasivos"), world.passiveAi },
+		{ chSpells, tr("Todas as magias", "All spells", "Todos los hechizos"), int(world.players[size_t(me)].heroSetup.spells >> 31) },
 	};
 	const float half = (r.w - 50 * S) / 2, h = 56 * S;
 	int n = 0;
@@ -622,6 +634,7 @@ void Game::panelKeys(Rect r)
 			{ tr("Botão Girar", "Turn button", "Botón Girar"), tr("vira o prédio antes de construir; no muro, troca a peça", "turns the building before placing it; on walls, changes the piece", "gira el edificio antes de construir; en el muro, cambia la pieza") },
 			{ tr("Segurar um botão", "Hold a button", "Mantener un botón"), tr("mostra a explicação e o custo", "shows what it does and the cost", "muestra la explicación y el costo") },
 			{ tr("Botão + à esquerda", "+ button on the left", "Botón + a la izquierda"), tr("soma tropas à seleção e enfileira ordens", "adds troops to the selection and queues orders", "suma tropas a la selección y encola órdenes") },
+			{ tr("X da seleção, ou voltar", "X on the selection, or back", "X de la selección, o atrás"), tr("solta o herói ou as tropas selecionadas", "lets go of the selected hero or troops", "suelta al héroe o las tropas seleccionadas") },
 		};
 	} else {
 		rows = {

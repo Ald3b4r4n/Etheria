@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -23,6 +24,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,6 +54,7 @@ fun HeroScreen(state: AppState, wide: Boolean) {
     val battle by state.battle.collectAsState()
     val catalog = (data as? DataState.Ready)?.catalog
     val race = battle.seats.first().race.ifEmpty { "H" } // o retrato acompanha a raça escolhida na batalha
+    val config by state.config.collectAsState()
     var confirm by remember { mutableStateOf(false) }
     if (!hero.exists) {
         NewHero(state, catalog, race, wide)
@@ -87,6 +90,7 @@ fun HeroScreen(state: AppState, wide: Boolean) {
         HeroChoice(state, catalog, race, wide)
         SectionTitle(if (hero.points > 0) tr("Atributos: ${hero.points} pontos para gastar", "Atributos: ${hero.points} puntos para gastar", "Attributes: ${hero.points} points to spend") else tr("Atributos", "Atributos", "Attributes"))
         AttributesCard(hero) { i -> state.updateHero { it.spend(i) } }
+        if (config["ui.cheats"] != "0") HeroCheats(hero, state::updateHero)
         HeroLook(state, catalog, race)
         Text(
             tr("O herói ganha experiência nas batalhas e guarda o nível para as próximas, com qualquer raça. Se ele cair, a base o revive.", "El héroe gana experiencia en las batallas y conserva el nivel para las siguientes, con cualquier raza. Si cae, la base lo revive.", "The hero gains experience in battle and keeps the level for the next ones, with any race. If the hero falls, your base brings them back."),
@@ -102,6 +106,19 @@ fun HeroScreen(state: AppState, wide: Boolean) {
             tr("Excluir", "Eliminar", "Delete"), { confirm = false },
         ) { state.deleteHero() }
     }
+}
+
+/** As trapaças do herói das partidas rápidas, fechadas até o jogador pedir. */
+@Composable
+private fun HeroCheats(hero: Hero, onChange: ((Hero) -> Hero) -> Unit) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    OutlineButton(
+        if (open) tr("Fechar as trapaças", "Cerrar los trucos", "Close the cheats") else tr("Trapaças: nível, atributos e magias", "Trucos: nivel, atributos y hechizos", "Cheats: level, attributes and spells"),
+        { open = !open }, icon = Icons.Rounded.AutoFixHigh,
+    )
+    if (!open) return
+    HeroDials(hero, onChange)
+    SpellCheats(hero, onChange)
 }
 
 /** Quem luta na próxima partida rápida: um herói por raça. */
@@ -134,7 +151,7 @@ private fun HeroLook(state: AppState, catalog: Catalog?, race: String) {
     }
 }
 
-private fun heroName(v: String) = v.filter { it >= ' ' && it != '=' }.take(24)
+fun heroName(v: String) = v.filter { it >= ' ' && it != '=' }.take(24)
 
 @Composable
 private fun AttributesCard(hero: Hero, onSpend: (Int) -> Unit) {

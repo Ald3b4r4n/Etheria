@@ -78,6 +78,8 @@ MatchConfig readMatch(const Ini &m, const Ini &own)
 		p.hero.xp = std::max(0, hero.num(h + "xp", 0));
 		p.hero.points = std::clamp(hero.num(h + "points", 0), 0, 250);
 		for (int a = 0; a < kAttrs; a++) p.hero.attr[size_t(a)] = u8(std::clamp(hero.num(h + "attr" + std::to_string(a), 3), 1, 99));
+		for (const std::string &v : split(hero.str(h + "spells"), ",")) // só as que se aprendem; as outras todo herói sabe
+			if (int k = atoi(v.c_str()); k >= kFirstSpells && k < kSpellCount) p.hero.spells |= 1u << k;
 		size_t b = 0;
 		for (const std::string &v : split(hero.str(h + "bonus"), ","))
 			if (b < size_t(kHeroBonuses)) p.hero.bonus[b++] = i16(std::clamp(atoi(v.c_str()), -500, 500));

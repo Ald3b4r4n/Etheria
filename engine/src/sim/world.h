@@ -18,7 +18,10 @@ inline int secs(int s) { return s * kTicksPerSecond; }
 enum class Kind : u8 { None, Unit, Building };
 enum class Act : u8 { Idle, Move, AttackMove, Attack, Hold, Build, Repair, Convert, Enter, Patrol, Follow, Cast };
 enum Status : u8 { stAwe, stFear, stTerror, stChaos, stPoison, stDisease, stFrozen, stBurning, stStun, stFury, kStatuses };
-enum Spell : u8 { kSpellHeal, kSpellBolt, kSpellSummon, kSpellFury, kSpellRecall, kSpellFear, kSpellCount };
+enum Spell : u8 { kSpellHeal, kSpellBolt, kSpellSummon, kSpellFury, kSpellRecall, kSpellFear, kFirstSpells,
+	// As de baixo o herói precisa aprender (HeroSetup::spells).
+	kSpellFireRing = kFirstSpells, kSpellIceStorm, kSpellPoison, kSpellStun, kSpellAwe, kSpellLearn, kSpellRepair, kSpellAcquire, kSpellDaemon, kSpellGolem, kSpellSpiders,
+	kSpellArmageddon, kSpellCount };
 enum Attr : u8 { kStrength, kDexterity, kIntelligence, kCharisma, kAttrs };
 
 /// O que os itens e as bênçãos da campanha somam ao herói. Os sete do fim são resistência por tipo de dano.
@@ -108,7 +111,8 @@ struct Shot {
 
 enum class Ev : u8 { Attack, Shoot, Hit, Crit, Death, BuildStart, BuildDone, BuildLost, UnitReady, ResearchDone, UpgradeDone,
 	Converted, LevelUp, Cast, UnderAttack, NoResources, NoRoom, NoArmy, Blocked, Win, Lose, Summon, Repair, CantReach, Ack,
-	Scene, Sound, Blast }; // dos gatilhos do cenário; arg = gatilho * 4 + efeito (Blast: o desenho)
+	Scene, Sound, Blast, // dos gatilhos do cenário; arg = gatilho * 4 + efeito (Blast: o desenho)
+	Impact }; // o projétil chegou; code = o desenho dele, arg = tipo de dano, mais 16 se acerta em volta
 struct Event {
 	Ev type;
 	EntId ent = 0;
@@ -124,6 +128,7 @@ struct HeroSetup {
 	std::array<u8, kAttrs> attr { 3, 3, 3, 3 };
 	int points = 0;
 	std::array<i16, kHeroBonuses> bonus {};
+	u32 spells = 0; // um bit por magia aprendida, além das que todo herói já sabe; o bit 31 é a trapaça que libera todas
 };
 struct Troop { // quem já começa em campo
 	Code code;
@@ -225,7 +230,7 @@ struct Player {
 
 enum class CmdType : u8 { Order, Produce, CancelItem, Rally, Demolish, Spend, Cheat, Eject, Trade, Resign, Flag };
 enum CheatId : u8 { chResources, chInstant, chGod, chOneHit, chReveal, chFreeArmy, chFreeCost, chAllTech, chMana, chHeroLevel, chSpawn, chHeal, chKill,
-	chConvert, chWin, chLose, chPassiveAi, chCount };
+	chConvert, chWin, chLose, chPassiveAi, chSpells, chCount };
 struct Cmd {
 	CmdType type = CmdType::Order;
 	u8 player = 0;
@@ -274,6 +279,7 @@ public:
 	bool allied(int a, int b) const { return a == b || (a < kNeutral && b < kNeutral && players[size_t(a)].team == players[size_t(b)].team); }
 	bool hostile(int a, int b) const { return !allied(a, b) && a != kNeutral && b != kNeutral; }
 	int heroBonus(const Ent &e, int what) const { return e.hero && e.owner < kNeutral ? players[e.owner].heroSetup.bonus[size_t(what)] : 0; }
+	bool learned(const Ent &h, int spell) const { return spell < kFirstSpells || (h.owner < kNeutral && ((players[h.owner].heroSetup.spells >> spell | players[h.owner].heroSetup.spells >> 31) & 1)); }
 	int manaCost(const Ent &h, int spell) const { return std::max(1, kSpellInfo[spell].mana * (100 - std::clamp(heroBonus(h, hbThrift), -50, 75)) / 100); }
 	int spellReach(const Ent &h, int spell) const { return kSpellInfo[spell].range * (100 + std::clamp(heroBonus(h, hbSpellRange), 0, 100)) / 100; }
 	/// Quanto a unidade pesa nos pontos do exército inicial.

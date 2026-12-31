@@ -9,6 +9,18 @@ const SpellInfo kSpellInfo[kSpellCount] = {
 	{ 25, 0, 7, 45, false }, // fúria
 	{ 30, 0, 5, 90, false }, // retorno ao castelo
 	{ 30, 9, 3, 45, true },  // pavor
+	{ 28, 0, 4, 20, false }, // anel de fogo
+	{ 35, 10, 3, 30, true }, // tempestade de gelo
+	{ 25, 0, 8, 40, false }, // nuvem de veneno
+	{ 35, 0, 7, 60, false }, // rajada psíquica
+	{ 20, 0, 8, 45, false }, // assombro
+	{ 30, 0, 7, 60, false }, // chama da alma
+	{ 25, 0, 9, 45, false }, // poder da terra
+	{ 45, 0, 10, 90, false }, // tomar minas
+	{ 80, 6, 0, 150, true }, // portão demoníaco
+	{ 55, 6, 0, 90, true },  // chamado das pedras
+	{ 90, 6, 0, 240, true }, // chamado de Kargoth
+	{ 100, 0, 12, 240, false }, // armagedom
 };
 
 namespace {
@@ -237,6 +249,7 @@ void World::tickShots()
 		}
 		Shot done = s;
 		shots.erase(shots.begin() + long(i));
+		events.push_back({ Ev::Impact, done.to, done.tx, done.ty, done.art, done.owner, done.type + (done.splash ? 16 : 0) });
 		if (Ent *t = get(done.to); t && !t->hidden) hit(done.from, done.owner, *t, done.damage, done.type, done.crit, done.abilities);
 	}
 }
@@ -409,7 +422,7 @@ void World::tickStatus(Ent &e)
 
 void World::castSpell(Ent &h, const Order &o)
 {
-	if (o.arg >= kSpellCount || !h.hero) return;
+	if (o.arg >= kSpellCount || !h.hero || !learned(h, o.arg)) return;
 	const SpellInfo &s = kSpellInfo[o.arg];
 	const bool endless = h.owner < kNeutral && players[h.owner].cheats.mana;
 	const int price = manaCost(h, o.arg);
@@ -422,12 +435,34 @@ void World::castSpell(Ent &h, const Order &o)
 	h.dir = u8(dirTo(cx - h.cx, cy - h.cy));
 	setAnim(h, unit(h).anims[kSpell].present ? kSpell : kFight, true);
 	events.push_back({ Ev::Cast, h.id, (cx * kCellW + 16) << 8, (cy * kCellH + 12) << 8, {}, h.owner, o.arg });
-	std::vector<EntId> area;
+	std::vector<EntId> area, walls; // tropas e construções ao alcance
 	for (int i : alive) {
 		const Ent &t = ents[size_t(i)];
-		if (t.kind != Kind::Unit || t.hidden) continue;
-		if (std::max(std::abs(t.cx - cx), std::abs(t.cy - cy)) <= s.radius) area.push_back(t.id);
+		if (t.kind == Kind::None || t.hidden) continue;
+		if (t.kind == Kind::Building) {
+			int x0, y0, x1, y1;
+			base(t, x0, y0, x1, y1);
+			if (std::max({ x0 - cx, cx - x1, y0 - cy, cy - y1 }) <= s.radius) walls.push_back(t.id);
+		} else if (std::max(std::abs(t.cx - cx), std::abs(t.cy - cy)) <= s.radius) area.push_back(t.id);
 	}
+	const EntId caster = h.id;
+	const int owner = h.owner;
+	auto summon = [&](Code c, int n) {
+		for (int i = 0; i < n; i++)
+			if (Ent *u = spawnUnit(c, owner, cx, cy)) {
+				u->level = i16(std::min(20, power / 3));
+				refresh(*u, true);
+				emit(Ev::Summon, u, owner, c);
+			}
+	};
+	auto strikeAll = [&](int damage, int type) {
+		for (EntId id : area)
+			if (Ent *t = get(id); t && hostile(t->owner, owner)) hit(caster, owner, *t, damage, type, false, 0);
+	};
+	auto curse = [&](Status st, int seconds) { // resistir a uma magia do herói é mais difícil que a um golpe
+		for (EntId id : area)
+			if (Ent *t = get(id); t && hostile(t->owner, owner)) applyStatus(*t, st, 8 + 2 * power, seconds);
+	};
 	switch (o.arg) {
 	case kSpellHeal:
 		for (EntId id : area)
@@ -437,23 +472,14 @@ void World::castSpell(Ent &h, const Order &o)
 			}
 		break;
 	case kSpellBolt: {
-		const EntId caster = h.id;
-		const int owner = h.owner;
 		if (Ent *t = get(o.target); t && t->kind == Kind::Building) hit(caster, owner, *t, 30 + 5 * power, 2, false, 0);
-		for (EntId id : area)
-			if (Ent *t = get(id); t && hostile(t->owner, owner)) hit(caster, owner, *t, 30 + 8 * power, 2, false, 0);
+		strikeAll(30 + 8 * power, 2);
 		break;
 	}
 	case kSpellSummon: {
 		static const char *const good = "AHLX", *const evil = "AUIX", *const wild = "ABDX";
 		char side = players[h.owner].race == 2 || players[h.owner].race == 11 || players[h.owner].race == 15 ? 'E' : players[h.owner].race == 3 || players[h.owner].race == 5 || players[h.owner].race == 4 ? 'W' : 'G';
-		Code c(side == 'E' ? evil : side == 'W' ? wild : good);
-		for (int i = 0; i < 2 + power / 4; i++)
-			if (Ent *u = spawnUnit(c, h.owner, cx, cy)) {
-				u->level = i16(std::min(20, power / 3));
-				refresh(*u, true);
-				emit(Ev::Summon, u, h.owner, c);
-			}
+		summon(side == 'E' ? evil : side == 'W' ? wild : good, 2 + power / 4);
 		break;
 	}
 	case kSpellFury:
@@ -479,9 +505,43 @@ void World::castSpell(Ent &h, const Order &o)
 			}
 		break;
 	}
-	case kSpellFear:
+	case kSpellFear: curse(stTerror, 8 + power / 2); break;
+	case kSpellFireRing:
+		strikeAll(25 + 6 * power, 3);
+		curse(stBurning, 15);
+		break;
+	case kSpellIceStorm:
+		strikeAll(20 + 5 * power, 1);
+		curse(stFrozen, 5 + power / 4);
+		break;
+	case kSpellPoison:
+		curse(stPoison, 40 + 2 * power);
+		curse(stDisease, 40 + 2 * power);
+		break;
+	case kSpellStun: curse(stStun, 4 + power / 4); break;
+	case kSpellAwe: curse(stAwe, 20 + power); break;
+	case kSpellLearn:
 		for (EntId id : area)
-			if (Ent *t = get(id); t && hostile(t->owner, h.owner)) applyStatus(*t, stTerror, 8 + 2 * power, 8 + power / 2);
+			if (Ent *t = get(id); t && t->owner == owner && !t->hero) gainXp(*t, 4 + power / 2);
+		break;
+	case kSpellRepair:
+		for (EntId id : walls)
+			if (Ent *t = get(id); t && t->built && allied(t->owner, owner)) t->hp = std::min(t->maxHp, t->hp + t->maxHp * std::min(100, 20 + 2 * power) / 100);
+		break;
+	case kSpellAcquire:
+		for (EntId id : walls)
+			if (Ent *t = get(id); t && build(*t).mine >= 0 && convertible(owner, *t)) {
+				changeOwner(*t, owner);
+				emit(Ev::Converted, t, owner, build(*t).code);
+			}
+		break;
+	case kSpellDaemon: summon("AADE", 1); break;
+	case kSpellGolem: summon("AAEE", 1 + power / 15); break;
+	case kSpellSpiders: summon("AKLX", 8), summon("AKKX", 8); break;
+	case kSpellArmageddon:
+		strikeAll(60 + 10 * power, 3);
+		for (EntId id : walls)
+			if (Ent *t = get(id); t && hostile(t->owner, owner)) hit(caster, owner, *t, 150 + 25 * power, 3, false, 0);
 		break;
 	default: break;
 	}

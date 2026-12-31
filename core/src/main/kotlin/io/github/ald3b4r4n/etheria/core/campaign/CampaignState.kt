@@ -3,6 +3,7 @@ package io.github.ald3b4r4n.etheria.core.campaign
 import io.github.ald3b4r4n.etheria.core.Hero
 import io.github.ald3b4r4n.etheria.core.IniFile
 import io.github.ald3b4r4n.etheria.core.Level
+import io.github.ald3b4r4n.etheria.core.Magic
 import java.io.File
 
 /** Alguém do séquito: vai às batalhas, ganha experiência e, se morrer, não volta. */
@@ -57,6 +58,8 @@ data class CampaignState(
     val veterans: List<Soldier> = emptyList(),
     val journal: List<Entry> = emptyList(),
     val pending: Pending? = null,
+    /** Trapaça: pontos de exército a mais em cada batalha. */
+    val army: Int = 0,
     val stamp: Long = 0,
 ) {
     val day get() = time % 365 + 1
@@ -76,6 +79,7 @@ data class CampaignState(
         i.set("hero.wins", hero.wins)
         i.set("hero.losses", hero.losses)
         i.set("hero.portrait", hero.portrait)
+        i.set("hero.spells", Magic.encode(hero.spells))
         i.set("race", race)
         i.set("level", level.ordinal)
         i.set("seed", seed)
@@ -95,6 +99,7 @@ data class CampaignState(
         i.set("veterans", Soldier.encode(veterans.map { 0 to it }))
         i.set("journal", journal.joinToString("|") { "${it.time};${it.code};${it.kind}" })
         pending?.let { i.set("pending", "${it.code};${it.from};${it.to};${it.days};${it.seed};${it.party.joinToString(",")}") }
+        i.set("army", army)
         i.set("stamp", stamp)
         i.save()
     }
@@ -108,7 +113,7 @@ data class CampaignState(
             fun list(key: String) = i.string(key).split(',').filter { it.isNotEmpty() }
             fun numbers(key: String) = list(key).mapNotNull { it.toIntOrNull() }
             return CampaignState(
-                hero = Hero(i.string("hero.name"), i.int("hero.level", 1).coerceIn(1, 50), i.long("hero.xp"), i.int("hero.points"), List(4) { i.int("hero.attr$it", 3) }, i.int("hero.wins"), i.int("hero.losses"), i.int("hero.portrait", -1)),
+                hero = Hero(i.string("hero.name"), i.int("hero.level", 1).coerceIn(1, 50), i.long("hero.xp"), i.int("hero.points"), List(4) { i.int("hero.attr$it", 3) }, i.int("hero.wins"), i.int("hero.losses"), i.int("hero.portrait", -1), Magic.decode(i.string("hero.spells"))),
                 race = race, level = Level.entries[i.int("level", 1).coerceIn(0, 3)], seed = i.long("seed"), place = i.string("place"), time = i.int("time"), crowns = i.int("crowns"), rolls = i.int("rolls"),
                 vars = list("vars").associate { it.substringBefore('=') to (it.substringAfter('=').toIntOrNull() ?: 0) },
                 known = list("known").toSet(), visited = list("visited").toSet(),
@@ -119,6 +124,7 @@ data class CampaignState(
                 pending = i.string("pending").split(';').takeIf { it.size == 6 }?.let { p ->
                     Pending(p[0], p[1], p[2], p[3].toIntOrNull() ?: 0, p[4].toIntOrNull() ?: 0, p[5].split(',').mapNotNull { it.toIntOrNull() })
                 },
+                army = i.int("army").coerceIn(0, Campaign.ARMY),
                 stamp = i.string("stamp").toLongOrNull() ?: 0,
             )
         }

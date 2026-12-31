@@ -86,6 +86,9 @@ itens, missões e história. A narração da campanha continua em inglês, como 
   grupos.
 - **Herói que continua de uma batalha para a outra**, com nível, atributos, classe e um dos
   90 retratos do jogo original.
+- **18 magias**, cada uma com visual próprio.
+- **Trapaças** na partida e fora dela: dinheiro, itens, magias, pontos de exército, amizade com os povos e o
+  herói. Dá para desligar em **Ajustes**.
 - **Partidas salvas**, salvamento rápido e automático. Partidas, campanhas e heróis podem ser apagados e
   recomeçados.
 - **Mods**: raças, tropas, prédios, mapas e imagens em arquivos de texto e PNG. Veja
@@ -110,6 +113,7 @@ O mundo é desenhado em 1:1 e ampliado na placa de vídeo até a resolução da 
 - **Contornos suaves** antes da ampliação, para arredondar o serrilhado dos sprites.
 - Brilho das luzes, água viva, cores, contraste, gama, temperatura, vinheta, correção de degradês e
   tela de tubo (CRT).
+- **Efeitos novos**: fogo, raios, explosões e magias na resolução da tela. Os originais ficam a um toque.
 - Estilos prontos, para não precisar mexer em cada ajuste.
 
 ## Controles
@@ -118,6 +122,7 @@ O mundo é desenhado em 1:1 e ampliado na placa de vídeo até a resolução da 
 | --- | --- | --- |
 | Selecionar | clique, ou arrastar uma caixa | toque; segurar e arrastar faz a caixa |
 | Dar ordem | botão direito | toque no destino |
+| Soltar a seleção | X do painel de seleção | X do painel, ou o botão voltar |
 | Mover a câmera | setas, borda da tela ou botão do meio | arrastar com um dedo |
 | Aproximar | roda | pinça |
 | Herói, construtor parado, exército | F1, F2, F3 | botões na tela |
@@ -127,7 +132,7 @@ O mundo é desenhado em 1:1 e ampliado na placa de vídeo até a resolução da 
 | Grupos | Ctrl+0–9 grava, 0–9 chama | — |
 | Salvar e carregar rápido | F5 e F9 | menu |
 | Pausa, velocidade | P, `+` e `-` | botões na tela |
-| Trapaças | F10 | botão das caveiras |
+| Trapaças | F10; na campanha, a varinha | botão das caveiras; na campanha, a varinha |
 
 A lista completa está na tela **Atalhos** do aplicativo e nas opções da partida.
 

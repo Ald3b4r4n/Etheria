@@ -1,4 +1,4 @@
-// Ordens que mexem em construções: converter pelo raio de comando e construir virado.
+// Ordens que mexem em construções (converter pelo raio de comando, construir virado) e as magias que se aprendem.
 #include "sim/world.h"
 
 #include <cstdio>
@@ -114,5 +114,56 @@ int main(int argc, char **argv)
 	check("continua virada depois de carregar", v.get(site) && World::turned(*v.get(site)) && base(v));
 	run(120);
 	check("a obra termina", w.get(site) && w.get(site)->built);
+
+	// Magias: só as aprendidas; cada uma faz o que diz.
+	GameSetup m = g;
+	m.players[0].hero.spells = 1u << kSpellFireRing | 1u << kSpellRepair | 1u << kSpellAcquire | 1u << kSpellGolem | 1u << kSpellSpiders | 1u << kSpellIceStorm | 1u << kSpellArmageddon;
+	m.players[0].hero.attr[kIntelligence] = 12;
+	if (!w.start(rules, map, m)) return printf("partida\n"), 1;
+	const EntId mage = w.players[0].hero;
+	hx = w.get(mage)->cx, hy = w.get(mage)->cy;
+	auto cast = [&](int spell, int x, int y) { // com a mana cheia e sem recarga
+		Ent &h = *w.get(mage);
+		h.mana = h.maxMana = 400, h.ready.fill(0);
+		w.command(order(mage, Act::Cast, {}, x, y, spell));
+		for (int i = 0; i < 6 * kTicksPerSecond && w.get(mage)->mana >= 390; i++) w.tick();
+		return w.get(mage)->mana < 390;
+	};
+	auto count = [&](Code c, int owner) {
+		int n = 0;
+		for (int i : w.alive) n += w.ents[size_t(i)].kind == Kind::Unit && w.ents[size_t(i)].owner == owner && w.codeOf(w.ents[size_t(i)]) == c;
+		return n;
+	};
+	check("as seis primeiras o heroi ja sabe", w.learned(*w.get(mage), kSpellHeal) && w.learned(*w.get(mage), kSpellFear));
+	check("magia nao aprendida nao sai", !w.learned(*w.get(mage), kSpellDaemon) && !cast(kSpellDaemon, hx, hy) && !count("AADE", 0));
+	auto foe = [&](int dx, int dy) { return w.spawnUnit("AHHX", 1, hx + dx, hy + dy)->id; };
+	EntId f = foe(2, 0), far_ = foe(20, 0);
+	w.get(f)->hp = w.get(f)->maxHp = w.get(far_)->hp = w.get(far_)->maxHp = 5000;
+	check("anel de fogo", cast(kSpellFireRing, 0, 0) && w.get(f)->hp < 4950 && w.has(*w.get(f), stBurning) && w.get(far_)->hp == 5000);
+	const int fx = w.get(f)->cx, fy = w.get(f)->cy;
+	check("tempestade de gelo congela", cast(kSpellIceStorm, fx, fy) && w.has(*w.get(f), stFrozen));
+	const EntId mine = put("BABA", hx + 3, hy + 3), house2 = put("BPFL", hx - 4, hy + 2);
+	check("tomar minas: a mina muda de dono, o resto nao", cast(kSpellAcquire, 0, 0) && w.get(mine)->owner == (w.build(*w.get(mine)).mine >= 0 ? 0 : kNeutral) && w.get(house2)->owner == (w.build(*w.get(house2)).mine >= 0 ? 0 : kNeutral));
+	EntId keep = 0;
+	for (int i : w.alive)
+		if (const Ent &e = w.ents[size_t(i)]; e.owner == 0 && e.kind == Kind::Building && w.build(e).keep) keep = e.id;
+	w.get(keep)->hp = w.get(keep)->maxHp / 4;
+	check("consertar", cast(kSpellRepair, 0, 0) && w.get(keep)->hp > w.get(keep)->maxHp / 3);
+	check("elemental da terra", cast(kSpellGolem, hx, hy) && count("AAEE", 0) >= 1);
+	check("aranhas e rainhas", cast(kSpellSpiders, hx, hy) && count("AKLX", 0) == 8 && count("AKKX", 0) == 8);
+	const EntId wall = put("BPFL", hx + 6, hy - 4);
+	w.get(wall)->owner = 1;
+	const int wallHp = w.get(wall)->hp;
+	const bool fell = cast(kSpellArmageddon, 0, 0);
+	check("armagedom atinge construcoes", fell && (!w.get(wall) || w.get(wall)->hp < wallHp));
+	saved.clear(), w.save(saved);
+	World u;
+	check("magias aprendidas continuam depois de carregar", u.load(rules, saved) && u.learned(*u.get(mage), kSpellSpiders) && !u.learned(*u.get(mage), kSpellDaemon));
+	Cmd all;
+	all.type = CmdType::Cheat, all.arg = chSpells, all.x = 1;
+	w.command(all), w.tick();
+	check("trapaca: todas as magias", w.learned(*w.get(mage), kSpellDaemon));
+	all.x = 0, w.command(all), w.tick();
+	check("desligar a trapaca deixa as aprendidas", !w.learned(*w.get(mage), kSpellDaemon) && w.learned(*w.get(mage), kSpellSpiders));
 	return bad != 0;
 }

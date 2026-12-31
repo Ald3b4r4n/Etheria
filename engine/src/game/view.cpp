@@ -5,6 +5,14 @@
 
 namespace {
 constexpr Color kWhite {};
+/// Bola de fogo ou de magia (EMF*, EMM*): vira cometa. Flechas, pedras e machados seguem com o desenho do jogo.
+bool magicShot(Code art, int type, Element &e)
+{
+	const std::string s = art.str();
+	if (s.size() < 4 || s[1] != 'M' || (s[2] != 'F' && s[2] != 'M')) return false;
+	e = type < 1 || type > 4 ? (s[3] == 'F' ? Element::Fire : Element::Holy) : Effects::elementOf(type);
+	return true;
+}
 } // namespace
 
 float Game::baseZoom() const
@@ -213,6 +221,10 @@ void Game::drawEntity(const Ent &e, float alpha)
 		else if (world.has(e, stBurning)) tint = rgb(0xFFC890);
 		if (u.ghost) tint.a = 200;
 		art_->draw(*s, f, e.dir, x - float(a->hotX), y - float(a->hotY), team, tint, 2, state);
+		if (s_.newEffects && world.has(e, stBurning)) {
+			const float big = u.size == 'H' ? 26.f : u.cavalry || u.size == 'L' ? 20.f : 15.f;
+			Effects::burning(r_, x - big * 0.35f, y - 2, big, e.id * 7), Effects::burning(r_, x + big * 0.4f, y + 2, big * 0.8f, e.id * 13);
+		}
 		return;
 	}
 	const BuildDef &b = world.build(e);
@@ -230,7 +242,16 @@ void Game::drawEntity(const Ent &e, float alpha)
 	int f = a.frames > 1 ? int(clock_ * 10) % std::min(a.frames, s->cols) : 0;
 	drawBuilding(*s, a, b, e.cx, e.cy, f, 0, team, e.built ? kWhite : Color { 255, 255, 255, 190 }, World::turned(e));
 	// Fogo em prédio muito ferido.
-	if (e.built && e.hp < e.maxHp / 2) {
+	if (e.built && e.hp < e.maxHp / 2 && s_.newEffects) {
+		const int n = std::min(b.wall ? 1 : 5, (e.hp < e.maxHp / 4 ? 3 : 1) + b.w * b.h / 40);
+		for (int pass = 0; pass < 2; pass++)
+			for (int i = 0; i < n; i++) {
+				const u32 h = (e.id + u32(i) * 77) * 2654435761u;
+				const float fx = x + (float(h >> 8 & 255) / 255 - 0.5f) * float(b.w) * 20, fy = y + float(b.h * kCellH) * (0.2f + 0.5f * float(h >> 16 & 255) / 255), big = 20 + float(h >> 3 & 15);
+				if (pass) Effects::burning(r_, fx, fy, big, h >> 7);
+				else Effects::smoking(r_, fx, fy - big * 0.8f, big * 2.1f, h >> 9);
+			}
+	} else if (e.built && e.hp < e.maxHp / 2) {
 		static const char *const fire[] = { "EF03", "EF02", "EF04" };
 		int n = e.hp < e.maxHp / 4 ? 4 : 2;
 		for (int i = 0; i < n; i++) {
@@ -288,6 +309,7 @@ void Game::drawWorld(double dt)
 	};
 	for (Fx &f : fx_)
 		if (f.ground) drawFx(f);
+	effects_.draw(r_, true, x0, y0, x1, y1);
 
 	// Anéis de seleção
 	auto ringOf = [&](const Ent &e, Color c) {
@@ -360,6 +382,10 @@ void Game::drawWorld(double dt)
 		float x = (float(s.px) + float(s.x - s.px) * alpha) / 256, y = (float(s.py) + float(s.y - s.py) * alpha) / 256;
 		if (!demo && !world.sees(me, int(x) / kCellW, int(y) / kCellH)) continue;
 		std::string code = s.art ? s.art.str() : "EMA0";
+		if (Element el; s_.newEffects && magicShot(s.art, s.type, el)) {
+			Effects::missile(r_, x, y, float(s.tx - s.px), float(s.ty - s.py), code[2] == 'F' ? 15.f : 9.f, el, u32(s.from) * 37 + u32(&s - world.shots.data()), float(clock_));
+			continue;
+		}
 		static std::unordered_map<std::string, AnimSet> anims;
 		auto it = anims.find(code);
 		if (it == anims.end()) {
@@ -385,12 +411,15 @@ void Game::drawWorld(double dt)
 	}
 	for (Fx &f : fx_)
 		if (!f.ground) drawFx(f);
+	effects_.draw(r_, false, x0, y0, x1, y1);
 
 	drawFog(dt);
 	drawOverlay();
 
-	if (!paused_)
+	if (!paused_) {
 		for (Fx &f : fx_) f.age += dt * std::max(0.25f, speed_);
+		effects_.advance(float(dt) * std::max(0.25f, speed_));
+	}
 	std::erase_if(fx_, [](const Fx &f) { return f.age >= f.life; });
 }
 
@@ -584,6 +613,8 @@ void Game::consumeEvents()
 		int cx = (e.x >> 8) / kCellW, cy = (e.y >> 8) / kCellH;
 		bool seen = demo || world.sees(me, cx, cy);
 		const Ent *ent = world.get(e.ent);
+		const bool neu = s_.newEffects;
+		const float x = float(e.x) / 256, y = float(e.y) / 256;
 		switch (e.type) {
 		case Ev::Attack:
 			if (seen) {
@@ -613,7 +644,8 @@ void Game::consumeEvents()
 				static const char *const fx[] = { "EZ19", "EZ60", "EZ61", "EX02", "EZ51", "EZ19", "EZ62" };
 				static const char *const snd[] = { "PiercingCrit.wav", "IceCrit.wav", "ElectricCrit.wav", "Fire.wav", "Poison.wav", "CrushCrit.wav", "SlashCrit.wav" };
 				int t = std::clamp(e.arg, 0, 6);
-				addFx(fx[t], e.x, e.y - (16 << 8), false, 2, 0, 18);
+				if (neu) effects_.crit(t, x, y - 16);
+				else addFx(fx[t], e.x, e.y - (16 << 8), false, 2, 0, 18);
 				soundAt(snd[t], e.x, e.y, 0.7f);
 			}
 			break;
@@ -635,7 +667,8 @@ void Game::consumeEvents()
 				if (!seen && !mine) break;
 				const BuildDef &d = rules_.builds[size_t(b)];
 				i32 my = e.y + ((d.h * kCellH / 2) << 8);
-				for (int i = 0; i < std::min(9, 2 + d.w * d.h / 8); i++) {
+				if (neu) effects_.collapse(x, float(my) / 256, float(d.w * kCellW), float(d.h * kCellH), d.wall);
+				else for (int i = 0; i < std::min(9, 2 + d.w * d.h / 8); i++) {
 					i32 ox = ((i * 37 % 17) - 8) * d.w * 256 * 2, oy = ((i * 53 % 13) - 6) * d.h * 256 * 2;
 					addFx("EX01", e.x + ox, my + oy, false, 2, 0, 9.f + float(i % 4));
 				}
@@ -661,7 +694,8 @@ void Game::consumeEvents()
 		case Ev::UpgradeDone:
 			if (mine) {
 				say(fmt(tr("%s pronto", "%s complete", "%s listo"), rules_.nameOf(e.code).c_str()), rgb(0xB8F090), e.x, e.y);
-				addFx("EZ12", e.x, e.y + (40 << 8));
+				if (neu) effects_.circle(x, y + 40, 90, Element::Holy, 2), effects_.rise(x, y + 40, 90, Element::Holy, 40);
+				else addFx("EZ12", e.x, e.y + (40 << 8));
 				a_.play("GainedLevel.wav", 0.7f);
 			}
 			break;
@@ -678,11 +712,13 @@ void Game::consumeEvents()
 			if (mine) {
 				say(fmt(tr("%s é nossa", "%s is ours", "%s es nuestra"), rules_.nameOf(e.code).c_str()), rgb(0xFFE080), e.x, e.y);
 				a_.play("KeepConversion.wav", 0.7f);
-				addFx("EZ28", e.x, e.y + (30 << 8));
+				if (neu) effects_.circle(x, y + 30, 70, Element::Holy), effects_.rise(x, y + 30, 60, Element::Holy, 26);
+				else addFx("EZ28", e.x, e.y + (30 << 8));
 			}
 			break;
 		case Ev::LevelUp:
-			if (seen) addFx("EZ14", e.x, e.y, false, 2, 0, 16);
+			if (seen && neu) effects_.level(x, y + 4);
+			else if (seen) addFx("EZ14", e.x, e.y, false, 2, 0, 16);
 			if (mine && ent && ent->hero) {
 				say(fmt(tr("Seu herói chegou ao nível %d", "Your hero reached level %d", "Tu héroe llegó al nivel %d"), e.arg), rgb(0xFFE080), e.x, e.y);
 				a_.play("HeroLevelUp.wav", 0.8f);
@@ -690,16 +726,19 @@ void Game::consumeEvents()
 			break;
 		case Ev::Cast: {
 			if (!seen) break;
-			static const char *const fx[kSpellCount] = { "EZ65", "EZ09", "EZ76", "EZ35", "EZ11", "EZ52" };
-			static const char *const snd[kSpellCount] = { "Sparkles.wav", "LightningH1.wav", "Magic.wav", "battle.wav", "Morph.wav", "Scream.wav" };
+			static const char *const fx[kSpellCount] = { "EZ65", "EZ09", "EZ76", "EZ35", "EZ11", "EZ52", "EZ00", "EZ01", "EZ02", "EZ03", "EZ04", "EZ05", "EZ06", "EZ07", "EZ08", "EZ10", "EZ12", "EZ13" };
+			static const char *const snd[kSpellCount] = { "Sparkles.wav", "LightningH1.wav", "Magic.wav", "battle.wav", "Morph.wav", "Scream.wav",
+				"fireball.wav", "Crystallize.wav", "Poison.wav", "electric.wav", "Magic.wav", "Fire.wav", "Build.wav", "KeepConversion.wav", "DragonBreath0.wav", "Stomp.wav", "Skeleton.wav", "Boom.wav" };
 			if (e.arg >= 0 && e.arg < kSpellCount) {
-				addFx(fx[e.arg], e.x, e.y, false, 2, 0, 14);
+				if (neu) effects_.cast(e.arg, x, y, (float(kSpellInfo[e.arg].radius) + 0.5f) * kCellW);
+				else addFx(fx[e.arg], e.x, e.y, false, 2, 0, 14);
 				soundAt(snd[e.arg], e.x, e.y, 0.9f);
 			}
 			break;
 		}
 		case Ev::Summon:
-			if (seen) addFx("EZ66", e.x, e.y, true, 2, 0, 14);
+			if (seen && neu) effects_.circle(x, y + 4, 30, Element::Electric, 1.2f), effects_.rise(x, y, 20, Element::Electric, 9);
+			else if (seen) addFx("EZ66", e.x, e.y, true, 2, 0, 14);
 			break;
 		case Ev::UnderAttack:
 			if (mine) {
@@ -739,12 +778,25 @@ void Game::consumeEvents()
 			a_.play(a_.has(n) ? n : lower(n).rfind("lightning", 0) == 0 ? "LightningH1.wav" : n, 0.9f);
 			break;
 		}
+		case Ev::Impact:
+			if (Element el; seen && neu) {
+				if (magicShot(e.code, e.arg & 15, el)) {
+					if (e.arg & 16) effects_.explode(x, y + 6, 30, el);
+					else effects_.impact(x, y, e.code.str()[2] == 'F' ? 20.f : 12.f, el);
+				} else if (e.code.str().substr(0, 3) == "EMC") effects_.impact(x, y + 6, 15, Element::Dust);
+			}
+			break;
 		case Ev::Blast: {
 			static const char *const fx[] = { "EX02", "EZ60", "EZ61" };
 			static const char *const snd[] = { "Boom.wav", "IceCrit.wav", "LightningM1.wav" };
 			const int k = std::clamp(e.arg, 0, 2);
 			if (k == 2 && seen) flash_ = 0.3;
-			for (int i = 0; i < 4; i++) addFx(fx[k], e.x + ((i * 53 % 70 - 35) << 8), e.y + ((i * 37 % 50 - 25) << 8), false, 2, 0, float(11 + i * 2));
+			for (int i = 0; i < 4; i++) {
+				const int ox = i * 53 % 70 - 35, oy = i * 37 % 50 - 25;
+				if (!neu) addFx(fx[k], e.x + (ox << 8), e.y + (oy << 8), false, 2, 0, float(11 + i * 2));
+				else if (k == 2) effects_.strike(x + float(ox), y + float(oy), 40, float(i) * 0.12f);
+				else effects_.explode(x + float(ox), y + float(oy), 48, k ? Element::Ice : Element::Fire, float(i) * 0.12f, i == 0);
+			}
 			soundAt(snd[k], e.x, e.y, 1);
 			break;
 		}

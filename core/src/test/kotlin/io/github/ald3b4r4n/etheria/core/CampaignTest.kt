@@ -268,6 +268,46 @@ class CampaignTest {
         assertEquals("choice1", c.choose(s, c.data.deeds.getValue("ACT_ASK"), 1).state.journal.last().kind)
     }
 
+    /** As trapaças de fora da partida chegam ao save, às lojas, ao mapa e ao match.ini. */
+    @Test
+    fun cheats() = temp { dir ->
+        val c = game(dir)
+        var s = c.begin("Ana", 0, Level.NORMAL, 7)
+        s = c.give(c.give(s, 3), 3)
+        assertEquals(listOf(3), s.pack)
+        assertEquals(s, c.give(s, 99)) // não existe
+        val full = s.copy(pack = List(Campaign.PACK) { 1 })
+        assertEquals(full, c.give(full, 2))
+        s = c.wear(c.give(s, 2), 3)
+        assertEquals(s, c.give(s, 3)) // já em uso
+        assertEquals(listOf(listOf(2), emptyList()), c.take(s, 3).let { listOf(it.pack, it.worn) })
+
+        s = c.regard(s, (0..15).toList(), Campaign.REGARD)
+        assertTrue(s.relations.all { it == Campaign.REGARD && attitude(it) == Attitude.ALLY })
+        assertNull(c.travel(s, "LOC_TOWN").ambush) // aliados não armam emboscada
+        assertEquals(-Campaign.REGARD, c.regard(s, listOf(4), -500).relation(4))
+        assertEquals(Campaign.REGARD, c.regard(s, listOf(4), -500).relation(5))
+
+        val d = c.deeds(s).first()
+        val before = c.plan(s, d)!!
+        s = s.copy(army = 50, crowns = 700, hero = s.hero.copy(spells = setOf(Magic.POISON, Magic.GOLEM)))
+        val plan = c.plan(s, d)!!
+        assertEquals(before.points + 50, plan.points)
+        assertEquals(before.foes, plan.foes) // os adversários não ganham nada com isso
+        val file = File(dir, "1.ini")
+        s.save(file)
+        assertEquals(s, CampaignState.load(file))
+        val ini = IniFile(File(dir, "match.ini"))
+        c.fight(s, plan, emptyList(), emptyMap(), 1, ini)
+        assertEquals("8,15", ini.string("hero.spells"))
+        assertEquals("${plan.points}", ini.string("p0.points"))
+
+        // Onde o mapa não dá pontos, os da trapaça valem sozinhos; onde a história proíbe o exército, nem eles.
+        val poor = Campaign(c.data.apply { maps["MAP_FIGHT"] = maps.getValue("MAP_FIGHT").copy(points = 0) }, Catalog(dir, emptyList(), listOf(GameMap("C_FIGHT.SCN", "C_Fight", 3, 64, 64, listOf(MapSeat(0), MapSeat(1)))), emptyList()))
+        assertEquals(50 to true, poor.plan(s, d)!!.let { it.points to it.army })
+        assertEquals(0 to false, poor.plan(s.copy(army = 0), d)!!.let { it.points to it.army })
+    }
+
     @Test
     fun relationLimits() = temp { dir ->
         val c = game(dir)
@@ -349,8 +389,9 @@ class CampaignTest {
         val catalog = System.getProperty("etheria.catalog")?.let(::File)?.let(Catalog::load)
         assumeTrue(dir != null && dir.isDirectory && catalog != null)
         val c = Campaign(CampaignData.load(dir!!), catalog!!)
-        for (race in 0..15) temp { t ->
-            var s = c.begin("A", race, Level.HARD, 11 + race)
+        // Também com as amizades trocadas pelas trapaças: todos aliados ou todos inimigos desde o começo.
+        for ((race, mood) in (0..15).map { it to null } + listOf(0 to 20, 0 to -20, 13 to 20, 13 to -20)) temp { t ->
+            var s = c.begin("A", race, Level.HARD, 11 + race).let { if (mood == null) it else c.regard(it, (0..15).toList(), mood) }
             val done = HashSet<String>()
             var battles = 0
             fun win(o: CampaignState, deed: io.github.ald3b4r4n.etheria.core.campaign.Deed, trap: io.github.ald3b4r4n.etheria.core.campaign.Pending?): CampaignState {
@@ -366,11 +407,13 @@ class CampaignTest {
                 return c.finish(f, 1, r)!!.state
             }
             var steps = 0
-            fun todo(place: String) = c.deeds(s, place).firstOrNull { (it.kind == DeedKind.BATTLE || it.kind == DeedKind.CHOICE) && it.code !in done }
+            // Uma conversa pode ser repetida enquanto mudar a amizade de alguém.
+            fun mark(d: io.github.ald3b4r4n.etheria.core.campaign.Deed) = if (d.kind == DeedKind.CHOICE) d.code + s.relations else d.code
+            fun todo(place: String) = c.deeds(s, place).firstOrNull { (it.kind == DeedKind.BATTLE || it.kind == DeedKind.CHOICE) && mark(it) !in done }
             while (steps++ < 2000 && c.variable(s, "global_episode") < 8) {
                 val next = todo(s.place)
                 if (next != null) {
-                    done += next.code
+                    done += mark(next)
                     s = if (next.kind == DeedKind.BATTLE) win(s, next, null) else c.choose(s, next, 1).state
                     continue
                 }
@@ -391,8 +434,8 @@ class CampaignTest {
                 val o = c.travel(s, step)
                 s = if (o.ambush != null) win(o.state, o.deed!!, o.ambush) else o.state
             }
-            println("raça $race: episódio ${c.variable(s, "global_episode")}, $battles batalhas, ano ${s.year} dia ${s.day}, ${s.visited.size} lugares visitados e ${s.known.size} conhecidos, nível ${s.hero.level}, ${s.crowns} coroas, ${s.blessings.size} bênçãos, ${s.pack.size} itens")
-            assertEquals(8, c.variable(s, "global_episode"), "raça $race")
+            println("raça $race${mood?.let { " com $it" }.orEmpty()}: episódio ${c.variable(s, "global_episode")}, $battles batalhas, ano ${s.year} dia ${s.day}, ${s.visited.size} lugares visitados e ${s.known.size} conhecidos, nível ${s.hero.level}, ${s.crowns} coroas, ${s.blessings.size} bênçãos, ${s.pack.size} itens")
+            assertEquals(8, c.variable(s, "global_episode"), "raça $race, amizade $mood")
         }
     }
 }

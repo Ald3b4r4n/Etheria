@@ -4,6 +4,7 @@ import io.github.ald3b4r4n.etheria.core.Catalog
 import io.github.ald3b4r4n.etheria.core.Hero
 import io.github.ald3b4r4n.etheria.core.IniFile
 import io.github.ald3b4r4n.etheria.core.Level
+import io.github.ald3b4r4n.etheria.core.Magic
 import io.github.ald3b4r4n.etheria.core.MapSeat
 import java.util.zip.CRC32
 import kotlin.random.Random
@@ -240,6 +241,18 @@ class Campaign(val data: CampaignData, private val catalog: Catalog) {
         return if (s.retinue.size >= RETINUE) s else s.copy(retinue = s.retinue + v, veterans = s.veterans.filterIndexed { i, _ -> i != index })
     }
 
+    // ---- trapaças
+
+    /** Põe o item na mochila, sem pagar. */
+    fun give(s: CampaignState, item: Int): CampaignState = if (item !in data.items || owns(s, item) || s.pack.size >= PACK) s else s.copy(pack = s.pack + item)
+
+    /** Tira o item de onde ele estiver. */
+    fun take(s: CampaignState, item: Int): CampaignState = s.copy(pack = s.pack - item, worn = s.worn - item)
+
+    /** Muda como os povos [sides] veem o herói; caminhos que dependiam disso aparecem na hora. */
+    fun regard(s: CampaignState, sides: Collection<Int>, value: Int): CampaignState =
+        look(s.copy(relations = s.relations.mapIndexed { i, old -> if (i in sides) value.coerceIn(-REGARD, REGARD) else old }))
+
     // ---- batalha
 
     private fun relative(v: Int) = v.coerceIn(1, 6)
@@ -278,12 +291,13 @@ class Campaign(val data: CampaignData, private val catalog: Catalog) {
         val rivals = foes.filter { it.team != myTeam }
         // No fácil o jogador leva mais gente; e quando enfrenta heróis de nível maior, também.
         val gap = rivals.filter { !it.noHero }.maxOfOrNull { it.heroLevel - s.hero.level }?.coerceIn(0, 10) ?: 0
-        val army = !(sides[0]?.noRetinue ?: me.noRetinue)
-        val points = if (!army || map.points == 0) 0 else map.points + (if (easy == 0) 10 else if (easy == 1) 4 else 0) + gap
+        // Os pontos da trapaça valem também onde o mapa não dá nenhum.
+        val army = !(sides[0]?.noRetinue ?: me.noRetinue) && map.points + s.army > 0
+        val points = if (!army) 0 else s.army + if (map.points == 0) 0 else map.points + (if (easy == 0) 10 else if (easy == 1) 4 else 0) + gap
         val power = rivals.sumOf { f -> (if (f.ai == 0) 1.0 else 2.0 + f.level) + (if (f.noHero) 0.0 else (f.heroLevel - s.hero.level).coerceIn(-10, 20) / 10.0) }
         val friends = foes.count { it.team == myTeam && it.ai != 0 }
         val stars = (power / 2 - friends).toInt().coerceIn(0, 5)
-        return BattlePlan(d, map, file, points, army && map.points > 0, sides[0], myTeam, money(me), foes, stars)
+        return BattlePlan(d, map, file, points, army, sides[0], myTeam, money(me), foes, stars)
     }
 
     fun points(code: String): Int = catalog.unit(code)?.points ?: 6
@@ -341,6 +355,7 @@ class Campaign(val data: CampaignData, private val catalog: Catalog) {
         ini.set("hero.xp", h.xp)
         ini.set("hero.points", h.points)
         h.attributes.forEachIndexed { i, v -> ini.set("hero.attr$i", v) }
+        ini.set("hero.spells", Magic.encode(h.spells))
         ini.set("hero.bonus", Gear.total(data, s).joinToString(","))
         ini.save()
         return s.copy(crowns = maxOf(0, s.crowns - plan.deed.entry), pending = pending, veterans = emptyList())
@@ -404,6 +419,11 @@ class Campaign(val data: CampaignData, private val catalog: Catalog) {
         const val RETINUE = 8
         const val BANDS = 2
         const val SLOTS = 3
+
+        /** Até onde vão as trapaças: relação com um povo, pontos de exército a mais e coroas. */
+        const val REGARD = 20
+        const val ARMY = 100
+        const val CROWNS = 999_999
         private val MONEY = listOf(100, 250, 500, 1000, 2000)
 
         /** O começo do nome dos jogos salvos dentro das batalhas de uma campanha. */

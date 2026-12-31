@@ -323,20 +323,31 @@ data class Hero(
     val losses: Int = 0,
     /** Um dos retratos do jogo; -1 é o da raça. */
     val portrait: Int = -1,
+    /** As que aprendeu, além das que todo herói sabe. */
+    val spells: Set<Magic> = emptySet(),
 ) {
     val nextXp: Int get() = 15 * level * (level + 1)
     val lastXp: Int get() = if (level > 1) 15 * (level - 1) * level else 0
     val progress: Float get() = if (nextXp > lastXp) ((xp - lastXp).toFloat() / (nextXp - lastXp)).coerceIn(0f, 1f) else 1f
 
-    fun spend(i: Int): Hero = if (points <= 0 || attributes[i] >= 99) this else
+    fun spend(i: Int): Hero = if (points <= 0 || attributes[i] >= MAX_ATTRIBUTE) this else
         copy(points = points - 1, attributes = attributes.mapIndexed { k, v -> if (k == i) v + 1 else v })
 
     /** Mais experiência, com os níveis e os pontos que ela traz (as contas do motor). */
     fun gain(more: Int): Hero {
         var h = copy(xp = xp + more)
-        while (h.level < 50 && h.xp >= h.nextXp) h = h.copy(level = h.level + 1, points = minOf(250, h.points + 2))
+        while (h.level < MAX_LEVEL && h.xp >= h.nextXp) h = h.copy(level = h.level + 1, points = minOf(MAX_POINTS, h.points + 2))
         return h
     }
+
+    /** Trapaça: vai direto a outro nível. Subir dá os pontos de cada um; descer os tira. */
+    fun atLevel(n: Int): Hero {
+        val h = copy(level = n.coerceIn(1, MAX_LEVEL))
+        return if (h.level == level) this else h.copy(xp = h.lastXp, points = (points + 2 * (h.level - level)).coerceIn(0, MAX_POINTS))
+    }
+
+    /** O mana na batalha, sem os itens (setHeroStats no motor). */
+    val mana: Int get() = 30 + 10 * attributes[2] + 2 * level
 
     /** Falso antes da primeira partida e depois de apagar o herói. */
     val exists: Boolean get() = name.isNotBlank()
@@ -351,18 +362,23 @@ data class Hero(
         ini.set("wins", wins)
         ini.set("losses", losses)
         ini.set("portrait", portrait)
+        ini.set("spells", Magic.encode(spells))
         ini.save()
     }
 
     companion object {
+        const val MAX_LEVEL = 50
+        const val MAX_POINTS = 250
+        const val MAX_ATTRIBUTE = 99
+
         /** Pontos de atributo com que um herói começa, como na campanha. */
         const val START_POINTS = 2
 
         fun load(file: File): Hero {
             val i = IniFile(file)
             return Hero(
-                i.string("name"), i.int("level", 1).coerceIn(1, 50), i.int("xp"), i.int("points"),
-                List(4) { a -> i.int("attr$a", 3) }, i.int("wins"), i.int("losses"), i.int("portrait", -1),
+                i.string("name"), i.int("level", 1).coerceIn(1, MAX_LEVEL), i.int("xp"), i.int("points"),
+                List(4) { a -> i.int("attr$a", 3) }, i.int("wins"), i.int("losses"), i.int("portrait", -1), Magic.decode(i.string("spells")),
             )
         }
     }

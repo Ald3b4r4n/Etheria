@@ -41,6 +41,35 @@ raio também cresce com o carisma; a medida é nossa. A tecla `R` mostra o anel.
 Ele ganha 2 pontos de atributo por nível, até o nível 50, e recebe metade da experiência do que o exército
 faz.
 
+### Magias
+
+O mana é `30 + 10 × inteligência + 2 × nível`, mais o dos itens. `P` é a inteligência mais a força das magias dos
+itens; os alcances estão em células.
+
+| Magia | Mana | Raio | Espera (s) | Efeito |
+| --- | --- | --- | --- | --- |
+| Cura | 20 | 7 | 20 | `25 + 6P` de vida; tira veneno e doença |
+| Raio | 18 | 1 | 8 | `30 + 8P` de dano elétrico |
+| Convocação | 40 | — | 60 | `2 + P/4` tropas |
+| Fúria | 25 | 7 | 45 | os aliados atacam mais rápido por `20 + 2P` s |
+| Retorno | 30 | 5 | 90 | leva as tropas à base |
+| Pavor | 30 | 3 | 45 | os inimigos fogem por `8 + P/2` s |
+| Anel de Fogo | 28 | 4 | 20 | `25 + 6P` de dano de fogo; deixa em chamas |
+| Tempestade de Gelo | 35 | 3 | 30 | `20 + 5P` de dano de gelo; congela por `5 + P/4` s |
+| Nuvem de Veneno | 25 | 8 | 40 | veneno e doença por `40 + 2P` s |
+| Rajada Psíquica | 35 | 7 | 60 | atordoa por `4 + P/4` s |
+| Assombro | 20 | 8 | 45 | os inimigos ficam lentos e não atiram por `20 + P` s |
+| Chama da Alma | 30 | 7 | 60 | `4 + P/2` de experiência às tropas |
+| Poder da Terra | 25 | 9 | 45 | conserta `20 + 2P` % das construções |
+| Tomar Minas | 45 | 10 | 90 | converte as minas na hora |
+| Portão Demoníaco | 80 | — | 150 | um demônio |
+| Chamado das Pedras | 55 | — | 90 | `1 + P/15` elementais da terra |
+| Chamado de Kargoth | 90 | — | 240 | 8 aranhas e 8 rainhas |
+| Armagedom | 100 | 12 | 240 | `60 + 10P` às tropas e `150 + 25P` às construções inimigas |
+
+Todo herói sabe as seis primeiras. As outras vêm das trapaças, dentro ou fora da partida. Efeitos que duram podem
+ser resistidos.
+
 ## Economia
 
 Cada mina rende, a cada 10 segundos, `5 × 2^nível + 2 por trabalhador dentro + 2 por pesquisa de
@@ -92,6 +121,15 @@ lugares, ações, textos, itens e condições vêm dos arquivos do jogo ([FORMAT
 - **Reforços do cenário.** Os que vêm de tempos em tempos param enquanto o lado tiver 60 tropas ou 6 construtores.
 - Os mapas aleatórios usam os blocos do jogo com um gerador próprio.
 
+**Trapaças**
+
+- Coroas até 999 999, até 100 pontos de exército a mais por batalha e relações de −20 a +20. Os pontos a mais valem
+  também onde o mapa não dá nenhum, mas não onde a história proíbe levar tropas.
+- Com uma batalha em curso o herói não pode ser mudado: o resultado dela traria o antigo de volta.
+- A história chega ao fim também com todos os povos aliados ou todos inimigos desde o começo; os testes a jogam
+  inteira nos dois casos. Em Kalpaxotl, com os dois lados amigos, a conversa pode precisar ser repetida até um
+  deles virar inimigo.
+
 **Correções nos dados**
 
 - `ACT_WASTE_1` e `ACT_WASTE_2b` trazem uma condição trocada que deixaria a história sem saída; ela é
@@ -101,5 +139,7 @@ lugares, ações, textos, itens e condições vêm dos arquivos do jogo ([FORMAT
 ## Diferenças conhecidas
 
 - Não há jogo em rede.
-- Magias, efeitos especiais e a inteligência da máquina são implementações próprias.
+- Magias, efeitos especiais e a inteligência da máquina são implementações próprias. Fogo, raios, explosões e
+  magias são calculados na placa de vídeo ([`fx.frag`](../engine/shaders/fx.frag)); a opção **Efeitos** volta aos
+  desenhos do jogo onde eles existem.
 - O castelo também treina o construtor da raça, para ninguém ficar sem saída se perder todos.

@@ -36,6 +36,7 @@ void Settings::load(const Ini &i)
 	edgeScroll = i.num("ui.edge", edgeScroll), healthBars = i.num("ui.health", healthBars);
 	cheatsAllowed = i.num("ui.cheats", cheatsAllowed), showFps = i.num("ui.fps", showFps);
 	remade = i.str("video.heroes", remade ? "remade" : "original") != "original";
+	newEffects = i.str("video.effects", newEffects ? "new" : "original") != "original";
 	scrollSpeed = std::clamp(i.num("ui.scroll", scrollSpeed), 20, 300);
 	inset = std::clamp(i.num("ui.inset", inset), 0, 400);
 	std::string l = lower(i.str("lang", "pt"));
@@ -48,6 +49,7 @@ void Settings::save(Ini &i) const
 	i.set("video.upscale", up[int(video.upscale)]);
 	i.set("video.smooth", int(video.smooth));
 	i.set("video.heroes", remade ? "remade" : "original");
+	i.set("video.effects", newEffects ? "new" : "original");
 	i.setReal("video.sharpness", video.sharpness);
 	i.setReal("video.glow", video.glow);
 	i.setReal("video.vibrance", video.vibrance);
@@ -81,7 +83,7 @@ Game::~Game() = default;
 
 void Game::bindMap()
 {
-	looks_.clear(), fx_.clear(), marks_.clear(), messages_.clear(), selection_.clear();
+	looks_.clear(), fx_.clear(), effects_.clear(), marks_.clear(), messages_.clear(), selection_.clear();
 	for (auto &g : groups_) g.clear();
 	fogV_.clear(), fogE_.clear();
 	for (TexId *t : { &fogTex_, &waterTex_, &miniTex_ }) {
@@ -423,6 +425,13 @@ void Game::clickSelect(float sx, float sy, bool add, bool twice)
 		std::string code = world.codeOf(*e).str();
 		if (!a_.play(code + ".wav", 0.7f, 0, 1)) a_.play(code.substr(0, 3) + "X.wav", 0.7f, 0, 1) || a_.play("Click1.wav", 0.6f);
 	}
+}
+
+void Game::deselect()
+{
+	selection_.clear();
+	setMode(kNormal);
+	buildMenu_ = spellMenu_ = addMode_ = boxMode_ = false, page_ = 0;
 }
 
 void Game::selectArmy()
@@ -988,6 +997,7 @@ void Game::key(int sym, int mods)
 		if (panel_ == kResult) return;
 		if (panel_ == kNoPanel && mode_ != kNormal) setMode(kNormal);
 		else if (panel_ == kNoPanel && (buildMenu_ || spellMenu_)) buildMenu_ = spellMenu_ = false;
+		else if (panel_ == kNoPanel && sym == SDLK_AC_BACK && !selection_.empty()) deselect(); // no celular, voltar primeiro solta a seleção
 		else if (panel_ == kNoPanel) panel_ = kMenu;
 		else if (panel_ == kMenu || panel_ == kCheats || panel_ == kHero) panel_ = kNoPanel;
 		else panel_ = panel_ == kSpawn ? kCheats : kMenu;

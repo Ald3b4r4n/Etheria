@@ -43,6 +43,18 @@ const char *spellName(int s)
 	case kSpellSummon: return tr("Convocação", "Summoning", "Invocación");
 	case kSpellFury: return tr("Fúria", "Battle fury", "Furia");
 	case kSpellRecall: return tr("Retorno", "Recall", "Retorno");
+	case kSpellFireRing: return tr("Anel de Fogo", "Ring of Fire", "Anillo de Fuego");
+	case kSpellIceStorm: return tr("Tempestade de Gelo", "Ice Storm", "Tormenta de Hielo");
+	case kSpellPoison: return tr("Nuvem de Veneno", "Poison Cloud", "Nube de Veneno");
+	case kSpellStun: return tr("Rajada Psíquica", "Psychic Blast", "Ráfaga Psíquica");
+	case kSpellAwe: return tr("Assombro", "Awe", "Asombro");
+	case kSpellLearn: return tr("Chama da Alma", "Soul Flame", "Llama del Alma");
+	case kSpellRepair: return tr("Poder da Terra", "Earthpower", "Poder de la Tierra");
+	case kSpellAcquire: return tr("Tomar Minas", "Acquire", "Tomar Minas");
+	case kSpellDaemon: return tr("Portão Demoníaco", "Daemongate", "Portal Demoníaco");
+	case kSpellGolem: return tr("Chamado das Pedras", "Stonecall", "Llamada de las Piedras");
+	case kSpellSpiders: return tr("Chamado de Kargoth", "Call of Kargoth", "Llamada de Kargoth");
+	case kSpellArmageddon: return tr("Armagedom", "Armageddon", "Armagedón");
 	default: return tr("Pavor", "Dread", "Pavor");
 	}
 }
@@ -54,10 +66,22 @@ const char *spellText(int s)
 	case kSpellSummon: return tr("Chama criaturas para lutar ao seu lado.", "Calls creatures to fight by your side.", "Llama criaturas para luchar a tu lado.");
 	case kSpellFury: return tr("As tropas em volta do herói atacam com mais força por um tempo.", "Troops around the hero hit harder for a while.", "Las tropas cercanas al héroe atacan con más fuerza por un tiempo.");
 	case kSpellRecall: return tr("Leva o herói e as tropas próximas de volta ao castelo.", "Takes the hero and nearby troops back to the keep.", "Lleva al héroe y las tropas cercanas de vuelta al castillo.");
+	case kSpellFireRing: return tr("Queima os inimigos colados ao herói e os deixa em chamas.", "Burns the enemies next to the hero and sets them ablaze.", "Quema a los enemigos pegados al héroe y los deja en llamas.");
+	case kSpellIceStorm: return tr("Granizo fere e congela os inimigos no ponto escolhido.", "Hail hurts and freezes the enemies at the chosen spot.", "El granizo hiere y congela a los enemigos en el punto elegido.");
+	case kSpellPoison: return tr("Envenena e adoece os inimigos em volta do herói.", "Poisons and sickens the enemies around the hero.", "Envenena y enferma a los enemigos cercanos al héroe.");
+	case kSpellStun: return tr("Atordoa os inimigos em volta do herói por alguns segundos.", "Stuns the enemies around the hero for a few seconds.", "Aturde a los enemigos cercanos al héroe unos segundos.");
+	case kSpellAwe: return tr("Os inimigos em volta do herói ficam lentos e param de atirar.", "Enemies around the hero slow down and stop shooting.", "Los enemigos cercanos al héroe se vuelven lentos y dejan de disparar.");
+	case kSpellLearn: return tr("Dá experiência às tropas em volta do herói.", "Gives experience to the troops around the hero.", "Da experiencia a las tropas cercanas al héroe.");
+	case kSpellRepair: return tr("Conserta as construções em volta do herói.", "Repairs the buildings around the hero.", "Repara las construcciones cercanas al héroe.");
+	case kSpellAcquire: return tr("Toma na hora todas as minas em volta do herói.", "Instantly takes every mine around the hero.", "Toma al instante todas las minas cercanas al héroe.");
+	case kSpellDaemon: return tr("Chama um demônio para lutar ao seu lado.", "Calls a daemon to fight by your side.", "Llama a un demonio para luchar a tu lado.");
+	case kSpellGolem: return tr("Chama um elemental da terra.", "Calls an earth elemental.", "Llama a un elemental de tierra.");
+	case kSpellSpiders: return tr("Chama oito aranhas e oito rainhas.", "Calls eight spiders and eight queens.", "Llama a ocho arañas y ocho reinas.");
+	case kSpellArmageddon: return tr("Fogo do céu castiga tropas e construções inimigas numa área enorme.", "Fire from the sky batters enemy troops and buildings over a huge area.", "Fuego del cielo castiga tropas y construcciones enemigas en un área enorme.");
 	default: return tr("Os inimigos no ponto escolhido fogem apavorados.", "Enemies at the chosen spot flee in terror.", "Los enemigos en el punto elegido huyen aterrados.");
 	}
 }
-const int kSpellIcons[kSpellCount] = { 23, 7, 46, 2, 30, 53 };
+const int kSpellIcons[kSpellCount] = { 23, 7, 46, 2, 30, 53, 49, 86, 87, 22, 8, 20, 26, 28, 47, 6, 78, 93 };
 std::string clockOf(int seconds) { return seconds >= 3600 ? fmt("%d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60) : fmt("%02d:%02d", seconds / 60, seconds % 60); }
 } // namespace
 
@@ -366,6 +390,16 @@ void Game::drawSelection()
 	selBox_ = r;
 	frameBox(r);
 	solid_.push_back(r);
+	{ // soltar a seleção
+		const float c = (T ? 66 : 40) * S;
+		const Rect q { r.x + r.w - c - 8 * S, r.y + 8 * S, c, c };
+		button(q, bDeselect, "");
+		buttons_.back().tipTitle = tr("Soltar a seleção", "Deselect", "Soltar la selección");
+		buttons_.back().tipText = tr("Deixa de comandar estas tropas. Elas seguem a ordem que já tinham.", "Stops commanding these troops. They carry on with the order they had.", "Deja de mandar a estas tropas. Siguen con la orden que tenían.");
+		const float m = c * 0.32f, th = std::max(2.f, c * 0.07f);
+		r_.line(q.x + m, q.y + m, q.x + c - m, q.y + c - m, th, kPale), r_.line(q.x + m, q.y + c - m, q.x + c - m, q.y + m, th, kPale);
+		r.w -= c + 6 * S;
+	}
 	const float pad = 12 * S, big = (T ? 28 : 25) * S, mid = (T ? 23 : 20) * S;
 	float x = r.x + pad, y = r.y + pad;
 
@@ -451,9 +485,12 @@ void Game::drawSelection()
 		stat(x + col + 40 * S, y, tr("Alcance", "Range", "Alcance"), world.rangeOf(e) ? std::to_string(world.rangeOf(e)) : tr("corpo a corpo", "melee", "cuerpo a cuerpo"));
 		y += row;
 		int need = e.hero ? world.heroXp(e.level) : world.levelXp(e.level + 1), from = e.hero ? (e.level > 1 ? world.heroXp(e.level - 1) : 0) : world.levelXp(e.level);
-		float xw = std::min(w * 0.45f, 230 * S);
+		const bool spend = mine && e.hero && e.points > 0 && w > 420 * S;
+		const std::string deeds = fmt(tr("%d exp.   %d abates", "%d xp   %d kills", "%d exp.   %d bajas"), e.xp, e.kills);
+		// A barra cede lugar ao texto, que não pode entrar embaixo do botão dos atributos.
+		float xw = std::min({ w * 0.45f, 230 * S, std::max(40 * S, w - (spend ? 200 * S : 0) - t_.width(Font::Body, mid, deeds) - 10 * S) });
 		bar({ x, y + 5 * S, xw, 12 * S }, need > from ? float(e.xp - from) / float(need - from) : 1, rgb(0xE8C040));
-		t_.draw(Font::Body, mid, x + xw + 10 * S, y - S, fmt(tr("%d exp.   %d abates", "%d xp   %d kills", "%d exp.   %d bajas"), e.xp, e.kills), kDim);
+		t_.draw(Font::Body, mid, x + xw + 10 * S, y - S, deeds, kDim);
 		std::string flags;
 		if (world.has(e, stPoison)) flags += tr("envenenado ", "poisoned ", "envenenado ");
 		if (world.has(e, stDisease)) flags += tr("doente ", "diseased ", "enfermo ");
@@ -461,7 +498,7 @@ void Game::drawSelection()
 		if (world.has(e, stTerror) || world.has(e, stFear)) flags += tr("apavorado ", "terrified ", "aterrado ");
 		if (world.has(e, stFury)) flags += tr("furioso ", "furious ", "furioso ");
 		if (!flags.empty()) t_.draw(Font::Bold, mid, x + w, y - S, flags, kBad, Align::Right);
-		else if (mine && e.hero && e.points > 0 && w > 420 * S) {
+		else if (spend) {
 			button({ x + w - 190 * S, y - 10 * S, 190 * S, (T ? 46 : 36) * S }, bHeroPanel, fmt(tr("Atributos +%d", "Attributes +%d", "Atributos +%d"), e.points), true);
 		}
 		return;
@@ -547,13 +584,15 @@ void Game::drawCommands()
 			act(bBack, 15, tr("Voltar", "Back", "Volver"), "");
 		} else if (spellMenu_ && e->hero) {
 			for (int i = 0; i < kSpellCount; i++) {
+				if (!world.learned(*e, i)) continue;
 				const SpellInfo &s = kSpellInfo[i];
+				const int price = world.manaCost(*e, i);
 				act(bSpell, kSpellIcons[i], spellName(i), "", mode_ == kAimSpell && aimSpell_ == i, i);
 				Cell &c = cells.back();
 				int left = std::max(0, e->ready[size_t(i)] - world.now);
-				c.b.enabled = p.cheats.mana || (e->mana >= s.mana && left == 0);
+				c.b.enabled = p.cheats.mana || (e->mana >= price && left == 0);
 				c.wait = float(left) / float(secs(s.cooldown));
-				c.b.tipText = std::string(spellText(i)) + fmt(tr("\nMana %d   Recarga %d s", "\nMana %d   Cooldown %d s", "\nManá %d   Recarga %d s"), s.mana, s.cooldown);
+				c.b.tipText = std::string(spellText(i)) + fmt(tr("\nMana %d   Recarga %d s", "\nMana %d   Cooldown %d s", "\nManá %d   Recarga %d s"), price, s.cooldown);
 				if (left) c.b.tipText += fmt(tr("\n!Pronta em %d s", "\n!Ready in %d s", "\n!Lista en %d s"), left / kTicksPerSecond + 1);
 				else if (!c.b.enabled) c.b.tipText += tr("\n!Mana insuficiente", "\n!Not enough mana", "\n!Maná insuficiente");
 			}
@@ -643,10 +682,10 @@ void Game::drawTouchKeys()
 	const float c = 96 * S, g = 9 * S, x = float(s_.inset) + 12 * S;
 	float y = 84 * S;
 	const bool aiming = mode_ != kNormal;
-	auto one = [&](int id, int icon, bool on, const char *title, Code face = {}) {
+	auto one = [&](int id, int icon, bool on, const char *title, const char *text, Code face = {}) {
 		Rect q { x, y, c, c };
 		iconButton(q, id, 0, true, on);
-		buttons_.back().tipTitle = title;
+		buttons_.back().tipTitle = title, buttons_.back().tipText = text;
 		Rect in { q.x + 4 * S, q.y + 4 * S, c - 8 * S, c - 8 * S };
 		if (face) drawIcon(face, in, true);
 		else if (icon >= 0) drawActionIcon(icon, in, true);
@@ -656,7 +695,7 @@ void Game::drawTouchKeys()
 	const Player &p = world.players[size_t(me)];
 	if (p.hero || p.heroBack) {
 		const Ent *h = world.get(p.hero);
-		Rect q = one(bHeroKey, -1, false, tr("Herói", "Hero", "Héroe"), rules_.heroOf(p.race));
+		Rect q = one(bHeroKey, -1, false, tr("Herói", "Hero", "Héroe"), tr("Seleciona o herói. Com ele já selecionado, leva a câmera até ele.", "Selects the hero. If already selected, moves the camera there.", "Selecciona al héroe. Si ya está seleccionado, lleva la cámara hasta él."), rules_.heroOf(p.race));
 		if (h) bar({ q.x, q.y + q.h - 10 * S, q.w, 10 * S }, float(h->hp) / float(std::max(1, h->maxHp)), rgb(0x3BD84A));
 		else {
 			r_.rect(q.x, q.y, q.w, q.h, rgb(0, 170));
@@ -668,10 +707,10 @@ void Game::drawTouchKeys()
 		const Ent &e = world.ents[size_t(i)];
 		if (e.owner == me && e.kind == Kind::Unit && !e.hidden && (world.unit(e).abilities & kBuilder) && e.order.act == Act::Idle) idle++;
 	}
-	Rect q = one(bIdle, -1, false, tr("Construtor livre", "Idle builder", "Constructor libre"), rules_.builderOf(p.race));
+	Rect q = one(bIdle, -1, false, tr("Construtor livre", "Idle builder", "Constructor libre"), tr("Vai até o próximo construtor parado. O número diz quantos há.", "Goes to the next idle builder. The number tells how many there are.", "Va al siguiente constructor parado. El número dice cuántos hay."), rules_.builderOf(p.race));
 	if (idle) t_.draw(Font::Bold, 32 * S, q.x + q.w - 4 * S, q.y + q.h - 36 * S, std::to_string(idle), kAmber, Align::Right);
-	one(bArmy, 2, false, tr("Todo o exército", "Whole army", "Todo el ejército"));
-	q = one(bBox, -1, boxMode_, tr("Selecionar em caixa", "Box select", "Selección en caja"));
+	one(bArmy, 2, false, tr("Todo o exército", "Whole army", "Todo el ejército"), tr("Seleciona todas as tropas, menos os construtores.", "Selects every troop except builders.", "Selecciona todas las tropas menos los constructores."));
+	q = one(bBox, -1, boxMode_, tr("Selecionar em caixa", "Box select", "Selección en caja"), tr("Ligue e arraste o dedo em volta das tropas.", "Turn it on and drag your finger around the troops.", "Actívalo y arrastra el dedo alrededor de las tropas."));
 	float e = 3 * S, m = q.w * 0.2f;
 	for (int i = 0; i < 4; i++) {
 		float d = (q.w - m * 2) / 4 * float(i) + e, l = q.w * 0.09f;
@@ -679,7 +718,7 @@ void Game::drawTouchKeys()
 	}
 	// Só cabe se houver altura entre a barra e o minimapa.
 	if (y + c < mini_.y - 10 * S) {
-		q = one(bAdd, -1, addMode_, tr("Somar à seleção", "Add to selection", "Sumar a la selección"));
+		q = one(bAdd, -1, addMode_, tr("Somar à seleção", "Add to selection", "Sumar a la selección"), tr("Ligado: tocar numa tropa a junta ao grupo (ou a tira dele), e as ordens entram na fila, uma depois da outra.", "On: tapping a troop joins it to the group (or removes it), and orders are queued, one after another.", "Activado: tocar una tropa la une al grupo (o la quita), y las órdenes van a la cola, una tras otra."));
 		r_.rect(q.x + q.w * 0.25f, q.y + q.h * 0.46f, q.w * 0.5f, q.h * 0.08f, kPale), r_.rect(q.x + q.w * 0.46f, q.y + q.h * 0.25f, q.w * 0.08f, q.h * 0.5f, kPale);
 	}
 	if (aiming) {

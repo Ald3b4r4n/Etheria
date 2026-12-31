@@ -50,7 +50,7 @@ endif()
 set(SHADER_OUT ${CMAKE_CURRENT_BINARY_DIR}/generated/shaders)
 file(MAKE_DIRECTORY ${SHADER_OUT})
 set(SHADER_FILES "")
-foreach(s sprite.vert sprite.frag screen.vert easu.frag smooth.frag blur.frag final.frag present.frag)
+foreach(s sprite.vert sprite.frag fx.frag screen.vert easu.frag smooth.frag blur.frag final.frag present.frag)
 	add_custom_command(
 		OUTPUT ${SHADER_OUT}/${s}.inc
 		COMMAND ${GLSLC} -O --target-env=vulkan1.0 -I ${CMAKE_CURRENT_SOURCE_DIR}/third_party/fsr -mfmt=num ${CMAKE_CURRENT_SOURCE_DIR}/shaders/${s} -o ${SHADER_OUT}/${s}.inc
@@ -69,7 +69,7 @@ set_target_properties(rules_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 add_library(game_core STATIC
 	src/gfx/renderer.cpp src/hal/text.cpp src/hal/audio.cpp
-	src/game/art.cpp src/game/view.cpp src/game/game.cpp src/game/hud.cpp src/game/panels.cpp src/game/scene.cpp src/game/match.cpp src/game/gametext.cpp ${SHADER_FILES})
+	src/game/art.cpp src/game/effects.cpp src/game/view.cpp src/game/game.cpp src/game/hud.cpp src/game/panels.cpp src/game/scene.cpp src/game/match.cpp src/game/gametext.cpp ${SHADER_FILES})
 target_include_directories(game_core PUBLIC src third_party third_party/vulkan PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
 target_compile_definitions(game_core PRIVATE FONT_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets/fonts" I18N_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../i18n")
 target_link_libraries(game_core PUBLIC rules_core ${ETHERIA_SDL})

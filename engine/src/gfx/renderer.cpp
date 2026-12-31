@@ -14,6 +14,9 @@ namespace {
 const u32 kSpriteVert[] = {
 #include "shaders/sprite.vert.inc"
 };
+const u32 kFxFrag[] = {
+#include "shaders/fx.frag.inc"
+};
 const u32 kSpriteFrag[] = {
 #include "shaders/sprite.frag.inc"
 };
@@ -122,6 +125,8 @@ struct Renderer::Impl {
 	std::vector<VkDescriptorPool> pools;
 	VkPipelineLayout layout = VK_NULL_HANDLE;
 	VkRenderPass passTarget = VK_NULL_HANDLE, passSwap = VK_NULL_HANDLE;
+	VkPipeline fxWorld = VK_NULL_HANDLE;
+	bool fxAbove = false; // os efeitos saem na camada de detalhe, e não no mapa
 	VkPipeline spriteCut = VK_NULL_HANDLE, spriteWorld = VK_NULL_HANDLE, spriteUi = VK_NULL_HANDLE, easu = VK_NULL_HANDLE, smooth = VK_NULL_HANDLE, blur = VK_NULL_HANDLE, final_ = VK_NULL_HANDLE;
 	VkPipeline finalCanvas = VK_NULL_HANDLE, present = VK_NULL_HANDLE; // quando a resolução escolhida não é a da tela
 	Frame frames[kFrames];
@@ -541,10 +546,11 @@ struct Renderer::Impl {
 
 	bool createPipelines(VkRenderPass screenPass)
 	{
-		VkShaderModule sv = module(kSpriteVert), sf = module(kSpriteFrag), qv = module(kScreenVert), ef = module(kEasuFrag), mf = module(kSmoothFrag), bf = module(kBlurFrag), ff = module(kFinalFrag), pf = module(kPresentFrag);
+		VkShaderModule sv = module(kSpriteVert), sf = module(kSpriteFrag), xf = module(kFxFrag), qv = module(kScreenVert), ef = module(kEasuFrag), mf = module(kSmoothFrag), bf = module(kBlurFrag), ff = module(kFinalFrag), pf = module(kPresentFrag);
 		if (!spriteWorld) {
 			spriteWorld = pipeline(sv, sf, passTarget, true);
 			spriteCut = pipeline(sv, sf, passTarget, true, true);
+			fxWorld = pipeline(sv, xf, passTarget, true);
 			easu = pipeline(qv, ef, passTarget, false);
 			smooth = pipeline(qv, mf, passTarget, false);
 			blur = pipeline(qv, bf, passTarget, false);
@@ -555,8 +561,8 @@ struct Renderer::Impl {
 			final_ = pipeline(qv, ff, screenPass, false);
 			present = pipeline(qv, pf, screenPass, false);
 		}
-		for (VkShaderModule m : { sv, sf, qv, ef, mf, bf, ff, pf }) vkDestroyShaderModule(dev, m, nullptr);
-		return spriteWorld && spriteCut && easu && smooth && blur && spriteUi && final_ && finalCanvas && present ? true : fail("a placa recusou os sombreadores");
+		for (VkShaderModule m : { sv, sf, xf, qv, ef, mf, bf, ff, pf }) vkDestroyShaderModule(dev, m, nullptr);
+		return spriteWorld && spriteCut && fxWorld && easu && smooth && blur && spriteUi && final_ && finalCanvas && present ? true : fail("a placa recusou os sombreadores");
 	}
 
 	void destroySwapchain()
@@ -793,7 +799,7 @@ void Renderer::shutdown()
 		}
 		v.freeBuffer(v.indices);
 		v.destroySwapchain();
-		for (VkPipeline p : { v.spriteWorld, v.spriteCut, v.spriteUi, v.easu, v.smooth, v.blur, v.final_, v.finalCanvas, v.present })
+		for (VkPipeline p : { v.spriteWorld, v.spriteCut, v.fxWorld, v.spriteUi, v.easu, v.smooth, v.blur, v.final_, v.finalCanvas, v.present })
 			if (p) vkDestroyPipeline(v.dev, p, nullptr);
 		for (VkRenderPass p : { v.passTarget, v.passSwap })
 			if (p) vkDestroyRenderPass(v.dev, p, nullptr);
@@ -998,7 +1004,7 @@ void Renderer::beginWorld(float x, float y, int w, int h, int mapW, int mapH, fl
 	v.pass = Impl::World;
 }
 
-/// Os sprites de alta resolução e tudo o que é desenhado por cima deles, na mesma ordem.
+/// Os sprites de alta resolução, os efeitos e tudo o que é desenhado por cima deles, na mesma ordem.
 bool Renderer::gatherDetail(std::vector<Vertex> &verts, std::vector<Batch> &batches) const
 {
 	constexpr float cell = 32;
@@ -1007,7 +1013,7 @@ bool Renderer::gatherDetail(std::vector<Vertex> &verts, std::vector<Batch> &batc
 	for (const Batch &b : batches_)
 		for (u32 q = b.first; q < b.first + b.count; q++) {
 			const Vertex *v = &verts_[size_t(q) * 4];
-			const bool hd = (v->mode & 255) == u32(kDetail);
+			const bool hd = b.fx || (v->mode & 255) == u32(kDetail);
 			if (!hd && used.empty()) continue;
 			float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
 			for (int i = 0; i < 4; i++) x0 = std::min(x0, v[i].x), x1 = std::max(x1, v[i].x), y0 = std::min(y0, v[i].y), y1 = std::max(y1, v[i].y);
@@ -1023,8 +1029,8 @@ bool Renderer::gatherDetail(std::vector<Vertex> &verts, std::vector<Batch> &batc
 					else take |= m != 0;
 				}
 			if (!take || verts.size() / 4 >= kUiQuads / 2) continue;
-			if (batches.empty() || batches.back().tex != b.tex || batches.back().cut == hd) {
-				Batch n { b.tex, u32(verts.size() / 4), 0, {}, !hd };
+			if (batches.empty() || batches.back().tex != b.tex || batches.back().cut == hd || batches.back().fx != b.fx) {
+				Batch n { b.tex, u32(verts.size() / 4), 0, {}, !hd, b.fx };
 				memcpy(n.clip, b.clip, sizeof n.clip);
 				batches.push_back(n);
 			}
@@ -1063,10 +1069,10 @@ void Renderer::flush(Layer layer)
 	v.bind(cb, 2, v.tex[size_t(v.groundTex)].set);
 	vkCmdBindIndexBuffer(cb, v.indices.buf, 0, VK_INDEX_TYPE_UINT16);
 	int last = -1;
-	bool cut = false;
+	VkPipeline bound = world ? v.spriteWorld : v.spriteUi;
 	for (const Batch &b : batches_) {
-		if (b.cut != cut) vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, b.cut ? v.spriteCut : v.spriteWorld);
-		cut = b.cut;
+		if (b.fx && (!world || (layer == kWorld && v.fxAbove))) continue;
+		if (VkPipeline want = b.fx ? v.fxWorld : b.cut ? v.spriteCut : world ? v.spriteWorld : v.spriteUi; want != bound) vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, bound = want);
 		if (b.tex != last) v.bind(cb, 0, v.tex[size_t(v.tex[size_t(b.tex)].live ? b.tex : 0)].set);
 		last = b.tex;
 		int x0 = std::clamp(b.clip[0], 0, sw), y0 = std::clamp(b.clip[1], 0, sh), x1 = std::clamp(b.clip[2], x0, sw), y1 = std::clamp(b.clip[3], y0, sh);
@@ -1111,6 +1117,7 @@ void Renderer::beginUi()
 		std::vector<Vertex> above;
 		std::vector<Batch> aboveBatches;
 		if (outW * 5 >= v.viewW * 6) detail = gatherDetail(above, aboveBatches) && v.makeTarget(v.detail, outW, outH);
+		v.fxAbove = detail;
 		v.beginPass(cb, v.passTarget, v.world.fb, v.viewW, v.viewH);
 		flush(kWorld);
 		vkCmdEndRenderPass(cb);
@@ -1256,8 +1263,9 @@ void Renderer::end()
 void Renderer::push(TexId t, const Vertex q[4])
 {
 	if (verts_.size() / 4 >= (d->pass == Impl::World ? kMaxQuads - kUiQuads : kMaxQuads - 4)) return;
-	if (batches_.empty() || batches_.back().tex != t || memcmp(batches_.back().clip, clip_, sizeof clip_)) {
-		Batch b { t, u32(verts_.size() / 4), 0, {}, false };
+	const bool fx = (q->mode & 255) >= kBurst;
+	if (batches_.empty() || batches_.back().tex != t || batches_.back().fx != fx || memcmp(batches_.back().clip, clip_, sizeof clip_)) {
+		Batch b { t, u32(verts_.size() / 4), 0, {}, false, fx };
 		memcpy(b.clip, clip_, sizeof clip_);
 		batches_.push_back(b);
 	}
@@ -1297,6 +1305,14 @@ void Renderer::ring(float cx, float cy, float rx, float ry, float thick, Color c
 }
 void Renderer::disc(float cx, float cy, float rx, float ry, Color c) { quad(batches_.empty() ? 0 : batches_.back().tex, cx - rx, cy - ry, rx * 2, ry * 2, -1, -1, 1, 1, c, 9); }
 void Renderer::glow(float cx, float cy, float rx, float ry, Color c) { quad(batches_.empty() ? 0 : batches_.back().tex, cx - rx, cy - ry, rx * 2, ry * 2, -1, -1, 1, 1, c, 7); }
+
+void Renderer::fx(FxKind kind, float cx, float cy, float ax, float ay, float bx, float by, Color c, int seed, float more)
+{
+	const int high = kind == kBolt ? std::clamp(int(more * 8), 8, 4095) : std::clamp(int(more * 4095), 0, 4095);
+	const u32 m = u32(kind) | u32(seed & 4095) << 8 | u32(high) << 20;
+	Vertex q[4] = { { cx - ax - bx, cy - ay - by, -1, -1, c, m }, { cx + ax - bx, cy + ay - by, 1, -1, c, m }, { cx - ax + bx, cy - ay + by, -1, 1, c, m }, { cx + ax + bx, cy + ay + by, 1, 1, c, m } };
+	push(batches_.empty() ? 0 : batches_.back().tex, q);
+}
 
 void Renderer::clip(float x, float y, float w, float h)
 {

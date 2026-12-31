@@ -1,6 +1,7 @@
 // Uma partida em andamento: simulação, câmera, desenho, comandos e interface.
 #pragma once
 #include "game/art.h"
+#include "game/effects.h"
 #include "game/lang.h"
 #include "game/match.h"
 #include "hal/audio.h"
@@ -20,6 +21,7 @@ struct Settings {
 	bool dragSelects = false; // no toque: arrastar com um dedo seleciona em vez de rolar
 	bool edgeScroll = true, healthBars = false, cheatsAllowed = true, showFps = false;
 	bool remade = true; // heróis recriados; desligado = os originais
+	bool newEffects = true; // fogo, raios e explosões por fórmula; desligado = os desenhos do jogo
 	int scrollSpeed = 100;
 	int inset = 0; // furo da câmera: pixels livres nas laterais
 	void load(const Ini &i);
@@ -67,6 +69,7 @@ public:
 	void openPanel(int p) { panel_ = p % 100, tab_ = p / 100; }
 	void hold(int mode, Code item, int turns, int from = -1) { placing_ = item, turned_ = turns & 1, wallPiece_ = turns % 3, setMode(Mode(mode)), wallFrom_ = from; }
 	void showRadius() { radius_ = true; }
+	Effects &effects() { return effects_; }
 	bool over() const { return resultShown_; }
 	void issue(Cmd c);
 	void centerOn(float px, float py);
@@ -128,6 +131,7 @@ private:
 	void boxSelect(Rect r, bool add);
 	void clickSelect(float sx, float sy, bool add, bool twice);
 	void cleanSelection();
+	void deselect();
 	void selectArmy();
 	void selectIdleBuilder();
 	void selectHero(bool center);
@@ -229,6 +233,7 @@ private:
 	std::vector<float> fogV_, fogE_;
 	std::vector<Look> looks_;
 	std::vector<Fx> fx_;
+	Effects effects_;
 	std::vector<Message> messages_;
 
 	double clock_ = 0, acc_ = 0, fps_ = 60, sinceFog_ = 1, real_ = 0;

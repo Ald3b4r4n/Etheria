@@ -160,6 +160,26 @@ class CoreTest {
         assertEquals(-1, h.portrait) // sem escolha, vale o retrato da raça
         h.copy(portrait = 57).save(f)
         assertEquals(57, Hero.load(f).portrait)
+        val wizard = h.copy(spells = setOf(Magic.ARMAGEDDON, Magic.FIRE_RING))
+        wizard.save(f)
+        assertEquals("6,17", IniFile(f).string("spells")) // os números do motor
+        assertEquals(wizard, Hero.load(f))
+        assertEquals(setOf(Magic.STUN), Magic.decode("9, 3,,x,99")) // as que todo herói sabe e as que não existem ficam de fora
+    }
+
+    /** Subir por trapaça dá no mesmo que ganhar a experiência. */
+    @Test
+    fun heroLevelIsSet() {
+        val h = Hero("Ana", points = 2)
+        val up = h.atLevel(10)
+        assertEquals(h.gain(up.xp), up)
+        assertEquals(0f, up.progress)
+        assertEquals(h, up.atLevel(1))
+        assertEquals(up, up.atLevel(10))
+        assertEquals(Hero.MAX_LEVEL, h.atLevel(400).level)
+        assertEquals(1, h.atLevel(-3).level)
+        assertEquals(0, h.atLevel(9).copy(points = 1).atLevel(1).points)
+        assertEquals(62, h.mana) // setHeroStats no motor
     }
 
     /** As folhas do herói andando e os retratos podem faltar: vêm da cópia do jogador. */

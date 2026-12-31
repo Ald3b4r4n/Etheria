@@ -32,6 +32,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.DirectionsWalk
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DirectionsBoat
 import androidx.compose.material.icons.rounded.Explore
@@ -117,7 +118,7 @@ fun CampaignScreen(state: AppState, wide: Boolean) {
         return
     }
     val s = slots.getOrNull(slot - 1)
-    if (s == null) SlotList(host, c, catalog, slots, wide) else Journey(host, c, catalog, s, wide)
+    if (s == null) SlotList(host, c, catalog, slots, wide) else Journey(state, host, c, catalog, s, wide)
     CampaignDialogs(host, c, catalog, s)
 }
 
@@ -219,17 +220,23 @@ private enum class Tab(private val pt: String, private val es: String, private v
     HERO("Herói", "Héroe", "Hero", Icons.Rounded.Shield),
     ARMY("Séquito", "Séquito", "Retinue", Icons.Rounded.Groups),
     JOURNAL("Diário", "Diario", "Journal", Icons.AutoMirrored.Rounded.MenuBook),
-    PEOPLES("Povos", "Pueblos", "Peoples", Icons.Rounded.Handshake);
+    PEOPLES("Povos", "Pueblos", "Peoples", Icons.Rounded.Handshake),
+
+    /** Fora da linha de abas: abre pelo botão ao lado das coroas. */
+    CHEATS("Trapaças", "Trucos", "Cheats", Icons.Rounded.AutoFixHigh);
 
     val label get() = tr(pt, es, en)
 }
 
 @Composable
-private fun Journey(host: CampaignHost, c: Campaign, catalog: Catalog, s: CampaignState, wide: Boolean) {
+private fun Journey(state: AppState, host: CampaignHost, c: Campaign, catalog: Catalog, s: CampaignState, wide: Boolean) {
     var tab by remember { mutableStateOf(Tab.MAP) }
     var deleting by remember { mutableStateOf(false) }
     val slot by host.slot.collectAsState()
     val trip by host.trip.collectAsState()
+    val config by state.config.collectAsState()
+    val cheats = config["ui.cheats"] != "0"
+    if (!cheats && tab == Tab.CHEATS) tab = Tab.MAP
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton({ host.close() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, tr("Campanhas", "Campañas", "Campaigns")) }
@@ -241,11 +248,15 @@ private fun Journey(host: CampaignHost, c: Campaign, catalog: Catalog, s: Campai
             Spacer(Modifier.width(6.dp))
             Text("${s.crowns}", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.width(6.dp))
+            if (cheats) {
+                val on = tab == Tab.CHEATS
+                IconButton({ tab = if (on) Tab.MAP else Tab.CHEATS }, if (on) Modifier.border(1.dp, Brand.gold, CutShape) else Modifier) { Icon(Tab.CHEATS.icon, Tab.CHEATS.label, tint = MaterialTheme.colorScheme.primary) }
+            }
             IconButton({ deleting = true }) { Icon(Icons.Rounded.DeleteOutline, tr("Excluir campanha", "Eliminar campaña", "Delete campaign"), tint = MaterialTheme.colorScheme.error) }
         }
         if (deleting) DeleteCampaign(s, { deleting = false }) { host.delete(slot) }
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Tab.entries.forEach { t ->
+            Tab.entries.filter { it != Tab.CHEATS }.forEach { t ->
                 val on = t == tab
                 val tint = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                 val dot = t == Tab.HERO && (s.hero.points > 0) || t == Tab.ARMY && s.veterans.isNotEmpty()
@@ -268,6 +279,7 @@ private fun Journey(host: CampaignHost, c: Campaign, catalog: Catalog, s: Campai
             Tab.ARMY -> ArmyTab(host, c, catalog, s)
             Tab.JOURNAL -> JournalTab(c, s)
             Tab.PEOPLES -> PeoplesTab(catalog, s)
+            Tab.CHEATS -> CheatsTab(host, c, catalog, s, wide)
         }
     }
 }

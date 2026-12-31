@@ -1,5 +1,33 @@
 # Mudanças
 
+## [0.13.0]
+
+**Efeitos novos**
+
+- Fogo, raios, explosões, fumaça e ondas de choque foram refeitos e saem na resolução da tela. Antes eram os
+  desenhos pequenos do jogo, ampliados.
+- As 18 magias têm visual próprio. Construções muito feridas e tropas em chamas queimam de verdade, e prédios
+  desabam em poeira e destroços.
+- Os efeitos originais continuam em **Ajustes → Imagem → Efeitos** e nas opções da partida.
+
+**Magias**
+
+- 12 magias novas para o herói: Anel de Fogo, Tempestade de Gelo, Nuvem de Veneno, Rajada Psíquica, Assombro,
+  Chama da Alma, Poder da Terra, Tomar Minas, Portão Demoníaco, Chamado das Pedras, Chamado de Kargoth e
+  Armagedom. Por enquanto o herói as aprende pelas trapaças.
+
+**Trapaças fora da partida**
+
+- Na campanha, o botão da varinha, ao lado das coroas, abre um painel com dinheiro, pontos de exército, todos os
+  itens e conjuntos do jogo, magias, a amizade de cada povo e o herói: nome, raça, nível e atributos.
+- O herói das batalhas avulsas também pode ser editado, na tela Herói.
+- O painel some junto com o das caveiras, em **Ajustes → Durante o jogo → Painel de trapaças**.
+
+**Seleção**
+
+- Um X no canto do painel de seleção solta o herói ou as tropas. No Android, o botão voltar faz o mesmo.
+- O botão + avisa o que faz ao ser ligado, e segurar qualquer botão da coluna da esquerda mostra para que ele serve.
+
 ## [0.12.0]
 
 **Escolha do herói**

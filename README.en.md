@@ -84,6 +84,9 @@ items, quests and story. The campaign narration stays in English, as in your cop
 - **Army**: troops of every race, with stats read from your files, experience, spells and groups.
 - **A hero who carries over from one battle to the next**, with levels, attributes, a class and one of the
   original game's 90 portraits.
+- **18 spells**, each with its own look.
+- **Cheats** in the game and outside it: money, items, spells, army points, friendship with the peoples and the
+  hero. They can be turned off in **Settings**.
 - **Saved games**, quick saves and autosaves. Saves, campaigns and heroes can be deleted and started over.
 - **Mods**: races, troops, buildings, maps and pictures in text files and PNG. See [docs/MODS.md](docs/MODS.md)
   (in Portuguese).
@@ -107,6 +110,7 @@ The world is drawn at 1:1 and upscaled on the graphics card to your screen's res
 - **AMD FSR 1.0** (EASU and RCAS), bicubic, sharp pixels or smooth.
 - **Smooth outlines** before upscaling, to round off jagged sprites.
 - Light glow, living water, colour, contrast, gamma, warmth, vignette, debanding and a CRT screen.
+- **New effects**: fire, lightning, explosions and spells at screen resolution. The originals are one tap away.
 - Ready-made styles, so you don't have to touch every setting.
 
 ## Controls
@@ -115,6 +119,7 @@ The world is drawn at 1:1 and upscaled on the graphics card to your screen's res
 | --- | --- | --- |
 | Select | click, or drag a box | tap; hold and drag for a box |
 | Give an order | right button | tap the destination |
+| Let go of the selection | X on the selection panel | X on the panel, or the back button |
 | Move the camera | arrows, screen edge or middle button | drag with one finger |
 | Zoom | wheel | pinch |
 | Hero, idle builder, army | F1, F2, F3 | on-screen buttons |
@@ -124,7 +129,7 @@ The world is drawn at 1:1 and upscaled on the graphics card to your screen's res
 | Groups | Ctrl+0–9 stores, 0–9 recalls | — |
 | Quick save and load | F5 and F9 | menu |
 | Pause, speed | P, `+` and `-` | on-screen buttons |
-| Cheats | F10 | skulls button |
+| Cheats | F10; in the campaign, the wand | skulls button; in the campaign, the wand |
 
 The full list is on the app's **Shortcuts** screen and in the in-game options.
 

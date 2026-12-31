@@ -85,6 +85,9 @@ objetos, misiones e historia. La narración de la campaña sigue en inglés, com
 - **Ejército**: tropas de todas las razas, con atributos leídos de tus archivos, experiencia, hechizos y grupos.
 - **Un héroe que continúa de una batalla a otra**, con nivel, atributos, clase y uno de los
   90 retratos del juego original.
+- **18 hechizos**, cada uno con su propio aspecto.
+- **Trucos** en la partida y fuera de ella: dinero, objetos, hechizos, puntos de ejército, amistad con los pueblos
+  y el héroe. Se pueden apagar en **Ajustes**.
 - **Partidas guardadas**, guardado rápido y automático. Partidas, campañas y héroes se pueden borrar y empezar
   de nuevo.
 - **Mods**: razas, tropas, edificios, mapas e imágenes en archivos de texto y PNG. Consulta
@@ -109,6 +112,8 @@ formato (16:9, 21:9, pantallas de móvil).
 - **Contornos suaves** antes de ampliar, para redondear los bordes dentados.
 - Brillo de las luces, agua viva, colores, contraste, gamma, temperatura, viñeta, corrección de degradados y
   pantalla de tubo (CRT).
+- **Efectos nuevos**: fuego, rayos, explosiones y hechizos a la resolución de la pantalla. Los originales están a un
+  toque.
 - Estilos listos, para no tener que tocar cada ajuste.
 
 ## Controles
@@ -117,6 +122,7 @@ formato (16:9, 21:9, pantallas de móvil).
 | --- | --- | --- |
 | Seleccionar | clic, o arrastrar una caja | tocar; mantener y arrastrar hace la caja |
 | Dar una orden | botón derecho | tocar el destino |
+| Soltar la selección | X del panel de selección | X del panel, o el botón atrás |
 | Mover la cámara | flechas, borde de la pantalla o botón central | arrastrar con un dedo |
 | Acercar | rueda | pellizcar |
 | Héroe, constructor libre, ejército | F1, F2, F3 | botones en pantalla |
@@ -126,7 +132,7 @@ formato (16:9, 21:9, pantallas de móvil).
 | Grupos | Ctrl+0–9 guarda, 0–9 llama | — |
 | Guardado y carga rápida | F5 y F9 | menú |
 | Pausa, velocidad | P, `+` y `-` | botones en pantalla |
-| Trucos | F10 | botón de las calaveras |
+| Trucos | F10; en la campaña, la varita | botón de las calaveras; en la campaña, la varita |
 
 La lista completa está en la pantalla **Atajos** de la aplicación y en las opciones de la partida.
 
