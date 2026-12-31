@@ -17,6 +17,8 @@ struct MatchConfig {
 	int portrait = -1; // retrato escolhido entre os do jogo; -1 = o da raça
 	bool guest = false; // herói só desta partida: o do jogador fica como está
 	int prize = 0;      // experiência a mais para o herói na vitória
+	int port = 0;       // partida em rede: onde o aplicativo espera, neste aparelho, e a senha da vez
+	std::string token;
 };
 /// O herói como vai em hero.ini, match.ini e result.ini; now: ele em campo, se estiver.
 void writeHero(Ini &i, const std::string &prefix, const HeroSetup &h, const Ent *now);

@@ -189,7 +189,7 @@ int World::attackTicks(const Ent &e) const
 
 bool World::canAttack(const Ent &a, const Ent &b) const
 {
-	if (a.id == b.id || b.hidden || b.hp <= 0) return false;
+	if (a.id == b.id || b.hidden || b.hp <= 0 || isFlag(b)) return false;
 	int targets = 3;
 	if (a.kind == Kind::Unit) {
 		targets = unit(a).targets;
@@ -393,7 +393,7 @@ void World::itemMagic(EntId hero)
 
 void World::hurt(EntId from, int owner, Ent &t, int amount)
 {
-	if (t.hp <= 0 || t.kind == Kind::None) return;
+	if (t.hp <= 0 || t.kind == Kind::None || isFlag(t)) return;
 	if (owner < kNeutral && players[size_t(owner)].cheats.oneHit) amount = std::max(amount, t.hp);
 	if (t.owner < kNeutral && players[t.owner].cheats.god) amount = 0;
 	t.hp -= amount;
@@ -415,6 +415,7 @@ void World::hurt(EntId from, int owner, Ent &t, int amount)
 
 void World::kill(Ent &t, EntId from, int owner)
 {
+	if (isFlag(t)) return; // a bandeira não se destrói
 	t.hp = 0;
 	int value = 3;
 	if (t.illusion) value = 0;

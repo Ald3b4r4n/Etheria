@@ -1,4 +1,5 @@
 #include "game/game.h"
+#include "net/online.h"
 #include "game/ids.h"
 
 #include <SDL.h>
@@ -147,7 +148,7 @@ std::string clockText(i64 seconds)
 
 bool Game::saveSlot(const std::string &slot)
 {
-	if (resultShown_ || ending_) return false;
+	if (resultShown_ || ending_ || net) return false;
 	Bytes out;
 	put32(out, kSlotMagic), put32(out, 3), put32(out, u32(me));
 	for (const std::string *s : { &mapFile_, &quest.token, &quest.slot, &quest.title, &quest.text }) {
@@ -213,6 +214,7 @@ void Game::quickSave()
 
 void Game::quickLoad()
 {
+	if (net) return;
 	if (!loadSlot(slotName("rapido"))) say(tr("Não há jogo rápido salvo", "No quick save found", "No hay guardado rápido"), rgb(0xFFC060));
 }
 
@@ -282,9 +284,11 @@ void Game::frame(double dt)
 	fps_ += (1 / std::max(dt, 0.0005) - fps_) * 0.05;
 	if (themeIn_ > 0 && (themeIn_ -= dt) <= 0) a_.once(kThemeSong);
 	layout();
-	bool stop = paused_ || panel_ != kNoPanel;
+	const bool live = online(); // em rede o tempo não para para ninguém
+	bool stop = !live && (paused_ || panel_ != kNoPanel);
 	a_.pause(false);
-	if (!stop) {
+	if (live) clock_ += dt, netStep(dt);
+	else if (!stop) {
 		clock_ += dt * std::clamp(speed_, 0.5f, 2.f);
 		acc_ += dt * speed_;
 		for (int n = 0; acc_ >= 1.0 / kTicksPerSecond; n++) {
@@ -493,6 +497,10 @@ void Game::selectHero(bool center)
 void Game::issue(Cmd c)
 {
 	c.player = u8(me);
+	if (online()) { // a ordem volta da sala no turno em que vale, para todos ao mesmo tempo
+		if (net->started) net->order(c);
+		return;
+	}
 	world.events.clear();
 	world.command(c);
 	consumeEvents();
@@ -921,6 +929,7 @@ void Game::fingerUp(i64 id, float x, float y)
 void Game::event(const SDL_Event &e)
 {
 	const float W = float(r_.width()), H = float(r_.height());
+	if (typeEvent(e)) return;
 	switch (e.type) {
 	case SDL_FINGERDOWN: s_.touch = true; fingerDown(e.tfinger.fingerId, e.tfinger.x * W, e.tfinger.y * H); return;
 	case SDL_FINGERMOTION: fingerMove(e.tfinger.fingerId, e.tfinger.x * W, e.tfinger.y * H); return;
@@ -1020,7 +1029,7 @@ void Game::key(int sym, int mods)
 		if (onSettings) onSettings();
 		return;
 	}
-	if (sym == SDLK_F10 && s_.cheatsAllowed && panel_ != kResult) {
+	if (sym == SDLK_F10 && cheats() && panel_ != kResult) {
 		panel_ = panel_ == kCheats ? kNoPanel : kCheats;
 		return;
 	}
@@ -1040,6 +1049,10 @@ void Game::key(int sym, int mods)
 	case SDLK_F4: panel_ = kGoals; return;
 	case SDLK_F2: selectIdleBuilder(); return;
 	case SDLK_F3: selectArmy(); return;
+	case SDLK_RETURN:
+	case SDLK_KP_ENTER:
+		if (online()) startTyping();
+		return;
 	case SDLK_F5: quickSave(); return;
 	case SDLK_F6: panel_ = kHero; return;
 	case SDLK_F7: panel_ = kBook; return;
@@ -1047,7 +1060,7 @@ void Game::key(int sym, int mods)
 		quickLoad();
 		return;
 	case SDLK_PAUSE:
-	case SDLK_p: paused_ = !paused_; return;
+	case SDLK_p: paused_ = !paused_ && !online(); return;
 	case SDLK_SPACE:
 		if (alarmX_ >= 0) centerOn(float(alarmX_) / 256, float(alarmY_) / 256);
 		return;

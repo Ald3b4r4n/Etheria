@@ -104,7 +104,7 @@ fun BattleScreen(state: AppState, wide: Boolean) {
     val setup: @Composable () -> Unit = {
         if (map == null) RandomMapCard(battle, ::change)
         Seats(catalog, battle, players, ::change)
-        BattleOptions(battle, hero, ::change)
+        BattleOptions(battle, hero, change = ::change)
     }
 
     if (wide) {
@@ -143,7 +143,7 @@ private fun StartButton(state: AppState, catalog: Catalog) {
 }
 
 @Composable
-private fun MapSummary(catalog: Catalog, names: Map<String, String>, map: GameMap?, onChange: (() -> Unit)?) {
+internal fun MapSummary(catalog: Catalog, names: Map<String, String>, map: GameMap?, onChange: (() -> Unit)?) {
     EtheriaCard(Modifier.fillMaxWidth().then(if (onChange != null) Modifier.clickable(onClick = onChange) else Modifier)) {
         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
             if (map != null) Framed(catalog.mapImage(map), 92.dp, contentScale = ContentScale.FillBounds) else Dice(Modifier.size(92.dp))
@@ -171,7 +171,7 @@ private fun Dice(modifier: Modifier) {
 private fun mapInfo(m: GameMap) = tr("Até ${m.players} jogadores · ${m.width} × ${m.height}", "Hasta ${m.players} jugadores · ${m.width} × ${m.height}", "Up to ${m.players} players · ${m.width} × ${m.height}")
 
 @Composable
-private fun MapPicker(catalog: Catalog, names: Map<String, String>, selected: GameMap?, modifier: Modifier, onPick: (GameMap?) -> Unit) {
+internal fun MapPicker(catalog: Catalog, names: Map<String, String>, selected: GameMap?, modifier: Modifier, onPick: (GameMap?) -> Unit) {
     var players by rememberSaveable { mutableIntStateOf(0) }
     var query by rememberSaveable { mutableStateOf("") }
     val counts = remember(catalog) { catalog.maps.map { it.players }.distinct().sorted() }
@@ -274,7 +274,7 @@ private fun SeatRow(catalog: Catalog, i: Int, s: Seat, canClose: Boolean, onRace
 }
 
 @Composable
-private fun RaceFace(catalog: Catalog, race: Race?, size: Int) {
+internal fun RaceFace(catalog: Catalog, race: Race?, size: Int) {
     if (race != null) RaceImage(catalog, race.id, size.dp)
     else Box(Modifier.size(size.dp).clip(CutCornerShape(5.dp)).background(MaterialTheme.colorScheme.surfaceVariant).border(1.dp, Brand.GoldDark, CutCornerShape(5.dp)), contentAlignment = Alignment.Center) {
         Icon(Icons.Rounded.QuestionMark, null, tint = MaterialTheme.colorScheme.primary)
@@ -282,7 +282,7 @@ private fun RaceFace(catalog: Catalog, race: Race?, size: Int) {
 }
 
 @Composable
-private fun RacePicker(catalog: Catalog, selected: String, onPick: (String) -> Unit) {
+internal fun RacePicker(catalog: Catalog, selected: String, onPick: (String) -> Unit) {
     LazyVerticalGrid(
         GridCells.Adaptive(150.dp), Modifier.padding(14.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),

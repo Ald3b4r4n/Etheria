@@ -81,7 +81,8 @@ objetos, misiones e historia. La narración de la campaña sigue en inglés, com
 - **Videos** del juego original: el logotipo, la apertura y los ocho episodios, con subtítulos en los tres idiomas.
 - **Tutorial** del juego original, de la primera mina a la victoria, adaptado al tacto.
 - **Batalla suelta** en los mapas del juego o en mapas al azar, con hasta 8 bandos, equipos, 17 razas, seis niveles
-  de la máquina y 12 condiciones de victoria.
+  de la máquina y 13 condiciones de victoria.
+- **Juego en red** para hasta 8 jugadores, entre móvil y PC, con sala, conversación y regreso para quien se caiga.
 - **Misiones, tiendas, guaridas y cofres** dentro de las batallas, con los 225 objetos del juego, conjuntos y
   pociones. Lo que lleva el héroe queda para la siguiente.
 - **Economía y base**: los cuatro recursos, minas, conversión, construcción, niveles del castillo, torres, muros
@@ -100,9 +101,20 @@ objetos, misiones e historia. La narración de la campaña sigue en inglés, com
 
 ## Qué falta
 
-- Juego en red y editor de mapas.
+- Editor de mapas.
 - Un comportamiento idéntico al original: las fórmulas de combate, los hechizos y la máquina se escribieron para
   este motor. Las diferencias están en [docs/REGRAS.md](docs/REGRAS.md).
+
+## Jugar en red
+
+1. Un jugador abre la sala en **En red → Abrir sala** y elige el mapa y las reglas.
+2. Los demás entran en la misma pantalla: la sala aparece sola en la red local, o escriben la dirección que ve el
+   anfitrión.
+3. Cada uno elige su raza y marca **Estoy listo**. El anfitrión empieza.
+
+Todos necesitan la misma versión de Etheria, su propia copia del juego y los mismos mods activados. Por internet, el
+anfitrión libera el puerto **TCP 47330** en el router, o todos usan la misma VPN. En Windows, acepta la petición del
+cortafuegos en la primera sala. Cómo funciona por dentro: [docs/REDE.md](docs/REDE.md) (en portugués).
 
 ## Imagen
 
@@ -140,6 +152,7 @@ formato (16:9, 21:9, pantallas de móvil).
 | Grupos | Ctrl+0–9 guarda, 0–9 llama | — |
 | Guardado y carga rápida | F5 y F9 | menú |
 | Pausa, velocidad | P, `+` y `-` | botones en pantalla |
+| Conversación en red | Enter; Ctrl+Enter a los aliados, Shift+Enter a los enemigos | botón del globo |
 | Trucos | F10; en la campaña, la varita | botón de las calaveras; en la campaña, la varita |
 
 La lista completa está en la pantalla **Atajos** de la aplicación y en las opciones de la partida.
@@ -162,7 +175,7 @@ Requisitos en Windows: JDK 17, Android SDK con NDK 28.2 y CMake 3.31.6, y [MSYS2
 | `core/` | campaña, ajustes, importación, mods, partidas guardadas y versiones (Kotlin) |
 | `ui/` | pantallas de la aplicación, comunes a las dos plataformas (Compose) |
 | `android/`, `desktop/` | las aplicaciones |
-| `docs/` | [formatos](docs/FORMATOS.md), [reglas](docs/REGRAS.md) y [mods](docs/MODS.md), en portugués |
+| `docs/` | [formatos](docs/FORMATOS.md), [reglas](docs/REGRAS.md), [red](docs/REDE.md) y [mods](docs/MODS.md), en portugués |
 | `tools/data/` | lectores de los formatos en Python |
 
 La organización del proyecto se inspiró en [openaok](https://github.com/Zaydme/openaok).

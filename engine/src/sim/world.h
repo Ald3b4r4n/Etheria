@@ -206,7 +206,7 @@ struct PlayerSetup {
 	int points = 0; // pontos de exército a gastar em tropas da raça
 };
 /// Como se vence. Os quatro do meio contam a partir do prazo.
-enum class Goal : u8 { Standard, Pitched, Assassins, Raze, KillArmies, Fortress, RazeFest, SlugFest, King, Merchants, Horde, Titans };
+enum class Goal : u8 { Standard, Pitched, Assassins, Raze, KillArmies, Fortress, RazeFest, SlugFest, King, Merchants, Horde, Titans, Flags };
 enum Ban : u8 { banDragons = 1, banEyries = 2, banTitans = 4, banTowers = 8, banWalls = 16, banKeeps = 32 };
 /// As opções da batalha avulsa.
 struct Options {
@@ -324,7 +324,8 @@ struct Player {
 };
 
 enum class CmdType : u8 { Order, Produce, CancelItem, Rally, Demolish, Spend, Cheat, Eject, Trade, Resign, Flag,
-	Mood, Loop, Mend, Give, Pack, Quest, Note };
+	Mood, Loop, Mend, Give, Pack, Quest, Note,
+	Seat }; // da sala, em rede: arg 1 passa o lado à máquina, 0 devolve à pessoa
 /// O que o Cmd de Pack faz, em arg; x e y dizem com qual item.
 enum PackAct : u8 { paWear, paTakeOff, paDrop, paDrink, paBuy, paSell, paBuyPotion };
 enum CheatId : u8 { chResources, chInstant, chGod, chOneHit, chReveal, chFreeArmy, chFreeCost, chAllTech, chMana, chHeroLevel, chSpawn, chHeal, chKill,
@@ -461,12 +462,16 @@ public:
 	struct Crew { int combat = 0, speed = 0, damage = 0, range = 0; };
 	Crew crewOf(const Ent &tower) const;
 	int goodsOf(int player) const; // Mercadores: o menor dos quatro recursos
+	bool isFlag(const Ent &e) const { return e.kind == Kind::Building && build(e).flag; }
+	/// Capturar a Bandeira: quantas são do time do jogador e quantas há no mapa.
+	std::pair<int, int> flagsOf(int player) const;
 
 	void feat(int player, QuestKind kind, Code code, int victim); // o que o lado fez, para a missão dele
 	Ent *spawnUnit(Code c, int player, int cx, int cy);
 	Ent *spawnBuilding(Code c, int player, int cx, int cy, bool done, bool turned = false);
 	void save(Bytes &out) const;
 	bool load(const Rules &rules, const Bytes &in);
+	bool sound() const; // os números de uma partida que veio de fora estão todos no lugar
 	void refit(const Scenario &map); // completa o que a partida salva por uma versão antiga não tem
 	u32 checksum() const;
 
@@ -534,6 +539,7 @@ private:
 	void rebuildBonus(int player);
 	void checkVictory();
 	void deploy(int player, const PlayerSetup &s);
+	void raiseFlag(int player);
 	void defeat(int player);
 	void triumph(int player);
 	void runScript();

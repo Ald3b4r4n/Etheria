@@ -21,9 +21,13 @@ fun main(args: Array<String>) {
     val game = args.indexOf("--game").takeIf { it >= 0 }?.let { args.getOrNull(it + 1) }
     application {
         var frame: Frame? = null
+        var app: AppState? = null
         val platform = remember { DesktopPlatform(game) { frame } }
         Window(
-            onCloseRequest = ::exitApplication,
+            onCloseRequest = {
+                if (app?.online?.leave() == true) Thread.sleep(200) // o recado de que a sala acabou ainda está saindo
+                exitApplication()
+            },
             state = rememberWindowState(size = DpSize(1240.dp, 800.dp), position = WindowPosition.PlatformDefault),
             title = "Etheria",
             icon = painterResource("emblem.png"),
@@ -36,7 +40,7 @@ fun main(args: Array<String>) {
                 onDispose { window.removeWindowStateListener(watch) }
             }
             val scope = rememberCoroutineScope()
-            val state = remember { AppState(platform, scope) }
+            val state = remember { AppState(platform, scope).also { app = it } }
             EtheriaApp(state)
         }
     }

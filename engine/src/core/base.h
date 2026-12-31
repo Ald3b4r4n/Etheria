@@ -66,6 +66,21 @@ struct Rng {
 	bool chance(int percent) { return range(1, 100) <= percent; }
 };
 
+/// Soma de conferência de 64 bits (FNV-1a): a mesma em qualquer aparelho.
+struct Mark {
+	u64 v = 14695981039346656037ull;
+	void byte(u8 b) { v = (v ^ b) * 1099511628211ull; }
+	void operator()(i64 n)
+	{
+		for (int i = 0; i < 8; i++) byte(u8(u64(n) >> (8 * i)));
+	}
+	void operator()(std::string_view s)
+	{
+		(*this)(i64(s.size()));
+		for (char c : s) byte(u8(c));
+	}
+};
+
 inline u16 rd16(const u8 *p) { return u16(p[0] | p[1] << 8); }
 inline i16 rds16(const u8 *p) { return i16(rd16(p)); }
 inline u32 rd32(const u8 *p) { return p[0] | p[1] << 8 | p[2] << 16 | u32(p[3]) << 24; }

@@ -15,6 +15,7 @@ import android.media.AudioFormat
 import android.media.AudioTrack
 import android.media.MediaPlayer
 import android.net.Uri
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Bundle
 import android.provider.OpenableColumns
@@ -123,6 +124,21 @@ class MainActivity : ComponentActivity() {
         override fun installMod(done: (String?) -> Unit) {
             modDone = done
             pickMod.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"))
+        }
+
+        override fun networking(room: String?) {
+            if (room == null) RoomService.stop(this@MainActivity) else {
+                if (Build.VERSION.SDK_INT >= 33) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+                // Sem o serviço a sala ainda funciona enquanto o aplicativo estiver à vista.
+                runCatching { RoomService.start(this@MainActivity, room) }
+            }
+        }
+
+        private var ears: WifiManager.MulticastLock? = null
+
+        override fun listening(on: Boolean) {
+            ears?.release()
+            ears = if (on) RoomService.ears(this@MainActivity) else null
         }
 
         override fun play() = startActivity(Intent(this@MainActivity, GameActivity::class.java))

@@ -730,7 +730,7 @@ void Game::consumeEvents()
 				a_.play("KeepConversion.wav", 0.7f);
 				if (neu) effects_.circle(x, y + 30, 70, Element::Holy), effects_.rise(x, y + 30, 60, Element::Holy, 26);
 				else addFx("EZ28", e.x, e.y + (30 << 8));
-			}
+			} else if (e.code == kFlag && e.player >= 0) say(fmt(tr("%s tomou uma bandeira", "%s took a flag", "%s tomó una bandera"), world.players[size_t(e.player)].name.c_str()), rgb(0xFFC060), e.x, e.y);
 			break;
 		case Ev::LevelUp:
 			if (seen && neu) effects_.level(x, y + 4);

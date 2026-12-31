@@ -76,7 +76,8 @@ itens, missões e história. A narração da campanha continua em inglês, como 
 - **Vídeos** do jogo original: o logotipo, a abertura e os oito episódios, com legendas nas três línguas.
 - **Tutorial** do jogo original, da primeira mina à vitória, adaptado ao toque.
 - **Batalha avulsa** nos mapas do jogo ou em mapas sorteados, com até 8 lados, times, 17 raças, a máquina em seis
-  níveis e 12 condições de vitória.
+  níveis e 13 condições de vitória.
+- **Jogo em rede** para até 8 jogadores, entre celular e PC, com sala, conversa e volta para quem cair.
 - **Missões, lojas, covis e baús** dentro das batalhas, com os 225 itens do jogo, conjuntos e poções. O que o
   herói carrega fica para a próxima.
 - **Caçadores de Demônios**, a raça que nasceu no Etheria: 7 tropas, 7 construções, torre, vozes nas três línguas
@@ -100,9 +101,19 @@ itens, missões e história. A narração da campanha continua em inglês, como 
 
 ## O que ainda não existe
 
-- Jogo em rede e editor de mapas.
+- Editor de mapas.
 - Um comportamento idêntico ao original: as fórmulas de combate, as magias e a máquina foram escritas
   para este motor. As diferenças estão em [docs/REGRAS.md](docs/REGRAS.md).
+
+## Jogar em rede
+
+1. Um jogador abre a sala em **Em rede → Abrir sala** e escolhe o mapa e as regras.
+2. Os outros entram na mesma tela: a sala aparece sozinha na rede local, ou se digita o endereço que o anfitrião vê.
+3. Cada um escolhe a raça e marca **Estou pronto**. O anfitrião começa.
+
+Todos precisam da mesma versão do Etheria, da própria cópia do jogo e dos mesmos mods ligados. Pela internet, o
+anfitrião libera a porta **TCP 47330** no roteador, ou todos usam a mesma VPN. No Windows, aceite o pedido do firewall
+na primeira sala. Como funciona por dentro: [docs/REDE.md](docs/REDE.md).
 
 ## Imagem
 
@@ -139,6 +150,7 @@ O mundo é desenhado em 1:1 e ampliado na placa de vídeo até a resolução da 
 | Grupos | Ctrl+0–9 grava, 0–9 chama | — |
 | Salvar e carregar rápido | F5 e F9 | menu |
 | Pausa, velocidade | P, `+` e `-` | botões na tela |
+| Conversa em rede | Enter; Ctrl+Enter aos aliados, Shift+Enter aos inimigos | botão do balão |
 | Trapaças | F10; na campanha, a varinha | botão das caveiras; na campanha, a varinha |
 
 A lista completa está na tela **Atalhos** do aplicativo e nas opções da partida.
@@ -159,10 +171,10 @@ aparelho nem emulador: tudo sai do Gradle.
 | Pasta | Conteúdo |
 | --- | --- |
 | `engine/` | o motor: dados, simulação, Vulkan, interface da partida e testes (C++20, SDL2) |
-| `core/` | campanha, configurações, importação, mods, partidas salvas e versões (Kotlin) |
+| `core/` | campanha, jogo em rede, configurações, importação, mods, partidas salvas e versões (Kotlin) |
 | `ui/` | telas do aplicativo, comuns às duas plataformas (Compose) |
 | `android/`, `desktop/` | os aplicativos |
-| `docs/` | [formatos](docs/FORMATOS.md), [regras](docs/REGRAS.md) e [mods](docs/MODS.md) |
+| `docs/` | [formatos](docs/FORMATOS.md), [regras](docs/REGRAS.md), [rede](docs/REDE.md) e [mods](docs/MODS.md) |
 | `tools/data/` | leitores dos formatos em Python |
 
 A organização do projeto foi inspirada no [openaok](https://github.com/Zaydme/openaok).

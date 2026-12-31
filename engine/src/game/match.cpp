@@ -18,7 +18,7 @@ Goal goalOf(const std::string &name)
 {
 	static const std::pair<const char *, Goal> all[] = { { "pitched battle", Goal::Pitched }, { "assassins", Goal::Assassins }, { "raze buildings", Goal::Raze },
 		{ "kill armies", Goal::KillArmies }, { "fortress", Goal::Fortress }, { "razefest", Goal::RazeFest }, { "slugfest", Goal::SlugFest }, { "king of the castle", Goal::King },
-		{ "merchants", Goal::Merchants }, { "against the horde", Goal::Horde }, { "battle of the titans", Goal::Titans } };
+		{ "merchants", Goal::Merchants }, { "against the horde", Goal::Horde }, { "battle of the titans", Goal::Titans }, { "capture the flag", Goal::Flags } };
 	for (auto &[n, g] : all)
 		if (lower(name) == n) return g;
 	return Goal::Standard;
@@ -94,6 +94,7 @@ MatchConfig readMatch(const Ini &m, const Ini &own)
 	c.quest = { m.str("campaign"), m.str("slot"), m.str("title"), m.str("text") };
 	c.guest = !c.quest.on() && m.num("guest", 0), c.prize = std::clamp(m.num("prize", 0), 0, 1000);
 	const bool carried = c.quest.on() || c.guest; // na campanha o herói vem junto com a batalha
+	c.port = m.num("net.port"), c.token = m.str("net.token");
 	const Ini &hero = carried ? m : own;
 	const std::string h = carried ? "hero." : "";
 	c.map = m.str("map"), c.load = m.str("load"), c.portrait = std::clamp(m.num("portrait", -1), -1, 99);
@@ -122,9 +123,14 @@ MatchConfig readMatch(const Ini &m, const Ini &own)
 		p.troops = readTroops(m.str(k + "troops"));
 		if (p.ctl == Ctl::Ai) p.hero.level = std::clamp(m.num(k + "hero", 1 + p.level * 2), 1, kMaxHeroLevel), p.hero.name = m.str(k + "heroname");
 		if (p.ctl != Ctl::Human) continue;
+		if (c.port) { // em rede há vários: cada herói vem com o lado dele
+			readHero(m, k + "hero.", p.hero);
+			continue;
+		}
 		c.me = i;
 		readHero(hero, h, p.hero);
 	}
+	if (c.port) c.me = std::clamp(m.num("net.me"), 0, kMaxPlayers - 1), g.scripted = false;
 	return c;
 }
 
@@ -216,7 +222,7 @@ bool exportCatalog(const std::string &data, const std::string &user, const std::
 	fs::create_directories(fs::path(out + "/units"), ec), fs::create_directories(fs::path(out + "/campaign"), ec);
 	fs::create_directories(fs::path(out + "/portraits"), ec), fs::create_directories(fs::path(out + "/sounds"), ec);
 	std::vector<std::pair<std::string, const UnitDef *>> walkers;
-	std::string j = "{\n\"version\": 3,\n\"races\": [\n";
+	std::string j = fmt("{\n\"version\": 4,\n\"mark\": \"%016llx\",\n\"races\": [\n", static_cast<unsigned long long>(rules.mark()));
 	bool first = true;
 	for (size_t i = 0; i < races().size(); i++) {
 		const RaceInfo &r = races()[i];
@@ -277,14 +283,17 @@ bool exportCatalog(const std::string &data, const std::string &user, const std::
 	std::sort(files.begin(), files.end());
 	for (const std::string &f : files) {
 		Scenario s;
-		if (!loadScenarioHeader(vfs.read(f), s) || s.players < 2) continue;
+		const Bytes raw = vfs.read(f);
+		if (!loadScenarioHeader(raw, s) || s.players < 2) continue;
+		Mark sum;
+		sum(std::string_view(reinterpret_cast<const char *>(raw.data()), raw.size()));
 		if (s.minimap.size() >= 128 * 128 * 3) {
 			Bytes px(128 * 128 * 4, 255);
 			for (size_t i = 0; i < 128 * 128; i++)
 				for (size_t c = 0; c < 3; c++) px[i * 4 + c] = s.minimap[i * 3 + c];
 			png(out + "/maps/" + f + ".png", 128, 128, px);
 		}
-		j += std::string(first ? "" : ",\n") + "{\"file\": " + json(f) + ", \"name\": " + json(s.name) + ", \"players\": " + std::to_string(s.players) + ", \"w\": " + std::to_string(s.w) + ", \"h\": " + std::to_string(s.h);
+		j += std::string(first ? "" : ",\n") + "{\"file\": " + json(f) + ", \"name\": " + json(s.name) + ", \"players\": " + std::to_string(s.players) + ", \"w\": " + std::to_string(s.w) + ", \"h\": " + std::to_string(s.h) + fmt(", \"mark\": \"%016llx\"", static_cast<unsigned long long>(sum.v));
 		if (s.name.rfind("C_", 0) == 0 || f.rfind("C_", 0) == 0) {
 			std::string seats;
 			for (size_t i = 0; i < s.starts.size(); i++)

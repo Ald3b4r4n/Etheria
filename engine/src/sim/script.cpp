@@ -205,7 +205,7 @@ void World::defeat(int player)
 	for (int k : std::vector<int>(alive)) {
 		Ent &e = ents[size_t(k)];
 		if (e.owner != player || e.kind == Kind::None) continue;
-		if (e.kind == Kind::Building && build(e).mine >= 0) changeOwner(e, kNeutral);
+		if (e.kind == Kind::Building && (build(e).mine >= 0 || build(e).flag)) changeOwner(e, kNeutral);
 		else kill(e, 0, kNeutral);
 	}
 	p.heroBack = 0;
@@ -221,9 +221,17 @@ std::vector<Troop> World::troopsOf(int player, bool retinue) const
 		const std::string *name = titleOf(e);
 		out.push_back({ codeOf(e), e.level, e.xp, e.tag, name ? *name : "" });
 	}
-	if (retinue) std::sort(out.begin(), out.end(), [](const Troop &a, const Troop &b) { return a.tag < b.tag; });
+	if (retinue) std::stable_sort(out.begin(), out.end(), [](const Troop &a, const Troop &b) { return a.tag < b.tag; });
 	else std::stable_sort(out.begin(), out.end(), [](const Troop &a, const Troop &b) { return a.xp > b.xp; });
 	return out;
+}
+
+std::pair<int, int> World::flagsOf(int player) const
+{
+	int own = 0, all = 0;
+	for (int i : alive)
+		if (const Ent &e = ents[size_t(i)]; isFlag(e)) all++, own += e.owner < kNeutral && allied(e.owner, player);
+	return { own, all };
 }
 
 void World::triumph(int player)
@@ -240,7 +248,7 @@ void World::checkVictory()
 	std::array<bool, kMaxPlayers> house {}, keep {}, army {}, any {};
 	for (int i : alive) {
 		const Ent &e = ents[size_t(i)];
-		if (e.owner >= kNeutral || e.fades) continue; // o que é de magia não segura ninguém no jogo
+		if (e.owner >= kNeutral || e.fades || isFlag(e)) continue; // o que é de magia não segura ninguém no jogo, nem a bandeira
 		any[e.owner] = true;
 		if (e.kind == Kind::Unit) {
 			army[e.owner] = true;
@@ -287,6 +295,9 @@ void World::checkVictory()
 	if (g == Goal::Merchants)
 		for (int i = 0; i < kMaxPlayers; i++)
 			if (!players[size_t(i)].defeated && goodsOf(i) >= options().target) return triumph(i);
+	if (g == Goal::Flags && now > secs(5))
+		for (int i = 0; i < kMaxPlayers; i++)
+			if (const auto [own, all] = flagsOf(i); !players[size_t(i)].defeated && all && own == all) return triumph(i);
 	if (late && (g == Goal::RazeFest || g == Goal::SlugFest)) {
 		// Soma por time; empate estende o prazo.
 		int best = -1, score = -1;

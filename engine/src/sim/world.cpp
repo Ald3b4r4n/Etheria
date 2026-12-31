@@ -200,7 +200,12 @@ bool World::enlists(const UnitDef &u)
 void World::deploy(int i, const PlayerSetup &s)
 {
 	Player &p = players[size_t(i)];
-	auto spread = [&](Code c) { return spawnUnit(c, i, p.startX + rng.range(-3, 3), p.startY + rng.range(0, 3)); };
+	// Um sorteio por linha: a ordem dos argumentos de uma chamada muda de um compilador para outro, e o jogo em rede não perdoa.
+	auto spread = [&](Code c) {
+		const int x = p.startX + rng.range(-3, 3);
+		const int y = p.startY + rng.range(0, 3);
+		return spawnUnit(c, i, x, y);
+	};
 	for (const Troop &t : s.troops) {
 		Ent *e = spread(t.code);
 		if (!e) continue;
@@ -308,6 +313,7 @@ bool World::start(const Rules &r, const Scenario &map, const GameSetup &setup)
 				for (int k = 0; k < 2; k++) spawnUnit(r.builderOf(p.race), i, bx - 2 + k * 2, p.startY);
 		} else p.startX = at0.cx, p.startY = at0.cy;
 		if (setup.heroes && !s.noHero) reviveHero(i);
+		if (g == Goal::Flags) raiseFlag(i);
 		PlayerSetup army = s;
 		if (g == Goal::Horde && next == 1) army.points += 90, p.common[kStLimit] = i16(p.common[kStLimit] + 40);
 		deploy(i, army);
@@ -358,6 +364,19 @@ void World::refit(const Scenario &map)
 		t.every = map.triggers[i].every;
 		script.state[i].next = now + secs(t.every);
 	}
+}
+
+/// A bandeira do lado, no lugar livre mais próximo de onde ele começa.
+void World::raiseFlag(int player)
+{
+	const Player &p = players[size_t(player)];
+	int best = 1 << 30, bx = 0, by = 0;
+	for (int y = -14; y <= 14; y++)
+		for (int x = -14; x <= 14; x++) {
+			const int dx = x - 7, dy = y - 1, d = dx * dx + dy * dy; // ao lado do castelo, sem tapar a saída
+			if (d < best && fits(kFlag, p.startX + x, p.startY + y, -1)) best = d, bx = p.startX + x, by = p.startY + y;
+		}
+	if (best < 1 << 30) spawnBuilding(kFlag, player, bx, by, true);
 }
 
 Ent *World::reviveHero(int i)
@@ -1071,6 +1090,11 @@ void World::command(const Cmd &c)
 		else if (script.picked.size() < 64) script.picked.push_back({ c.player, u8(c.arg), 0, c.code.v, c.x });
 		return;
 	case CmdType::Cheat: cheat(c); return;
+	case CmdType::Seat:
+		if (p.defeated || p.ctl == Ctl::Closed) return;
+		p.ctl = c.arg ? Ctl::Ai : Ctl::Human;
+		if (c.arg) p.level = 2, p.ai = {}, p.ai.nextThink = now + kTicksPerSecond, p.ai.nextWave = now + secs(120), p.ai.waveSize = 8;
+		return;
 	}
 }
 

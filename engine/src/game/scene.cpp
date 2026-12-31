@@ -181,6 +181,7 @@ std::string Game::goalText() const
 		return world.players[size_t(me)].team ? tr("Todos os lados se uniram contra a horda: destrua as construções dela", "Every side has united against the horde: destroy its buildings", "Todos los bandos se unieron contra la horda: destruye sus construcciones")
 											  : tr("Você é a horda: destrua as construções de todos os lados, unidos contra você", "You are the horde: destroy the buildings of every side united against you", "Eres la horda: destruye las construcciones de todos los bandos unidos contra ti");
 	case Goal::Titans: return tr("Destrua as construções de todos os inimigos. Cada lado tem um titã, e os heróis deles estão no nível mais alto", "Destroy every enemy's buildings. Each side has a titan, and their heroes are at the highest level", "Destruye las construcciones de todos los enemigos. Cada bando tiene un titán y sus héroes están en el nivel más alto");
+	case Goal::Flags: return tr("Converta todas as bandeiras do mapa. Elas não podem ser destruídas, e cada lado começa com uma", "Convert every flag on the map. Flags cannot be destroyed, and each side starts with one", "Convierte todas las banderas del mapa. No se pueden destruir, y cada bando empieza con una");
 	default: return world.script.castles ? tr("Destrua as construções de todos os inimigos", "Destroy every enemy's buildings", "Destruye las construcciones de todos los enemigos") : tr("Derrote todas as tropas inimigas", "Defeat every enemy troop", "Derrota a todas las tropas enemigas");
 	}
 }
@@ -247,6 +248,10 @@ void Game::drawClock()
 		box(fmt("%d:%02d", left / 60, left % 60), left < 60 && int(real_ * 2) % 2 ? rgb(0xFF6A4A) : kPale);
 	}
 	if (s.goal == Goal::Merchants) box(fmt(tr("Menor recurso: %d / %d", "Lowest resource: %d / %d", "Recurso más bajo: %d / %d"), world.goodsOf(me), int(s.options.target)), rgb(0xFFE080));
+	if (s.goal == Goal::Flags) {
+		const auto [own, all] = world.flagsOf(me);
+		box(fmt(tr("Bandeiras: %d / %d", "Flags: %d / %d", "Banderas: %d / %d"), own, all), rgb(0xFFE080));
+	}
 	if (s.counterOn) {
 		int goal = 0;
 		for (const MapTrigger &t : s.triggers)

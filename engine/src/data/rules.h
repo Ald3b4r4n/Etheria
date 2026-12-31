@@ -48,6 +48,8 @@ struct UnitDef {
 	AnimSet anims {};
 };
 
+constexpr Code kFlag("BMFL"); // a bandeira de cada lado, em Capturar a Bandeira
+
 struct BuildDef {
 	Code code;
 	Code art;
@@ -64,6 +66,7 @@ struct BuildDef {
 	int mine = -1, mineLevel = 0; // recurso produzido, 0..2
 	bool keep = false, tower = false, wall = false, lair = false, garrison = false;
 	bool shop = false, shrine = false, temple = false, eyrie = false; // o templo destruído volta a ser neutro
+	bool flag = false; // de Capturar a Bandeira: só se converte
 	bool blocks(int x, int y, bool turned = false) const { return turned ? blocks(w - 1 - x, y) : x >= 0 && y >= 0 && x < w && y < h && !(freeMask[size_t(y)] >> x & 1); }
 };
 
@@ -138,6 +141,8 @@ public:
 	const std::vector<int> &troopsOf(int race) const { return troops_[size_t(race)]; }
 	/// As que quase toda raça treina (elementais, arconte, naga) e as que nenhuma treina (bichos do mapa).
 	const std::vector<int> &strays() const { return strays_; }
+	/// O que as regras valem, em um número: dois aparelhos só jogam juntos se for o mesmo.
+	u64 mark() const;
 	std::string error;
 
 private:

@@ -17,6 +17,7 @@ import io.github.ald3b4r4n.etheria.core.Victory
 import io.github.ald3b4r4n.etheria.core.tr
 import io.github.ald3b4r4n.etheria.ui.components.ChoiceChips
 import io.github.ald3b4r4n.etheria.ui.components.EtheriaCard
+import io.github.ald3b4r4n.etheria.ui.components.Muted
 import io.github.ald3b4r4n.etheria.ui.components.PickRow
 import io.github.ald3b4r4n.etheria.ui.components.SectionTitle
 import io.github.ald3b4r4n.etheria.ui.components.SliderRow
@@ -56,10 +57,10 @@ private fun terrains() = listOf(
     tr("Terras ermas", "Tierras yermas", "Outlands"), tr("Cavernas", "Cavernas", "Caverns"), tr("Neve", "Nieve", "Snow"), tr("Pântanos", "Pantanos", "Wetlands"), tr("Selva", "Selva", "Jungle"),
 )
 
-/** Tudo que se escolhe antes da batalha, além do mapa e de quem luta. O desafio esconde o que ele mesmo decide. */
+/** Tudo que se escolhe antes da batalha, além do mapa e de quem luta. O desafio esconde o que ele mesmo decide; [online] deixa de fora o que é de um jogador só. */
 @Composable
-fun BattleOptions(battle: Battle, hero: Hero, change: ((Battle) -> Battle) -> Unit) {
-    val r = battle.rules
+fun BattleOptions(battle: Battle, hero: Hero, online: Boolean = false, change: ((Battle) -> Battle) -> Unit) {
+    val r = if (online) battle.rules.copy(greatest = false) else battle.rules
     fun set(f: (Rules) -> Rules) = change { it.copy(rules = f(it.rules)) }
     val pitched = r.victory == Victory.PITCHED
 
@@ -67,9 +68,10 @@ fun BattleOptions(battle: Battle, hero: Hero, change: ((Battle) -> Battle) -> Un
     EtheriaCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(vertical = 8.dp)) {
             PickRow(tr("Como vencer", "Cómo ganar", "How to win"), r.victory.hint, Victory.entries.map { it to it.label }, r.victory) { v -> set { it.copy(victory = v) } }
-            if (r.victory == Victory.HORDE) ChoiceChips(null, listOf(true to tr("Eu sou a horda", "Yo soy la horda", "I am the horde"), false to tr("Luto contra ela", "Lucho contra ella", "I fight against it")), r.horde) { v -> set { it.copy(horde = v) } }
+            if (r.victory == Victory.HORDE && online) Muted(tr("A horda é quem estiver no primeiro lugar da mesa.", "La horda es quien ocupe el primer lugar de la mesa.", "The horde is whoever sits in the first seat."), Modifier.padding(horizontal = 18.dp))
+            else if (r.victory == Victory.HORDE) ChoiceChips(null, listOf(true to tr("Eu sou a horda", "Yo soy la horda", "I am the horde"), false to tr("Luto contra ela", "Lucho contra ella", "I fight against it")), r.horde) { v -> set { it.copy(horde = v) } }
             if (r.victory == Victory.MERCHANTS) ChoiceChips(tr("Meta de cada recurso", "Meta de cada recurso", "Target of each resource"), Rules.TARGETS.map { it to "$it" }, r.target) { v -> set { it.copy(target = v) } }
-            SwitchRow(
+            if (!online) SwitchRow(
                 tr("Eu sou o maior!", "¡Soy el mejor!", "I am the greatest!"),
                 tr("Adversários imperadores com heróis no nível ${Hero.MAX_LEVEL}, sem missões, muros nem mapa revelado. Vencer dá ${Rules.PRIZE} de experiência a mais.", "Rivales emperadores con héroes de nivel ${Hero.MAX_LEVEL}, sin misiones, muros ni mapa revelado. Ganar da ${Rules.PRIZE} de experiencia extra.", "Emperor opponents with level ${Hero.MAX_LEVEL} heroes, no quests, walls or explored map. Winning gives ${Rules.PRIZE} extra experience."),
                 r.greatest,
@@ -89,7 +91,9 @@ fun BattleOptions(battle: Battle, hero: Hero, change: ((Battle) -> Battle) -> Un
             if (r.victory != Victory.ASSASSINS) SwitchRow(tr("Heróis", "Héroes", "Heroes"), tr("Cada lado começa com o seu herói", "Cada bando empieza con su héroe", "Each side starts with its hero"), battle.heroes) { v -> change { it.copy(heroes = v) } }
             if (battle.heroes || r.victory == Victory.ASSASSINS) {
                 SwitchRow(
-                    tr("Herói emprestado", "Héroe prestado", "Borrowed hero"), tr("Só para esta batalha, no nível que quiser; o seu, do nível ${hero.level}, não muda", "Solo para esta batalla, al nivel que quieras; el tuyo, de nivel ${hero.level}, no cambia", "For this battle only, at any level you like; your own, level ${hero.level}, does not change"),
+                    tr("Herói emprestado", "Héroe prestado", "Borrowed hero"),
+                    if (online) tr("Todos com heróis do mesmo nível, só para esta batalha", "Todos con héroes del mismo nivel, solo para esta batalla", "Everyone gets a hero of the same level, for this battle only")
+                    else tr("Só para esta batalha, no nível que quiser; o seu, do nível ${hero.level}, não muda", "Solo para esta batalla, al nivel que quieras; el tuyo, de nivel ${hero.level}, no cambia", "For this battle only, at any level you like; your own, level ${hero.level}, does not change"),
                     r.guest > 0,
                 ) { v -> set { it.copy(guest = if (v) 10 else 0) } }
                 if (r.guest > 0) SliderRow(tr("Nível do herói emprestado", "Nivel del héroe prestado", "Borrowed hero's level"), r.guest.toFloat(), Rules.GUESTS.first.toFloat()..Rules.GUESTS.last.toFloat(), { "${it.roundToInt()}" }) { v -> set { it.copy(guest = v.roundToInt()) } }
@@ -117,4 +121,25 @@ fun BattleOptions(battle: Battle, hero: Hero, change: ((Battle) -> Battle) -> Un
         }
     }
     Spacer(Modifier.height(4.dp))
+}
+
+/** As regras de uma batalha em poucas linhas, para quem não as escolhe: o objetivo e o que foge do costume. */
+fun rulesText(battle: Battle): List<String> {
+    val r = battle.rules.copy(greatest = false).effective()
+    return buildList {
+        add("${r.victory.label}: ${r.victory.hint}")
+        if (r.victory == Victory.MERCHANTS) add(tr("Meta: ${r.target} de cada recurso", "Meta: ${r.target} de cada recurso", "Target: ${r.target} of each resource"))
+        startingResources().firstOrNull { it.first == battle.resources }?.let { add(tr("Recursos no começo: ${it.second.lowercase()}", "Recursos al inicio: ${it.second.lowercase()}", "Starting resources: ${it.second.lowercase()}")) }
+        if (r.points > 0) add(tr("${r.points} pontos de tropas para cada lado no começo", "${r.points} puntos de tropas por bando al inicio", "${r.points} points of troops for each side at the start"))
+        if (!battle.heroes && r.victory != Victory.ASSASSINS) add(tr("Sem heróis", "Sin héroes", "No heroes"))
+        else if (r.guest > 0) add(tr("Heróis emprestados, todos do nível ${r.guest}", "Héroes prestados, todos de nivel ${r.guest}", "Borrowed heroes, all at level ${r.guest}"))
+        if (battle.explored) add(tr("Mapa revelado", "Mapa revelado", "Explored map"))
+        if (!r.fog) add(tr("Sem névoa de guerra", "Sin niebla de guerra", "No fog of war"))
+        if (!r.quests) add(tr("Sem missões", "Sin misiones", "No quests"))
+        if (!r.chests) add(tr("Sem baús", "Sin cofres", "No chests"))
+        if (r.weather) add(tr("Tempo que muda", "Clima cambiante", "Changing weather"))
+        if (r.victory != Victory.PITCHED && r.maxKeep < 5) add(if (r.maxKeep == 0) tr("Sem castelo", "Sin castillo", "No keep") else tr("Castelo até o nível ${r.maxKeep}", "Castillo hasta el nivel ${r.maxKeep}", "Keeps up to level ${r.maxKeep}"))
+        if (r.toughTowers) add(tr("Torres reforçadas", "Torres reforzadas", "Tough towers"))
+        if (r.bans.isNotEmpty()) add(tr("Proibidos: ", "Prohibidos: ", "Forbidden: ") + r.bans.joinToString(", ") { it.label.lowercase() })
+    }
 }

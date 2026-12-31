@@ -10,6 +10,7 @@
 #include "sim/world.h"
 
 union SDL_Event;
+class Online;
 
 /// Resoluções oferecidas para desenhar o mundo, em linhas; 0 = a da tela.
 constexpr int kLines[] = { 0, 360, 480, 540, 720, 900, 1080, 1440, 2160, 4320 };
@@ -49,7 +50,7 @@ const char *spellSheet(int spell); // o desenho original que combina com a magia
 const char *spellSound(int spell);
 
 enum class Exit { None, Quit, Restart };
-enum Panel { kNoPanel, kMenu, kOptions, kCheats, kResult, kSpawn, kHero, kHelp, kSave, kLoad, kTrade, kScene, kGoals, kBagPanel, kShop, kQuest, kAllies, kBook };
+enum Panel { kNoPanel, kMenu, kOptions, kCheats, kResult, kSpawn, kHero, kHelp, kSave, kLoad, kTrade, kScene, kGoals, kBagPanel, kShop, kQuest, kAllies, kBook, kChat };
 
 class Game {
 public:
@@ -70,6 +71,10 @@ public:
 	Mission quest; // vazia fora da campanha
 	bool guest = false; // o herói é só desta partida
 	int prize = 0;      // experiência a mais na vitória
+	Online *net = nullptr; // a sala, na partida em rede
+	bool online() const;   // com a sala ainda de pé: sem pausa, trapaça nem jogo salvo
+	void netReady();
+	void netStep(double dt);
 
 	// Usados pelos testes.
 	void select(const std::vector<EntId> &ids) { selection_ = ids; }
@@ -253,6 +258,19 @@ private:
 	void quickLoad();
 	std::string slotName(const std::string &slot) const { return quest.on() ? quest.slot + "-" + slot : slot; }
 
+	// Partida em rede (online.cpp)
+	bool cheats() const { return s_.cheatsAllowed && !online(); }
+	void netOver();
+	void netCopy();
+	void hear();
+	void drawWait();
+	void startTyping();
+	void sendChat(int scope);
+	void sendPhrase(int i);
+	bool typeEvent(const SDL_Event &e);
+	void drawTyping();
+	void panelChat(Rect r);
+
 	// Cenas e objetivos do cenário
 	struct Line {
 		std::string text, name;
@@ -367,6 +385,17 @@ private:
 	double lineAt_ = 0, flash_ = 0, thunder_ = 4, rainAt_ = 0;
 	double themeIn_ = 0; // o tema entra quando a vinheta do resultado acaba
 	int ending_ = 0; // 1 venceu, 2 perdeu: o resultado espera as cenas acabarem
+	struct Said {
+		int from = 0;
+		std::string text;
+	};
+	std::vector<Said> talks_; // a conversa inteira, para a janela
+	std::array<u8, kMaxPlayers> seats_ {};
+	std::string draft_;
+	bool typing_ = false, netGone_ = false;
+	int chatTo_ = 0, left_ = 0; // left_: passos que faltam no turno em curso
+	u32 turn_ = 0;
+	double dry_ = 0; // há quanto tempo a sala não manda turno
 	int lastGroup_ = -1;
 	double lastGroupAt_ = -10;
 };

@@ -419,7 +419,10 @@ void Ai::war(std::vector<Ent *> &army)
 				order(*e, { Act::AttackMove, 0, i16(p.startX + w.rng.range(-5, 5)), i16(p.startY + w.rng.range(2, 7)), {}, 0 });
 		return;
 	}
-	Ent *goal = nearest(p.startX, p.startY, [&](const Ent &e) { return e.kind == Kind::Building && w.hostile(me, e.owner) && (e.owner == kWild ? army.size() > 14 && w.rng.chance(6) : w.build(e).mine < 0 || w.rng.chance(25)); });
+	const bool flags = w.script.goal == Goal::Flags;
+	Ent *goal = flags ? nearest(p.startX, p.startY, [&](const Ent &e) { return w.isFlag(e) && !w.allied(me, e.owner); }) : nullptr;
+	const EntId flag = goal ? goal->id : 0;
+	if (!goal || w.rng.chance(flags ? 25 : 0)) goal = nearest(p.startX, p.startY, [&](const Ent &e) { return e.kind == Kind::Building && w.hostile(me, e.owner) && (e.owner == kWild ? army.size() > 14 && w.rng.chance(6) : (w.build(e).mine < 0 && !w.isFlag(e)) || w.rng.chance(25)); });
 	if (!goal) return;
 	Cmd c;
 	c.player = u8(me);
@@ -427,6 +430,14 @@ void Ai::war(std::vector<Ent *> &army)
 	if (Ent *hero = w.get(p.hero); hero && hero->hp > hero->maxHp / 2 && hero->order.act != Act::Convert) c.ids.push_back(hero->id);
 	c.order = { Act::AttackMove, 0, goal->cx, i16(std::min(w.h - 2, goal->cy + w.build(*goal).h + 1)), {}, 0 };
 	w.command(c);
+	if (goal->id == flag) { // quem converte toma a bandeira enquanto os outros limpam o caminho
+		Cmd take = c;
+		take.ids.clear(), take.queued = true;
+		take.order = { Act::Convert, flag, goal->cx, goal->cy, {}, 0 };
+		for (EntId id : c.ids)
+			if (const Ent *e = w.get(id); e && (w.unit(*e).abilities & kConverter)) take.ids.push_back(id);
+		if (!take.ids.empty()) w.command(take);
+	}
 	p.ai.nextWave = w.now + secs(kWaveGap[level] + w.rng.range(-15, 30));
 	p.ai.waveSize = std::min(40, p.ai.waveSize + 2 + level);
 }

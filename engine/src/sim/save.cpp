@@ -208,6 +208,36 @@ bool World::load(const Rules &r, const Bytes &in)
 	return true;
 }
 
+bool World::sound() const
+{
+	const int cells = w * h, kinds = int(races().size());
+	const auto fine = [](const Order &o) { return o.act <= Act::Visit && (o.act != Act::Cast || o.arg < kSpells); };
+	for (const Ent &e : ents) {
+		if (e.kind == Kind::None) continue;
+		if (e.kind > Kind::Building || e.race < -1 || e.race >= kinds || e.convertBy >= kOwners || e.anim >= kAnims || e.level < 0 || e.mood >= Mood::kCount || !fine(e.order) || !fine(e.rally)) return false;
+		if (e.x < 0 || e.y < 0 || e.x >= w * kCellW << 8 || e.y >= h * kCellH << 8 || (e.dir > 7 && e.dir != kTurned)) return false;
+		for (const Order &o : e.queue)
+			if (!fine(o)) return false;
+		for (u32 c : e.path)
+			if (int(c) >= cells || int(c) < 0) return false;
+		for (const QueueItem &q : e.items)
+			if (q.kind > kItemResearch || q.total < 1) return false;
+	}
+	for (const Player &p : players) {
+		const HeroSetup &s = p.heroSetup;
+		if (p.ctl > Ctl::Ai || p.race < 0 || p.race >= kinds || p.color < 0 || p.color > 7 || s.race < -1 || s.race >= kinds || s.cls < -1 || s.cls >= int(HeroBook::get().ids.size()) || p.boon > kSchools) return false;
+		if (p.ctl != Ctl::Closed && p.techs.size() != rules->techs.size()) return false;
+		for (const auto *list : { &s.skills, &s.gifts })
+			for (const SkillSlot &k : *list)
+				if (k.skill >= kSkills) return false;
+	}
+	for (const Shot &s : shots)
+		if (s.owner >= kOwners) return false;
+	for (const Bones &b : bones)
+		if (b.owner >= kOwners || !in(b.cx, b.cy)) return false;
+	return script.goal <= Goal::Flags && manaStill >= 0;
+}
+
 /// Partida de antes das classes: o herói recebe a que combina com o atributo mais alto dele, com o nível que já tinha.
 void World::promote()
 {

@@ -3,6 +3,7 @@
 #include "game/gametext.h"
 #include "game/lang.h"
 #include "game/match.h"
+#include "net/online.h"
 
 #include <chrono>
 #define STB_IMAGE_WRITE_IMPLEMENTATION
@@ -186,10 +187,16 @@ int main(int argc, char **argv)
 	double t0 = clock();
 	if (m.load.empty() ? !g.startMatch(m) : !g.loadSlot(m.load)) return puts("mapa"), 1;
 	g.demo = a.num("demo", 0), g.portrait = m.portrait;
+	Online net; // com net.port, a partida em rede de uma sala que já espera
+	if (m.port) {
+		if (!net.open(m.port, m.token)) return puts("sala"), 1;
+		g.net = &net;
+	}
 	double t1 = clock();
 	g.preload([](float) {});
 	double t2 = clock();
 	printf("mapa %.0f ms, arte %.0f ms, %.1f MB na placa, %d paletas\n", t1 - t0, t2 - t1, double(r.textureBytes()) / 1048576, r.paletteRows());
+	if (g.net) g.netReady();
 	auto shoot = [&](const std::string &file) {
 		r.capture([&](const Bytes &px, int w, int h) { stbi_write_png(file.c_str(), w, h, 4, px.data(), w * 4); });
 		g.frame(0.0001);

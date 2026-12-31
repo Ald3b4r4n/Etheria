@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.HeartBroken
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Inventory2
@@ -77,6 +78,8 @@ fun HomeScreen(state: AppState, wide: Boolean) {
     val data by state.platform.dataState.collectAsState()
     val update by state.updater.state.collectAsState()
     val result by state.result.collectAsState()
+    val lobby by state.online.lobby.collectAsState()
+    val room = lobby?.room?.collectAsState()?.value
 
     Page(1000.dp) {
         Banner(state, data, wide)
@@ -89,6 +92,13 @@ fun HomeScreen(state: AppState, wide: Boolean) {
             }
         }
         if (data !is DataState.Ready) DataCard(state, data)
+        room?.let { r ->
+            EtheriaCard(Modifier.fillMaxWidth().clickable { state.go(Screen.NETWORK) }, highlight = true) {
+                Column(Modifier.padding(16.dp)) {
+                    CardHeader(Icons.Rounded.Groups, r.title, if (r.playing) tr("Partida em rede em andamento", "Partida en red en curso", "Online match in progress") else tr("Você está nesta sala", "Estás en esta sala", "You are in this room")) { Icon(Icons.AutoMirrored.Rounded.ArrowForward, null) }
+                }
+            }
+        }
         result?.let { r ->
             EtheriaCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp)) {
@@ -171,6 +181,7 @@ private fun Banner(state: AppState, data: DataState, wide: Boolean) {
                     subtitle = journey?.let { tr("Seguir com ${it.hero.name}, dia ${it.day}", "Seguir con ${it.hero.name}, día ${it.day}", "Go on with ${it.hero.name}, day ${it.day}") }
                         ?: tr("A história do Quinto Cavaleiro", "La historia del Quinto Jinete", "The tale of the Fifth Horseman"))
                 OutlineButton(tr("Batalha avulsa", "Batalla suelta", "Skirmish"), { state.go(Screen.BATTLE) }, if (wide) Modifier.height(56.dp) else Modifier.fillMaxWidth(), enabled = ready != null, icon = Icons.Rounded.Map, onDark = true)
+                OutlineButton(tr("Jogar em rede", "Jugar en red", "Play online"), { state.go(Screen.NETWORK) }, if (wide) Modifier.height(56.dp) else Modifier.fillMaxWidth(), enabled = ready != null, icon = Icons.Rounded.Groups, onDark = true)
                 saves.firstOrNull()?.let { s ->
                     OutlineButton(tr("Continuar: ${s.map} (${s.time})", "Continuar: ${s.map} (${s.time})", "Continue: ${s.map} (${s.time})"), { state.load(s) }, if (wide) Modifier.height(56.dp) else Modifier.fillMaxWidth(),
                         enabled = ready != null, icon = Icons.Rounded.History, onDark = true)

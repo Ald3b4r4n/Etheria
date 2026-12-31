@@ -5,6 +5,7 @@
 #include "game/game.h"
 #include "game/gametext.h"
 #include "game/match.h"
+#include "net/online.h"
 
 #include <SDL.h>
 #include <SDL_main.h>
@@ -112,6 +113,7 @@ struct App {
 		SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
 		SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");
 		SDL_SetHint(SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, "0");
+		if (Ini m; m.load(match) && m.num("net.port")) SDL_SetHint(SDL_HINT_ANDROID_BLOCK_ON_PAUSE, "0"); // em rede, a partida segue com o aplicativo de lado
 		if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_EVENTS) != 0 && SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS) != 0) return fail(SDL_GetError());
 		Ini c;
 		c.load(config);
@@ -158,13 +160,18 @@ struct App {
 		Ini m, hero;
 		if (!m.load(match)) return fail(tr("Partida não configurada", "No match configured", "Partida no configurada"));
 		std::string slot = m.str("load");
+		Online net;
 		while (!quit) {
 			hero.kv.clear();
 			hero.load(user + "/hero.ini");
 			MatchConfig mc = readMatch(m, hero);
 			r.releaseMatch();
 			Game g(vfs, rules, r, text, audio, settings, user);
-			g.canRestart = !mc.map.empty(), g.portrait = mc.portrait;
+			g.canRestart = !mc.map.empty() && !mc.port, g.portrait = mc.portrait;
+			if (mc.port) {
+				if (!net.open(mc.port, mc.token)) return fail(tr("Sem ligação com a sala", "No connection to the room", "Sin conexión con la sala"));
+				g.net = &net;
+			}
 			g.onSettings = [&] {
 				Ini c;
 				c.load(config);
@@ -178,6 +185,7 @@ struct App {
 			slot.clear();
 			g.preload([&](float k) { loading(0.15f + 0.85f * k, tr("Reunindo os exércitos", "Gathering the armies", "Reuniendo los ejércitos")); });
 			game = &g;
+			g.netReady();
 			play(g);
 			game = nullptr;
 			g.onSettings();
@@ -195,14 +203,14 @@ struct App {
 		while (!quit && g.exit == Exit::None) {
 			SDL_Event e;
 			while (SDL_PollEvent(&e)) handle(e);
-			if (!active) {
-				SDL_Delay(50);
-				last = SDL_GetPerformanceCounter();
-				continue;
-			}
 			u64 now = SDL_GetPerformanceCounter();
 			double dt = double(now - last) / freq;
 			last = now;
+			if (!active) {
+				if (g.online()) g.netStep(std::min(dt, 0.25)); // os outros seguem jogando: aqui também anda, sem desenhar
+				SDL_Delay(g.online() ? 15 : 50);
+				continue;
+			}
 			g.frame(dt);
 			if (settings.video.fps > 0) {
 				double left = 1.0 / settings.video.fps - double(SDL_GetPerformanceCounter() - now) / freq;
@@ -210,6 +218,7 @@ struct App {
 			}
 		}
 		if (quit && g.exit == Exit::None && !g.demo) g.keep();
+		if (g.online()) g.net->leave();
 	}
 
 	void close()

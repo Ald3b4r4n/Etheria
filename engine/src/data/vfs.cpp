@@ -76,6 +76,8 @@ bool Vfs::open(const std::string &root)
 	std::stable_sort(xcr.begin(), xcr.end(), [](auto &a, auto &b) { return priority(a) < priority(b); });
 	for (auto &p : xcr)
 		if (!addArchive(p)) logf("XCR ilegivel: %s", p.c_str());
+	// Nomes repetidos em pastas diferentes: vale sempre o último em ordem alfabética, e não o que o sistema listar por último.
+	std::sort(loose.begin(), loose.end(), [](auto &a, auto &b) { return std::pair(lower(a), a) < std::pair(lower(b), b); });
 	for (auto &p : loose) files_[upper(fs::path(p).filename().string())] = Entry { -1, 0, 0, false, p };
 	for (const char *need : { "ARMY.CFG", "BUILDING.CFG", "HELP.CFG", "AHKX.RLE", "AHKX.ARM", "BKK0.BUI" })
 		if (!has(need)) {

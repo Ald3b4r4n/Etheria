@@ -122,12 +122,16 @@ class IniFile(val file: File) {
 
     fun reload() {
         values.clear()
-        if (!file.isFile) return
-        file.readLines().forEach { line ->
-            val i = line.indexOf('=')
-            if (i > 0 && !line.startsWith("#") && !line.startsWith(";")) values[line.substring(0, i).trim()] = line.substring(i + 1).trim()
-        }
+        if (file.isFile) read(file.readText())
     }
+
+    /** Soma o que está escrito em [text]. */
+    fun read(text: String) = text.lines().forEach { line ->
+        val i = line.indexOf('=')
+        if (i > 0 && !line.startsWith("#") && !line.startsWith(";")) values[line.substring(0, i).trim()] = line.substring(i + 1).trim()
+    }
+
+    fun text() = values.entries.joinToString("\n", postfix = "\n") { "${it.key}=${it.value}" }
 
     fun string(key: String, default: String = "") = values[key] ?: default
     fun int(key: String, default: Int = 0) = values[key]?.toFloatOrNull()?.toInt() ?: default
@@ -146,7 +150,7 @@ class IniFile(val file: File) {
     fun save() {
         file.parentFile?.mkdirs()
         val temp = File(file.path + ".tmp")
-        temp.writeText(values.entries.joinToString("\n", postfix = "\n") { "${it.key}=${it.value}" })
+        temp.writeText(text())
         if (!temp.renameTo(file)) {
             file.delete()
             if (!temp.renameTo(file)) throw IOException("Não foi possível gravar ${file.name}")
@@ -189,7 +193,8 @@ data class MapSeat(
 /** Uma tropa das regras do jogo: [races] são as que podem levá-la no exército da campanha, e [points], quanto ela custa ali. */
 data class GameUnit(val code: String, val name: String, val races: Set<Int>, val points: Int)
 
-data class GameMap(val file: String, val name: String, val players: Int, val width: Int, val height: Int, val seats: List<MapSeat> = emptyList()) {
+/** [mark] muda se o arquivo do mapa mudar: na partida em rede ele tem de ser o mesmo para todos. */
+data class GameMap(val file: String, val name: String, val players: Int, val width: Int, val height: Int, val seats: List<MapSeat> = emptyList(), val mark: String = "") {
     /** Os cenários da campanha ("C_...") servem para batalhas, mas ficam depois dos mapas próprios para isso. */
     val campaign get() = name.startsWith("C_")
 
@@ -201,8 +206,8 @@ data class GameMap(val file: String, val name: String, val players: Int, val wid
 /** Os nomes das classes, das habilidades e das magias, em inglês, na ordem do motor (a habilidade 0 não existe). */
 data class HeroNames(val classes: List<String> = emptyList(), val skills: List<String> = emptyList(), val spells: List<String> = emptyList(), val texts: List<String> = emptyList())
 
-/** O que o motor encontrou na cópia do jogador: mapas, raças e imagens. */
-data class Catalog(val dir: File, val races: List<Race>, val maps: List<GameMap>, val units: List<GameUnit> = emptyList(), private val hero: HeroNames = HeroNames()) {
+/** O que o motor encontrou na cópia do jogador: mapas, raças e imagens. [mark] resume as regras (com os mods): só joga em rede quem tem as mesmas. */
+data class Catalog(val dir: File, val races: List<Race>, val maps: List<GameMap>, val units: List<GameUnit> = emptyList(), private val hero: HeroNames = HeroNames(), val mark: String = "") {
     private val byCode = units.associateBy { it.code }
 
     fun className(id: String): String = gameName(hero.classes.getOrNull(HeroBook.classes.indexOf(id)) ?: id)
@@ -244,13 +249,14 @@ data class Catalog(val dir: File, val races: List<Race>, val maps: List<GameMap>
                         val f = seat.split(',').mapNotNull { it.toIntOrNull() }
                         if (f.size == 7) MapSeat(f[0], f[1], f[2], f[3], f[4], f[5] != 0, f[6] != 0) else null
                     },
+                    Json.string(o, "mark").orEmpty(),
                 )
             }.sortedWith(compareBy({ it.campaign }, { it.players }, { it.name }))
             val units = Json.objects(Json.array(json, "army").orEmpty()).mapNotNull { o ->
                 GameUnit(Json.string(o, "code") ?: return@mapNotNull null, Json.string(o, "name").orEmpty(), Json.string(o, "races").orEmpty().split(',').mapNotNull { it.toIntOrNull() }.toSet(), Json.long(o, "points")?.toInt() ?: 1)
             }
             fun names(key: String) = Json.strings(Json.array(json, key).orEmpty())
-            return if (races.isEmpty() || maps.isEmpty()) null else Catalog(dir, races, maps, units, HeroNames(names("classes"), names("skills"), names("spells"), names("spelltexts")))
+            return if (races.isEmpty() || maps.isEmpty()) null else Catalog(dir, races, maps, units, HeroNames(names("classes"), names("skills"), names("spells"), names("spelltexts")), Json.string(json, "mark").orEmpty())
         }
     }
 }
@@ -284,7 +290,8 @@ enum class Victory(val id: String, private val name3: Triple<String, String, Str
     SLUG_FEST("slugfest", Triple("Festa da pancadaria", "Fiesta de golpes", "Slug fest"), Triple("Em 30 minutos, vence quem matar mais tropas.", "En 30 minutos, gana quien mate más tropas.", "In 30 minutes, whoever kills the most troops wins.")),
     HORDE("against the horde", Triple("Contra a horda", "Contra la horda", "Against the horde"), Triple("Um lado é a horda, com muitas tropas a mais, e todos os outros se unem contra ela.", "Un bando es la horda, con muchas tropas de más, y todos los demás se unen contra ella.", "One side is the horde, with many extra troops, and everyone else unites against it.")),
     TITANS("battle of the titans", Triple("Batalha dos titãs", "Batalla de los titanes", "Battle of the titans"), Triple("Cada lado começa com um titã, e os heróis inimigos estão no nível máximo.", "Cada bando empieza con un titán, y los héroes enemigos están al nivel máximo.", "Each side starts with a titan, and the enemy heroes are at the top level.")),
-    PITCHED("pitched battle", Triple("Batalha campal", "Batalla campal", "Pitched battle"), Triple("Sem castelos nem construções: 50 pontos de tropas para cada lado.", "Sin castillos ni construcciones: 50 puntos de tropas por bando.", "No keeps, no building: 50 points of troops for each side."));
+    PITCHED("pitched battle", Triple("Batalha campal", "Batalla campal", "Pitched battle"), Triple("Sem castelos nem construções: 50 pontos de tropas para cada lado.", "Sin castillos ni construcciones: 50 puntos de tropas por bando.", "No keeps, no building: 50 points of troops for each side.")),
+    FLAGS("capture the flag", Triple("Capturar a bandeira", "Capturar la bandera", "Capture the flag"), Triple("Cada lado tem uma bandeira. O herói ou o general encosta nela e a converte; vence o time que tiver todas.", "Cada bando tiene una bandera. El héroe o el general se acerca y la convierte; gana el equipo que las tenga todas.", "Each side has a flag. A hero or general walks up to it and converts it; the team holding them all wins."));
 
     val label: String get() = name3.let { (pt, es, en) -> tr(pt, es, en) }
     val hint: String get() = about.let { (pt, es, en) -> tr(pt, es, en) }
@@ -395,6 +402,22 @@ data class RandomMap(
 /** Um lugar na partida; o primeiro é sempre o jogador. Raça vazia = sorteada; recursos -1 = os da batalha. */
 data class Seat(val race: String = "", val team: Int = 0, val color: Int = 0, val level: Level = Level.NORMAL, val open: Boolean = true, val resources: Int = -1)
 
+/** Um jogador da partida em rede e o herói que ele trouxe. */
+data class Player(val name: String, val hero: Hero)
+
+/** Quem joga em cada lugar. Com a compensação ligada, quem enfrenta um herói mais forte começa com tropas a mais. */
+internal class Party(val players: Map<Int, Player>, val handicap: Boolean) {
+    fun bonus(side: Int, seats: List<Seat>): Int {
+        val mine = players[side]?.hero?.level ?: return 0
+        val best = players.filter { (i, _) -> seats[i].team != seats[side].team }.maxOfOrNull { it.value.hero.level } ?: return 0
+        return (best - mine).coerceIn(0, MOST)
+    }
+
+    private companion object {
+        const val MOST = 20
+    }
+}
+
 data class Battle(
     val map: String = "",
     val seats: List<Seat> = List(8) { Seat(race = if (it == 0) "H" else "", team = it, color = it, open = it < 2) },
@@ -413,10 +436,17 @@ data class Battle(
     }
 
     /** Contra a horda os times saem do objetivo; nas outras é preciso ter dois. */
-    val valid: Boolean get() = map.isNotEmpty() && seats.first().open && (rules.victory == Victory.HORDE || seats.filter { it.open }.map { it.team }.distinct().size > 1)
+    val twoTeams: Boolean get() = if (rules.victory == Victory.HORDE) seats.count { it.open } > 1 else seats.filter { it.open }.map { it.team }.distinct().size > 1
+    val valid: Boolean get() = map.isNotEmpty() && seats.first().open && twoTeams
 
     fun write(ini: IniFile, catalog: Catalog, random: Random = Random.Default, title: String = "", hero: Hero = Hero()) {
-        val r = rules.effective()
+        fill(ini, catalog, random, title, hero, null)
+        ini.save()
+    }
+
+    /** [party]: quem joga em cada lugar de uma partida em rede; nulo é a batalha de um jogador só, no primeiro. */
+    internal fun fill(ini: IniFile, catalog: Catalog, random: Random, title: String, hero: Hero, party: Party?) {
+        val r = (if (party != null) rules.copy(greatest = false) else rules).effective()
         ini.values.clear()
         ini.set("map", if (isRandom) this.random.file(seats.count { it.open }, random) else map)
         if (isRandom) ini.set("title", RandomMap.title()) else if (title.isNotEmpty()) ini.set("title", title)
@@ -442,28 +472,29 @@ data class Battle(
         if (r.greatest) ini.set("prize", Rules.PRIZE)
         if (r.guest > 0) {
             ini.set("guest", true)
-            Hero.guest(hero, seats.first().race.ifEmpty { "H" }, r.guest).write(ini, "hero.")
+            if (party == null) Hero.guest(hero, seats.first().race.ifEmpty { "H" }, r.guest).write(ini, "hero.")
         }
         val names = HashMap<String, Int>()
-        // A horda é sempre o primeiro lado: quem luta contra ela troca de lugar com o primeiro adversário.
+        // A horda é sempre o primeiro lado: quem luta contra ela troca de lugar com o primeiro adversário. Em rede, é quem estiver nele.
         val order = seats.indices.toMutableList()
-        if (r.victory == Victory.HORDE && !r.horde) seats.indices.firstOrNull { it > 0 && seats[it].open }?.let { order[0] = it; order[it] = 0 }
+        if (party == null && r.victory == Victory.HORDE && !r.horde) seats.indices.firstOrNull { it > 0 && seats[it].open }?.let { order[0] = it; order[it] = 0 }
         order.forEachIndexed { i, from ->
             val s = seats[from]
             if (!s.open) return@forEachIndexed
             val race = catalog.race(s.race) ?: catalog.races[random.nextInt(catalog.races.size)]
-            val n = names.merge(race.title, 1, Int::plus)!!
-            ini.set("p$i.ctl", if (from == 0) "human" else "ai")
+            val player = party?.players?.get(from)
+            val n = if (player == null) names.merge(race.title, 1, Int::plus)!! else 1
+            ini.set("p$i.ctl", if (player != null || party == null && from == 0) "human" else "ai")
             ini.set("p$i.race", race.id)
             ini.set("p$i.team", s.team)
             ini.set("p$i.color", s.color)
             ini.set("p$i.level", (if (r.greatest) Level.EMPEROR else s.level).ordinal)
-            ini.set("p$i.name", if (n > 1) "${race.title} $n" else race.title)
-            ini.set("p$i.points", r.points)
+            ini.set("p$i.name", player?.name ?: if (n > 1) "${race.title} $n" else race.title)
+            ini.set("p$i.points", r.points + if (party?.handicap == true && r.guest == 0) party.bonus(from, seats) else 0)
+            if (player != null) (if (r.guest > 0) Hero.guest(player.hero, race.id, r.guest) else player.hero).write(ini, "p$i.hero.")
             if (s.resources >= 0) ini.set("p$i.resources", s.resources)
             if (r.greatest && from > 0) ini.set("p$i.hero", Hero.MAX_LEVEL)
         }
-        ini.save()
     }
 
     fun encode(): String = listOf(

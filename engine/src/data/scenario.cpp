@@ -359,7 +359,14 @@ bool buildRandomMap(const Vfs &vfs, const RandomMap &r, Scenario &o)
 		static const char *const mines[] = { "BRG", "BRM", "BRC", "BRS" };
 		for (const MapStart &s : o.starts)
 			for (const char *m : mines) put((std::string(m) + (r.resources > 1 ? "2" : "1")).c_str(), s.cx, s.cy, 13);
-		for (int i = 0; i < side * side * (1 + r.resources) / 4; i++) put((std::string(mines[rng.range(0, 3)]) + std::to_string(rng.range(0, 2))).c_str(), rng.range(10, o.w - 10), rng.range(10, o.h - 10), 8);
+		// Um sorteio por linha: a ordem dos argumentos de uma chamada muda de um compilador para outro.
+		for (int i = 0; i < side * side * (1 + r.resources) / 4; i++) {
+			std::string mine = mines[rng.range(0, 3)];
+			mine += std::to_string(rng.range(0, 2));
+			const int x = rng.range(10, o.w - 10);
+			const int y = rng.range(10, o.h - 10);
+			put(mine.c_str(), x, y, 8);
+		}
 		static const char *const wild[] = { "ACSH", "ACGO", "ACPE", "ACTU", "ALIX", "ACSE", "ACCA", "ACCO", "AAIX", "AOMX", "AUMX", "ALMX" };
 		for (int i = 0; i < side * side * r.animals / 2; i++) {
 			int x = rng.range(4, o.w - 5), y = rng.range(4, o.h - 5);
@@ -370,7 +377,11 @@ bool buildRandomMap(const Vfs &vfs, const RandomMap &r, Scenario &o)
 			for (int k = rng.range(1, 3); k > 0; k--) o.armies.push_back({ Code(code), x + k, y, kNoSide });
 		}
 		// Por último o que as receitas antigas não tinham, para que elas continuem dando o mesmo mapa.
-		const auto afar = [&](const char *code) { put(code, rng.range(12, o.w - 12), rng.range(12, o.h - 12), 10); };
+		const auto afar = [&](const char *code) {
+			const int x = rng.range(12, o.w - 12);
+			const int y = rng.range(12, o.h - 12);
+			put(code, x, y, 10);
+		};
 		static const char *const temples[] = { "BTEL", "BTDR", "BTCE", "BTIN" }, *const lairs[] = { "BLGL", "BLBM", "BLGH", "BLHN", "BSBS", "BSAL" };
 		for (int i = 0; i < r.temples; i++) afar(temples[rng.range(0, 3)]);
 		if (r.extras) {

@@ -311,11 +311,19 @@ void Game::drawTop()
 	};
 	Rect m = small3(bMenu, "", panel_ == kMenu, bs * 1.3f, tr("Menu (Esc)", "Menu (Esc)", "Menú (Esc)"));
 	for (int i = 0; i < 3; i++) r_.rect(m.x + m.w * 0.28f, m.y + m.h * (0.3f + 0.18f * float(i)), m.w * 0.44f, std::max(2.f, m.h * 0.07f), kPale);
-	if (s_.cheatsAllowed) {
+	if (cheats()) {
 		Rect c = small3(bCheatPanel, "", panel_ == kCheats, bs, tr("Trapaças (F10)", "Cheats (F10)", "Trucos (F10)"));
 		drawActionIcon(53, c, true);
 	}
 	small3(bGoals, "!", panel_ == kGoals, bs, tr("Objetivos (F4)", "Objectives (F4)", "Objetivos (F4)"));
+	if (online()) {
+		const Rect c = small3(bChat, "", panel_ == kChat, bs, tr("Conversa (Enter)", "Chat (Enter)", "Charla (Enter)"));
+		r_.rect(c.x + c.w * 0.22f, c.y + c.h * 0.26f, c.w * 0.56f, c.h * 0.36f, kPale), r_.rect(c.x + c.w * 0.32f, c.y + c.h * 0.6f, c.w * 0.13f, c.h * 0.16f, kPale);
+		for (int i = 0; i < 3; i++) r_.rect(c.x + c.w * (0.32f + 0.15f * float(i)), c.y + c.h * 0.4f, c.w * 0.07f, c.w * 0.07f, rgb(0x2A2018));
+		t_.draw(Font::Bold, size, bx - 10 * S, ty, clockOf(world.now / kTicksPerSecond), kPale, Align::Right);
+		if (s_.showFps) t_.draw(Font::Body, small, W - side, h + 6 * S, fmt("%.0f fps", fps_), kGood, Align::Right);
+		return;
+	}
 	Rect q = small3(bPause, "", paused_, bs, tr("Pausar (P)", "Pause (P)", "Pausar (P)"));
 	if (paused_) {
 		for (int i = 0; i < 9; i++) r_.rect(q.x + q.w * (0.36f + 0.035f * float(i)), q.y + q.h * (0.27f + 0.0255f * float(i)), q.w * 0.04f, q.h * (0.46f - 0.051f * float(i)), kPale);
@@ -899,6 +907,8 @@ void Game::drawHud(double dt)
 		r_.rect(x, y, w, e, c), r_.rect(x, y + h, w, e, c), r_.rect(x, y, e, h, c), r_.rect(x + w, y, e, h, c);
 	}
 	drawMessages(dt);
+	drawWait();
+	drawTyping();
 	drawPanels();
 	drawTooltip();
 }

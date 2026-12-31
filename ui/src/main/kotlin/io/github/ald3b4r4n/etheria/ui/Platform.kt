@@ -44,6 +44,12 @@ interface Platform {
     /** Escolhe um .zip e instala em mods/; avisa com null se deu certo ou com o motivo do erro. */
     fun installMod(done: (String?) -> Unit)
 
+    /** Há uma sala aberta ou uma busca por salas: o sistema não pode adormecer o aplicativo nem a rede. [room] é o título, para o aviso. */
+    fun networking(room: String?) {}
+
+    /** Ouvir as respostas da rede local (no Android, o Wi-Fi as joga fora se ninguém pedir). */
+    fun listening(on: Boolean) {}
+
     /** Inicia o motor com a partida gravada em match.ini. */
     fun play()
 

@@ -241,6 +241,7 @@ void Rules::loadBuilds(const Vfs &vfs)
 		if (f.size() > 13) b.shop = f[13] == "S";
 		b.shrine = b.code == Code("BMSH") || b.code == Code("BZMA");
 		b.temple = f[1][0] == 'B' && f[1][1] == 'T';
+		b.flag = b.code == kFlag;
 		b.eyrie = contains(upper(line), "EYRIE");
 		auto w = [&](int o) { return int(rds16(&d[size_t(o)])); };
 		b.time = std::max(1, w(0x1A));
@@ -751,4 +752,65 @@ void Rules::loadMods(const Vfs &vfs)
 			}
 		}
 	}
+}
+
+u64 Rules::mark() const
+{
+	Mark m;
+	const auto cost = [&](const Cost &c) { for (i32 v : c) m(v); };
+	const auto anims = [&](const AnimSet &all) {
+		for (const AnimInfo &a : all) m(a.present ? a.frames : -1);
+	};
+	const auto powers = [&](const Powers &p) {
+		for (i16 b : p.bonus) m(b);
+		for (const SkillSlot &s : p.skills) m(s.skill), m(s.points);
+		for (const ItemCast &c : p.casts) m(c.spell), m(c.chance), m(c.grade);
+	};
+	/// As tabelas sem ordem certa entram pela ordem das chaves.
+	const auto sorted = [&](const auto &table, auto each) {
+		std::vector<u64> keys;
+		for (const auto &row : table) keys.push_back(row.first);
+		std::sort(keys.begin(), keys.end());
+		for (u64 k : keys) m(i64(k)), each(table.at(k));
+	};
+	for (const RaceInfo &r : races()) m(r.letter), m(r.hero.v);
+	for (const UnitDef &u : units) {
+		m(u.code.v), m(u.race), m(u.size), m(u.align), m(u.layer);
+		m(u.infantry | u.cavalry << 1 | u.advanced << 2 | u.missile << 3 | u.general << 4 | u.hero << 5 | u.titan << 6 | u.mechanical << 7 | u.dragon << 8);
+		for (int v : { u.time, u.combat, u.speed, u.resist, u.life, u.view, u.armor, u.damage, u.damageType, u.range, u.targets, u.xpValue, u.foot, u.buildSkill, u.mana, int(u.abilities), int(u.vs), u.vsRace, u.vsMul }) m(v);
+		cost(u.cost), m(u.projectile.v), anims(u.anims);
+	}
+	for (const BuildDef &b : builds) {
+		m(b.code.v), cost(b.cost), m(b.projectile.v), anims(b.anims);
+		for (int v : { b.level, b.time, b.combat, b.armor, b.life, b.view, b.convert, b.damage, b.damageType, b.range, b.w, b.h, b.armyLimit, b.mine, b.mineLevel }) m(v);
+		for (u16 v : b.freeMask) m(v);
+		m(b.keep | b.tower << 1 | b.wall << 2 | b.lair << 3 | b.garrison << 4 | b.shop << 5 | b.shrine << 6 | b.temple << 7 | b.eyrie << 8 | b.flag << 9);
+	}
+	for (const TechDef &t : techs) {
+		m(t.code.v), cost(t.cost), m(t.time), m(t.replaces.v);
+		for (const TechEffect &e : t.effects) {
+			m(e.stat), m(e.value), m(e.meleeOnly | e.missileOnly << 1);
+			for (bool b : e.units) m.byte(b);
+		}
+	}
+	sorted(products_, [&](const ProductList &p) {
+		for (const ProductItem &i : p.items) m(i.code.v), m(i.kind);
+		for (Code c : p.requires_) m(c.v);
+	});
+	sorted(deps_, [&](const std::vector<Code> &all) { for (Code c : all) m(c.v); });
+	sorted(raceRules_, [&](const RaceRule &r) { cost(r.cost), m(r.time); });
+	for (const auto &all : options_)
+		for (const BuildOption &o : all) m(o.code.v), m(o.keepLevel);
+	for (const auto &all : troops_)
+		for (int i : all) m(i);
+	for (const ItemDef &i : loot.items) m(i.id), m(i.row), m(i.value), m(i.quality), m(i.rarity), powers(i.powers);
+	for (const ItemSet &s : loot.sets) {
+		for (i16 i : s.items) m(i);
+		powers(s.powers);
+	}
+	for (const QuestDef &q : loot.quests) {
+		m(q.house.v), m(q.number), m(q.limit), m(q.rest), m(q.names), m(int(q.kind)), m(q.amount), m(q.code.v), m(q.leader.v), m(q.troop.v), m(q.tech.v);
+		for (int v : { q.leaderXp, q.troops, q.troopXp, q.troopNames, q.item, q.pay[0], q.pay[1], q.pay[2], q.pay[3] }) m(v);
+	}
+	return m.v;
 }

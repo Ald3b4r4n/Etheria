@@ -167,8 +167,9 @@ arquivo do mapa pode vir a receita de um mapa sorteado:
 Na primeira abertura de cada versão o motor tira da cópia do jogador o que o aplicativo mostra e guarda no cache,
 nunca no pacote. Para a campanha são `campaign/` (mapa-múndi, itens e as folhas `walk_<raça>.png` e
 `walk_<raça>_new.png`, com 8 passos por 8 direções a partir do norte), `portraits/` e `sounds/`. O `catalog.json`
-(versão 3) traz os mapas, as raças e as tropas, e os nomes das classes, habilidades, escolas e magias em inglês; o
-aplicativo os traduz com o `gametext.tsv`.
+(versão 4) traz os mapas, as raças e as tropas, e os nomes das classes, habilidades, escolas e magias em inglês; o
+aplicativo os traduz com o `gametext.tsv`. O `mark` geral é a marca das regras do jogo, já com os mods, e o de cada
+mapa é a do arquivo dele: em rede, só começa quem tem as mesmas.
 
 ## Arquivos próprios do Etheria
 
@@ -189,6 +190,10 @@ línguas. Os nomes não estão nele: vêm da cópia do jogador.
 
 **`gametext.tsv`**: a tradução dos textos do jogo. Cada linha tem a marca do texto em inglês (um número de 64 bits,
 nunca o texto) e a versão em português e em espanhol. Assim nenhum texto do original é distribuído.
+
+**`match.ini`** em rede: além das chaves da batalha, `net.port` e `net.token` (onde o motor encontra o aplicativo, neste
+aparelho) e `net.me` (o lado daqui). Cada jogador tem `pN.ctl=human` e o herói dele em `pN.hero.*`. Os recados da
+rede estão em [REDE.md](REDE.md).
 
 ## BIK: vídeos
 

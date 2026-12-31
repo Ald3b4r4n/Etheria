@@ -2,6 +2,7 @@
 #include "game/game.h"
 #include "game/gametext.h"
 #include "game/ids.h"
+#include "net/online.h"
 
 #include <SDL.h>
 #include <cmath>
@@ -45,9 +46,16 @@ void Game::press(const Button &b)
 	};
 	switch (b.id) {
 	case bMenu: panel_ = panel_ == kMenu ? kNoPanel : kMenu; break;
-	case bPause: paused_ = !paused_; break;
-	case bFaster: step(1); break;
-	case bSlower: step(-1); break;
+	case bPause: paused_ = !paused_ && !online(); break;
+	case bFaster:
+	case bSlower:
+		if (!online()) step(b.id == bFaster ? 1 : -1);
+		break;
+	case bChat: panel_ = panel_ == kChat ? kNoPanel : kChat; break;
+	case bChatTo: chatTo_ = b.arg; break;
+	case bChatType: startTyping(); break;
+	case bChatSend: sendChat(chatTo_), panel_ = kNoPanel; break;
+	case bPhrase: sendPhrase(b.arg); break;
 	case bCheatPanel: panel_ = panel_ == kCheats ? kNoPanel : kCheats; break;
 	case bArmy: selectArmy(); break;
 	case bIdle: selectIdleBuilder(); break;
@@ -229,6 +237,12 @@ void Game::press(const Button &b)
 		break;
 	}
 	case bQuit:
+		if (net && !demo) { // quem sai no meio perde; a máquina fica no lugar
+			if (!resultShown_) finish(false);
+			if (online()) net->leave();
+			exit = Exit::Quit;
+			break;
+		}
 		if (!resultShown_ && !demo) keep(), saveHero(false);
 		exit = Exit::Quit;
 		break;
@@ -359,6 +373,7 @@ void Game::drawPanels()
 	case kShop: z = { 1240, 840, tr("Loja", "Shop", "Tienda") }; break;
 	case kQuest: z = { 980, 560, talk_.news == qnDone ? tr("Missão cumprida", "Quest fulfilled", "Misión cumplida") : tr("Missão", "Quest", "Misión") }; break;
 	case kAllies: z = { 980, 660, tr("Aliados e inimigos", "Allies and enemies", "Aliados y enemigos") }; break;
+	case kChat: z = { 1080, 760, tr("Conversa", "Chat", "Charla") }; break;
 	case kLoad: z = { 900, 720, tr("Carregar partida", "Load game", "Cargar partida") }; break;
 	default: z = { 900, 560, tr("Comércio", "Trade", "Comercio") }; break;
 	}
@@ -393,6 +408,7 @@ void Game::drawPanels()
 	case kShop: panelShop(in); break;
 	case kQuest: panelQuest(in); break;
 	case kAllies: panelAllies(in); break;
+	case kChat: panelChat(in); break;
 	case kSave: panelSlots(in, true); break;
 	case kLoad: panelSlots(in, false); break;
 	default: panelTrade(in); break;
@@ -412,16 +428,17 @@ void Game::panelMenu(Rect r)
 		{ bClose, 0, tr("Voltar ao jogo", "Back to game", "Volver al juego"), true },
 		{ bPanel, kGoals, tr("Objetivos", "Objectives", "Objetivos"), true },
 		{ bPanel, kAllies, tr("Aliados", "Allies", "Aliados"), hasAllies() },
-		{ bPanel, kSave, tr("Salvar", "Save", "Guardar"), !resultShown_ && !quest.on() },
-		{ bPanel, kLoad, tr("Carregar", "Load", "Cargar"), !quest.on() },
+		{ bPanel, kSave, tr("Salvar", "Save", "Guardar"), !resultShown_ && !quest.on() && !net },
+		{ bPanel, kLoad, tr("Carregar", "Load", "Cargar"), !quest.on() && !net },
+		{ bPanel, kChat, tr("Conversa", "Chat", "Charla"), online() },
 		{ bQuickSave, 0, tr("Salvar", "Save", "Guardar"), !resultShown_ && quest.on() },
 		{ bQuickLoad, 0, tr("Voltar ao salvo", "Load last save", "Volver a lo guardado"), !resultShown_ && quest.on() },
 		{ bPanel, kOptions, tr("Opções", "Options", "Opciones"), true },
-		{ bPanel, kCheats, tr("Trapaças", "Cheats", "Trucos"), s_.cheatsAllowed },
+		{ bPanel, kCheats, tr("Trapaças", "Cheats", "Trucos"), cheats() },
 		{ bPanel, kHelp, tr("Atalhos", "Shortcuts", "Atajos"), true },
 		{ bRestart, 0, tr("Recomeçar", "Restart", "Reiniciar"), canRestart },
 		{ bResign, 0, tr("Desistir", "Resign", "Rendirse"), !resultShown_ },
-		{ bQuit, 0, tr("Salvar e sair", "Save and quit", "Guardar y salir"), true },
+		{ bQuit, 0, net ? tr("Sair da partida", "Leave the match", "Salir de la partida") : tr("Salvar e sair", "Save and quit", "Guardar y salir"), true },
 	};
 	int shown = 0;
 	for (const Row &w : rows) shown += w.show;
@@ -692,6 +709,10 @@ void Game::panelKeys(Rect r)
 			{ "Esc", tr("cancela a ordem ou abre o menu", "cancels the order or opens the menu", "cancela la orden o abre el menú") },
 			{ "F10  F11", tr("trapaças e tela cheia", "cheats and full screen", "trucos y pantalla completa") },
 		};
+	}
+	if (net) { // em rede ninguém para o relógio, salva nem trapaceia; no lugar disso, conversa
+		std::erase_if(rows, [](const auto &row) { return row.key == std::string("F5  F9") || row.key == std::string("P  +  -") || row.key == std::string("F10  F11"); });
+		if (!s_.touch) rows.push_back({ "Enter", tr("conversa: Enter para todos, com Ctrl aos aliados, com Shift aos inimigos", "chat: Enter to all, with Ctrl to allies, with Shift to enemies", "conversación: Enter a todos, con Ctrl a los aliados, con Shift a los enemigos") });
 	}
 	const float h = std::min(58 * S, r.h / float(rows.size())), z = std::min(23 * S, h * 0.56f), left = 300 * S;
 	for (size_t i = 0; i < rows.size(); i++) {

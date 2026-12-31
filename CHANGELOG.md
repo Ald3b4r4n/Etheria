@@ -1,5 +1,25 @@
 # Mudanças
 
+## [0.16.0]
+
+**Jogo em rede**
+
+- Até oito jogadores, entre celulares e PCs, na mesma rede ou pela internet. Um abre a sala na tela **Em rede** e os
+  outros a encontram sozinhos na rede local, ou entram pelo endereço.
+- O anfitrião escolhe o mapa e as regras, fecha lugares, põe a máquina onde quiser, tira quem atrapalha e pode pôr
+  senha. Cada um escolhe raça, time, cor, recursos e lugar, e marca quando está pronto.
+- Cada jogador leva o próprio herói, que ganha experiência e itens como nas outras partidas. Quem enfrenta um herói de
+  nível maior começa com mais tropas; dá para desligar, ou usar heróis emprestados do mesmo nível.
+- Conversa na sala e na partida (`Enter`, ou o balão no toque), para todos, aliados ou inimigos, com frases prontas que
+  cada um lê na sua língua.
+- Quem cai é substituído pela máquina e pode voltar. Se a sala acabar, a partida segue contra a máquina.
+- Em rede não há pausa, salvamento nem trapaças, e todos precisam da mesma versão, das mesmas regras e do mesmo mapa.
+
+**Capturar a bandeira**
+
+- A condição de vitória que faltava, em rede ou contra a máquina: cada lado tem uma bandeira, que o herói ou o general
+  converte, e vence o time que tiver todas.
+
 ## [0.15.0]
 
 **Classes e habilidades**

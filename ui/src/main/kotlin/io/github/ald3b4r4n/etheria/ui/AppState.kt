@@ -6,6 +6,7 @@ import androidx.compose.material.icons.rounded.Castle
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Keyboard
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Shield
@@ -38,6 +39,7 @@ enum class Screen(private val pt: String, private val es: String, private val en
     HOME("Início", "Inicio", "Home", Icons.Rounded.Castle),
     CAMPAIGN("Campanha", "Campaña", "Campaign", Icons.Rounded.Explore),
     BATTLE("Batalha", "Batalla", "Battle", Icons.Rounded.Map),
+    NETWORK("Em rede", "En red", "Online", Icons.Rounded.Groups),
     HERO("Herói", "Héroe", "Hero", Icons.Rounded.Shield),
     SAVES("Saves", "Partidas", "Saves", Icons.Rounded.Save),
     LORE("História", "Historia", "Lore", Icons.Rounded.AutoStories),
@@ -48,7 +50,7 @@ enum class Screen(private val pt: String, private val es: String, private val en
     val label: String get() = tr(pt, es, en)
 
     /** Onde falta espaço, a tela sai da barra e abre pelo Início. */
-    val spare: Boolean get() = this == LORE || this == KEYS
+    val spare: Boolean get() = this == NETWORK || this == LORE || this == KEYS
 }
 
 /** Como terminou a última partida (result.ini, escrito pelo motor). */
@@ -90,6 +92,7 @@ class AppState(val platform: Platform, scope: CoroutineScope) {
 
     /** Depois do idioma, de que a leitura da campanha depende. */
     val campaign = CampaignHost(this, scope)
+    val online = Online(this, scope)
 
     private val _autoUpdate = MutableStateFlow(platform.settings.autoUpdate)
     val autoUpdate: StateFlow<Boolean> = _autoUpdate.asStateFlow()
@@ -132,6 +135,7 @@ class AppState(val platform: Platform, scope: CoroutineScope) {
         _config.value = configFile.values.toMap()
         _hero.value = Hero.load(work.hero)
         campaign.reload()
+        online.returned()
         listSaves()
         val r = IniFile(work.result)
         // O resultado de uma batalha da campanha é dela, não da tela inicial; o do tutorial é daqui.
@@ -182,14 +186,23 @@ class AppState(val platform: Platform, scope: CoroutineScope) {
             return
         }
         val hero = _hero.value
-        if (hero.exists && hero.cls.isEmpty() && b.rules.guest == 0 && (b.heroes || b.rules.victory == Victory.ASSASSINS)) {
-            toast(tr("Antes da batalha, escolha a raça e a classe do seu herói.", "Antes de la batalla, elige la raza y la clase de tu héroe.", "Before the battle, choose your hero's race and class."))
-            go(Screen.HERO)
-            return
-        }
+        if (b.rules.guest == 0 && (b.heroes || b.rules.victory == Victory.ASSASSINS) && !heroReady()) return
         updateBattle { b }
         val title = catalog.map(b.map)?.takeIf { it.campaign }?.title(campaign.rules.value?.data?.battleNames.orEmpty()).orEmpty()
         launch(hero.portrait) { b.write(IniFile(work.match), catalog, title = title, hero = hero) }
+    }
+
+    /** Um herói de antes da 0.15 ainda precisa de uma classe; falso leva à tela dele. */
+    internal fun heroReady(): Boolean {
+        if (!_hero.value.exists || _hero.value.cls.isNotEmpty()) return true
+        toast(tr("Antes da batalha, escolha a raça e a classe do seu herói.", "Antes de la batalla, elige la raza y la clase de tu héroe.", "Before the battle, choose your hero's race and class."))
+        go(Screen.HERO)
+        return false
+    }
+
+    /** Quem ainda não tem herói ganha um, da raça com que joga. */
+    internal fun ensureHero() {
+        if (!_hero.value.exists) updateHero { it.copy(name = tr("Herói", "Héroe", "Hero")).recast(_battle.value.seats.first().race.ifEmpty { "H" }, HeroBook.FIRST) }
     }
 
     /** O tutorial do jogo original, com um herói emprestado que leva o nome do seu. */
@@ -206,20 +219,20 @@ class AppState(val platform: Platform, scope: CoroutineScope) {
         platform.playSound(file, (_config.value["audio.effects"]?.toFloatOrNull() ?: 0.8f).coerceIn(0f, 1f))
     }
 
-    /** Abre o motor com o que [prepare] gravar no match.ini. */
-    internal fun launch(portrait: Int, needsHero: Boolean = true, prepare: () -> Unit) {
+    /** Abre o motor com o que [prepare] gravar no match.ini; falso se não deu. */
+    internal fun launch(portrait: Int, needsHero: Boolean = true, prepare: () -> Unit): Boolean {
         if (platform.dataState.value !is DataState.Ready) {
             toast(tr("Traga os arquivos do jogo primeiro, na tela Início.", "Trae primero los archivos del juego, en la pantalla Inicio.", "Bring the game files first, on the Home screen."))
             go(Screen.HOME)
-            return
+            return false
         }
-        runCatching {
-            if (needsHero && !_hero.value.exists) updateHero { it.copy(name = tr("Herói", "Héroe", "Hero")).recast(_battle.value.seats.first().race.ifEmpty { "H" }, HeroBook.FIRST) }
+        return runCatching {
+            if (needsHero) ensureHero()
             work.result.delete()
             prepare()
             IniFile(work.match).apply { set("portrait", portrait) }.save()
             platform.play()
-        }.onFailure { toast(it.message ?: tr("Não foi possível iniciar o jogo", "No se pudo iniciar el juego", "Could not start the game")) }
+        }.onFailure { toast(it.message ?: tr("Não foi possível iniciar o jogo", "No se pudo iniciar el juego", "Could not start the game")) }.isSuccess
     }
 
     private fun listSaves() {

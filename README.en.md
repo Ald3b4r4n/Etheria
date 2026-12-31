@@ -76,8 +76,9 @@ items, quests and story. The campaign narration stays in English, as in your cop
 - **Videos** from the original game: the logo, the opening and the eight episodes, with subtitles in three
   languages.
 - **Tutorial** from the original game, from the first mine to victory, adapted to touch.
-- **Skirmish** on the game's maps or on random ones, with up to 8 sides, teams, 17 races, six AI levels and 12
+- **Skirmish** on the game's maps or on random ones, with up to 8 sides, teams, 17 races, six AI levels and 13
   victory conditions.
+- **Network play** for up to 8 players, across phone and PC, with a room, chat and a way back for anyone who drops.
 - **Quests, shops, lairs and chests** in battle, with the game's 225 items, sets and potions. What the hero
   carries is kept for the next battle.
 - **Demon Hunters**, a race born in Etheria: 7 troops, 7 buildings, a tower, voices in three languages and
@@ -100,9 +101,20 @@ items, quests and story. The campaign narration stays in English, as in your cop
 
 ## What is missing
 
-- Network play and a map editor.
+- A map editor.
 - Behaviour identical to the original: combat formulas, spells and the AI were written for this engine. The
   differences are in [docs/REGRAS.md](docs/REGRAS.md).
+
+## Playing online
+
+1. One player opens the room under **Online → Open room** and picks the map and the rules.
+2. The others join on the same screen: the room shows up by itself on the local network, or they type the address the
+   host sees.
+3. Everyone picks a race and taps **I'm ready**. The host starts the match.
+
+Everyone needs the same version of Etheria, their own copy of the game and the same mods turned on. Over the internet,
+the host forwards **TCP port 47330** on the router, or everyone uses the same VPN. On Windows, accept the firewall prompt
+the first time. How it works inside: [docs/REDE.md](docs/REDE.md) (in Portuguese).
 
 ## Picture
 
@@ -139,6 +151,7 @@ The world is drawn at 1:1 and upscaled on the graphics card to your screen's res
 | Groups | Ctrl+0–9 stores, 0–9 recalls | — |
 | Quick save and load | F5 and F9 | menu |
 | Pause, speed | P, `+` and `-` | on-screen buttons |
+| Online chat | Enter; Ctrl+Enter to allies, Shift+Enter to enemies | speech bubble button |
 | Cheats | F10; in the campaign, the wand | skulls button; in the campaign, the wand |
 
 The full list is on the app's **Shortcuts** screen and in the in-game options.
@@ -162,7 +175,7 @@ emulator: Gradle does everything.
 | `core/` | campaign, settings, import, mods, saved games and versions (Kotlin) |
 | `ui/` | the app's screens, shared by both platforms (Compose) |
 | `android/`, `desktop/` | the apps |
-| `docs/` | [formats](docs/FORMATOS.md), [rules](docs/REGRAS.md) and [mods](docs/MODS.md), in Portuguese |
+| `docs/` | [formats](docs/FORMATOS.md), [rules](docs/REGRAS.md), [network](docs/REDE.md) and [mods](docs/MODS.md), in Portuguese |
 | `tools/data/` | readers for the formats, in Python |
 
 The project layout was inspired by [openaok](https://github.com/Zaydme/openaok).

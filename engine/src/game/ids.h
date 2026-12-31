@@ -6,6 +6,7 @@ enum ButtonId {
 	bRally, bEject, bProduce, bBuildItem, bSpell, bSpellChoice, bSchool, bQueue, bOne, bTrade, bAllyTip,
 	bFormMenu, bMoodMenu, bForm, bFormTurn, bTogether, bMood, bGuard, bLoop, bMend,
 	bClose, bPanel, bSaveSlot, bLoadSlot, bDropSlot, bRestart, bResign, bQuit, bTab, bPage, bToggle, bChoice, bCheat, bSpawnUnit, bSpawnRace, bSpawnCount, bSpend, bKeep, bNext, bSkip, bGoals, bQuickSave, bQuickLoad, bTurn, bRadius, bDeselect,
+	bChat, bChatTo, bChatType, bChatSend, bPhrase,
 	bGive, bBagFirst, // daqui até bBagLast: Game::pressBag
 	bBag = bBagFirst, bShopOpen, bQuestOpen, bDrink, bSlot, bWear, bDrop, bSell, bBuy, bQuestYes, bQuestNo, bBagLast = bQuestNo,
 	bSliderBase = 1000,

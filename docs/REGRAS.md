@@ -164,9 +164,11 @@ renda`. Os quatro recursos são ouro, metal, cristal e pedra.
 | Contra a horda | o primeiro lado tem 90 pontos de tropas a mais, e os outros são aliados |
 | Batalha dos titãs | cada lado começa com um titã, e os heróis da máquina estão no nível máximo |
 | Batalha campal | 50 pontos de tropas por lado, sem castelos nem obras |
+| Capturar a bandeira | o time que tiver todas as bandeiras |
 
-Capturar a bandeira é só do jogo em rede e chega com ele.
-
+- **Bandeiras.** Cada lado começa com uma, no lugar livre mais perto do ponto inicial. Ninguém a ataca nem destrói:
+  só se converte, como uma mina. A de quem é derrotado fica neutra, à espera de quem a tome. No original, este modo era
+  só do jogo em rede; aqui a máquina também o joga.
 - **Níveis da máquina.** Do Escudeiro ao Imperador mudam o tempo entre decisões, os construtores, o tamanho e o
   intervalo dos ataques. Os três mais altos recebem uma pequena ajuda de renda.
 - **Rendição.** Depois de 5 minutos, a máquina sem herói, general, construtor nem prédio que treine alguém desiste,
@@ -178,6 +180,16 @@ Capturar a bandeira é só do jogo em rede e chega com ele.
 - **Tempo que muda.** Chuva e noite vão e vêm, de um a dois minutos e meio cada.
 - **Mapas sorteados.** Usam os blocos do jogo com um gerador próprio; a mesma receita e a mesma semente dão o mesmo
   mapa.
+
+## Em rede
+
+As regras são as da batalha avulsa. A partida corre sempre na velocidade normal, sem pausa, salvamento nem trapaças, e
+continua com o menu aberto. Como os aparelhos se entendem está em [REDE.md](REDE.md).
+
+- **Compensação.** Quem enfrenta um herói de nível maior começa com 1 ponto de tropas a mais por nível de diferença
+  para o mais forte dos adversários, até 20. O manual diz só que há tropas a mais; a conta é própria.
+- **Horda.** É quem estiver no primeiro lugar da mesa.
+- **Quem sai** da partida, ou cai e não volta, dá o lugar à máquina, no nível Lorde.
 
 ## Campanha
 
@@ -235,7 +247,7 @@ lugares, ações, textos, itens e condições vêm dos arquivos do jogo ([FORMAT
 
 ## Diferenças conhecidas
 
-- Não há jogo em rede nem editor de mapas.
+- Não há editor de mapas.
 - A força das magias, os efeitos especiais e a inteligência da máquina são implementações próprias. Fogo, raios, explosões e
   magias são calculados na placa de vídeo ([`fx.frag`](../engine/shaders/fx.frag)); a opção **Efeitos** volta aos
   desenhos do jogo onde eles existem.

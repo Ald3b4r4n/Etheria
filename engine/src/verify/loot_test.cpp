@@ -371,6 +371,34 @@ int main(int argc, char **argv)
 		if (const Ent &e = w.ents[size_t(i)]; e.kind == Kind::Unit) titans += w.unit(e).titan;
 	check("um tita para cada lado", titans == 2);
 
+	// Capturar a bandeira: uma de cada lado, que não cai, só muda de dono.
+	g.goal = Goal::Flags;
+	begin();
+	EntId flags[2] {};
+	for (int i : w.alive)
+		if (const Ent &e = w.ents[size_t(i)]; w.isFlag(e) && e.owner < 2) flags[e.owner] = e.id;
+	check("uma bandeira para cada lado", flags[0] && flags[1] && w.flagsOf(0) == std::pair(1, 2));
+	Cmd raze;
+	raze.type = CmdType::Demolish, raze.ids = { flags[0] };
+	w.command(raze);
+	raze.type = CmdType::Cheat, raze.arg = chKill, raze.ids = { flags[1] };
+	w.command(raze);
+	check("a bandeira nao cai", w.get(flags[0]) && w.get(flags[1]) && w.get(flags[1])->owner == 1);
+	run(10);
+	check("com uma bandeira ninguem vence", w.winner < 0);
+	Ent *chief = w.get(w.players[0].hero), *flag = w.get(flags[1]);
+	if (chief && flag) {
+		Cmd cheat;
+		cheat.type = CmdType::Cheat, cheat.arg = chGod, cheat.x = 1, w.command(cheat);
+		cheat.arg = chInstant, w.command(cheat);
+		Cmd take;
+		take.ids = { chief->id }, take.order = { Act::Convert, flag->id, flag->cx, flag->cy, {}, 0 };
+		w.command(take);
+		for (int k = 0; k < 40 && w.winner < 0; k++) run(5);
+	}
+	printf("  bandeiras %d de %d aos %d s\n", w.flagsOf(0).first, w.flagsOf(0).second, w.now / kTicksPerSecond);
+	check("com todas as bandeiras, vence", w.winner == 0 && w.flagsOf(0).first == 2);
+
 	// Mapa sorteado com tudo.
 	RandomMap r;
 	r.size = 1, r.terrain = 0, r.temples = 3, r.extras = 3, r.animals = 1, r.seed = 77;

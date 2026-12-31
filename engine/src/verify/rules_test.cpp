@@ -44,6 +44,9 @@ int main(int argc, char **argv)
 		}
 	}
 	printf("pesquisas sem efeito numerico: %d\n", none);
+	printf("regras %016llx\n", static_cast<unsigned long long>(r.mark()));
+	Rules again;
+	check(again.load(vfs) && again.mark() == r.mark(), "as regras se leem sempre iguais");
 	int sheets = 0, broken = 0;
 	for (auto &n : vfs.withSuffix(".RLE")) {
 		Sheet s;
