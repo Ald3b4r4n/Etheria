@@ -21,10 +21,10 @@ object Format {
 /** O que o motor precisa da pasta do jogo instalado. */
 object GameFolder {
     private val required = listOf("assets", "english", "scenario")
-    private val skippedFolders = setOf("video", "__redist", "directx", "redist", "customai", "customunitai")
-    private val skippedFiles = setOf("exe", "dll", "asi", "m3d", "flt", "bik", "pdf", "msi", "lnk", "url", "ico", "tmp", "bin")
+    private val skippedFolders = setOf("__redist", "directx", "redist", "customai", "customunitai")
+    private val skippedFiles = setOf("exe", "dll", "asi", "m3d", "flt", "pdf", "msi", "lnk", "url", "ico", "tmp", "bin")
 
-    /** Vale a pena copiar? Vídeos e programas do Windows ficam de fora. */
+    /** Vale a pena copiar? Os programas do Windows ficam de fora. */
     fun wanted(path: String): Boolean {
         val parts = path.replace('\\', '/').lowercase().split('/').filter { it.isNotEmpty() }
         if (parts.isEmpty() || parts.any { it == ".." }) return false
@@ -245,17 +245,145 @@ data class Catalog(val dir: File, val races: List<Race>, val maps: List<GameMap>
     }
 }
 
+/** Os seis níveis da máquina, com os nomes do jogo original. A campanha usa os quatro primeiros. */
 enum class Level(private val pt: String, private val es: String, private val en: String) {
-    EASY("Fácil", "Fácil", "Easy"),
-    NORMAL("Normal", "Normal", "Normal"),
-    HARD("Difícil", "Difícil", "Hard"),
-    BRUTAL("Brutal", "Brutal", "Brutal");
+    EASY("Escudeiro", "Escudero", "Squire"),
+    NORMAL("Cavaleiro", "Caballero", "Knight"),
+    HARD("Lorde", "Señor", "Lord"),
+    BRUTAL("Príncipe", "Príncipe", "Prince"),
+    WARLORD("Senhor da Guerra", "Señor de la Guerra", "Warlord"),
+    EMPEROR("Imperador", "Emperador", "Emperor");
+
+    val label: String get() = tr(pt, es, en)
+
+    companion object {
+        val campaign = entries.take(4)
+    }
+}
+
+/** Como se vence a batalha avulsa; [id] é o nome que o motor lê (goalOf). */
+enum class Victory(val id: String, private val name3: Triple<String, String, String>, private val about: Triple<String, String, String>) {
+    STANDARD("", Triple("Padrão", "Estándar", "Standard"), Triple("Destrua as construções de todos os inimigos.", "Destruye las construcciones de todos los enemigos.", "Destroy every enemy's buildings.")),
+    ASSASSINS("assassins", Triple("Assassinato", "Asesinato", "Assassination"), Triple("Quem perde o herói está fora.", "Quien pierde a su héroe queda fuera.", "Whoever loses their hero is out.")),
+    FORTRESS("fortress", Triple("Fortaleza", "Fortaleza", "Fortress"), Triple("Quem perde o último castelo está fora.", "Quien pierde su último castillo queda fuera.", "Whoever loses their last keep is out.")),
+    KING("king of the castle", Triple("Rei do castelo", "Rey del castillo", "King of the castle"), Triple("Vence o primeiro a ter um castelo do nível mais alto.", "Gana el primero que tenga un castillo del nivel más alto.", "The first to own a keep of the highest level wins.")),
+    MERCHANTS("merchants", Triple("Mercadores", "Mercaderes", "Merchants"), Triple("Vence o primeiro a juntar a meta de cada recurso.", "Gana el primero que reúna la meta de cada recurso.", "The first to gather the target of every resource wins.")),
+    RAZE("raze buildings", Triple("Arrasar tudo", "Arrasarlo todo", "Raze all buildings"), Triple("Depois de 5 minutos, quem ficar sem construções está fora.", "Tras 5 minutos, quien se quede sin construcciones queda fuera.", "After 5 minutes, whoever has no buildings is out.")),
+    KILL("kill armies", Triple("Matar todos", "Matarlos a todos", "Kill all units"), Triple("Depois de 5 minutos, quem ficar sem tropas está fora.", "Tras 5 minutos, quien se quede sin tropas queda fuera.", "After 5 minutes, whoever has no troops is out.")),
+    RAZE_FEST("razefest", Triple("Festa da demolição", "Fiesta de demolición", "Raze fest"), Triple("Em 30 minutos, vence quem destruir mais construções.", "En 30 minutos, gana quien destruya más construcciones.", "In 30 minutes, whoever razes the most buildings wins.")),
+    SLUG_FEST("slugfest", Triple("Festa da pancadaria", "Fiesta de golpes", "Slug fest"), Triple("Em 30 minutos, vence quem matar mais tropas.", "En 30 minutos, gana quien mate más tropas.", "In 30 minutes, whoever kills the most troops wins.")),
+    HORDE("against the horde", Triple("Contra a horda", "Contra la horda", "Against the horde"), Triple("Um lado é a horda, com muitas tropas a mais, e todos os outros se unem contra ela.", "Un bando es la horda, con muchas tropas de más, y todos los demás se unen contra ella.", "One side is the horde, with many extra troops, and everyone else unites against it.")),
+    TITANS("battle of the titans", Triple("Batalha dos titãs", "Batalla de los titanes", "Battle of the titans"), Triple("Cada lado começa com um titã, e os heróis inimigos estão no nível máximo.", "Cada bando empieza con un titán, y los héroes enemigos están al nivel máximo.", "Each side starts with a titan, and the enemy heroes are at the top level.")),
+    PITCHED("pitched battle", Triple("Batalha campal", "Batalla campal", "Pitched battle"), Triple("Sem castelos nem construções: 50 pontos de tropas para cada lado.", "Sin castillos ni construcciones: 50 puntos de tropas por bando.", "No keeps, no building: 50 points of troops for each side."));
+
+    val label: String get() = name3.let { (pt, es, en) -> tr(pt, es, en) }
+    val hint: String get() = about.let { (pt, es, en) -> tr(pt, es, en) }
+
+    /** As que não fazem sentido sem castelos nem construções. */
+    val needsKeep: Boolean get() = this in setOf(FORTRESS, KING, MERCHANTS, RAZE, RAZE_FEST)
+}
+
+/** O que as regras da batalha proíbem; a ordem é a dos bits do motor (Ban). */
+enum class Ban(private val pt: String, private val es: String, private val en: String) {
+    DRAGONS("Dragões", "Dragones", "Dragons"),
+    EYRIES("Ninhos de dragão", "Nidos de dragón", "Eyries"),
+    TITANS("Titãs", "Titanes", "Titans"),
+    TOWERS("Torres", "Torres", "Towers"),
+    WALLS("Muros", "Muros", "Walls");
 
     val label: String get() = tr(pt, es, en)
 }
 
-/** Um lugar na partida; o primeiro é sempre o jogador. Raça vazia = sorteada. */
-data class Seat(val race: String = "", val team: Int = 0, val color: Int = 0, val level: Level = Level.NORMAL, val open: Boolean = true)
+/** As opções da batalha avulsa (Options, no motor). */
+data class Rules(
+    val victory: Victory = Victory.STANDARD,
+    val fog: Boolean = true,
+    val quests: Boolean = true,
+    val chests: Boolean = true,
+    val weather: Boolean = false,
+    val aiQuits: Boolean = true,
+    /** O nível mais alto que um castelo alcança, de 1 a 5; 0 é uma batalha sem castelos. */
+    val maxKeep: Int = 5,
+    val toughTowers: Boolean = false,
+    val bans: Set<Ban> = emptySet(),
+    /** Mercadores: quanto juntar de cada recurso. */
+    val target: Int = 2500,
+    /** Pontos de tropas com que cada lado começa. */
+    val points: Int = 0,
+    /** Nível do herói só desta partida; 0 = o herói do jogador. */
+    val guest: Int = 0,
+    /** "Eu sou o maior": tudo no mais difícil, com experiência a mais na vitória. */
+    val greatest: Boolean = false,
+    /** Contra a horda: o jogador é a horda, ou um dos que se unem contra ela. */
+    val horde: Boolean = true,
+) {
+    /** As que valem de verdade, com o desafio e a batalha campal por cima das escolhidas. */
+    fun effective(): Rules = (if (greatest) copy(fog = true, quests = false, points = 5, maxKeep = 5, bans = bans + Ban.WALLS) else this)
+        .let {
+            when {
+                it.victory == Victory.PITCHED -> it.copy(points = 50)
+                it.victory == Victory.KING -> it.copy(maxKeep = maxOf(2, it.maxKeep)) // todo castelo começa no nível 1
+                it.victory.needsKeep -> it.copy(maxKeep = maxOf(1, it.maxKeep))
+                it.maxKeep == 0 -> it.copy(points = maxOf(FEW, it.points)) // sem castelo ninguém treina tropas
+                else -> it
+            }
+        }
+
+    fun encode() = listOf(victory.ordinal, fog.n, quests.n, chests.n, weather.n, aiQuits.n, maxKeep, toughTowers.n, bans.sumOf { 1 shl it.ordinal }, target, points, guest, greatest.n, horde.n).joinToString(",")
+
+    companion object {
+        const val PRIZE = 30
+
+        /** O mínimo de pontos de tropas quando não há castelos. */
+        const val FEW = 10
+        val GUESTS = 4..Hero.MAX_LEVEL
+        val TARGETS = listOf(1000, 2500, 5000, 10000)
+        private val Boolean.n get() = if (this) 1 else 0
+
+        fun decode(text: String): Rules {
+            val v = text.split(',').mapNotNull { it.toIntOrNull() }
+            if (v.size < 13) return Rules()
+            return Rules(
+                Victory.entries.getOrElse(v[0]) { Victory.STANDARD }, v[1] != 0, v[2] != 0, v[3] != 0, v[4] != 0, v[5] != 0, v[6].coerceIn(0, 5), v[7] != 0,
+                Ban.entries.filter { v[8] shr it.ordinal and 1 != 0 }.toSet(), v[9].coerceIn(100, 20000), v[10].coerceIn(0, 50), if (v[11] in GUESTS) v[11] else 0, v[12] != 0, v.getOrElse(13) { 1 } != 0,
+            )
+        }
+    }
+}
+
+/** O mapa montado na hora; [ANY] deixa a sorte escolher a cada batalha. */
+data class RandomMap(
+    val size: Int = 1, val terrain: Int = ANY, val temples: Int = 1, val animals: Int = 2, val resources: Int = 1,
+    /** Santuários, mausoléus, lojas e covis: de nenhum a muitos. */
+    val places: Int = 2,
+    val towers: Boolean = false, val toughStart: Boolean = false,
+) {
+    /** A receita que o motor lê (RandomMap::parse). */
+    fun file(players: Int, random: Random): String {
+        fun pick(v: Int, most: Int) = if (v == ANY) random.nextInt(most + 1) else v.coerceIn(0, most)
+        return "random:${pick(size, 3)},${pick(terrain, TERRAINS - 1)},${pick(temples, 4)},${pick(animals, 3)},${pick(resources, 2)},$players,${random.nextInt(1, Int.MAX_VALUE)},${pick(places, 3)}"
+    }
+
+    fun encode() = listOf(size, terrain, temples, animals, resources, places, if (towers) 1 else 0, if (toughStart) 1 else 0).joinToString(",")
+
+    companion object {
+        const val ANY = -1
+        const val TERRAINS = 10
+        const val PLAYERS = 6
+
+        /** O lugar do mapa em [Battle.map]. */
+        const val MAP = "random"
+
+        fun decode(text: String): RandomMap = text.split(',').mapNotNull { it.toIntOrNull() }.let { v ->
+            if (v.size < 8) RandomMap() else RandomMap(v[0].coerceIn(ANY, 3), v[1].coerceIn(ANY, TERRAINS - 1), v[2].coerceIn(ANY, 4), v[3].coerceIn(ANY, 3), v[4].coerceIn(ANY, 2), v[5].coerceIn(ANY, 3), v[6] != 0, v[7] != 0)
+        }
+
+        fun title() = tr("Mapa sorteado", "Mapa al azar", "Random map")
+    }
+}
+
+/** Um lugar na partida; o primeiro é sempre o jogador. Raça vazia = sorteada; recursos -1 = os da batalha. */
+data class Seat(val race: String = "", val team: Int = 0, val color: Int = 0, val level: Level = Level.NORMAL, val open: Boolean = true, val resources: Int = -1)
 
 data class Battle(
     val map: String = "",
@@ -263,52 +391,148 @@ data class Battle(
     val resources: Int = 500,
     val heroes: Boolean = true,
     val explored: Boolean = false,
+    val rules: Rules = Rules(),
+    val random: RandomMap = RandomMap(),
 ) {
+    val isRandom: Boolean get() = map == RandomMap.MAP
+
     /** Só os lugares que cabem no mapa, com pelo menos um adversário. */
     fun fit(players: Int): Battle {
         val limited = seats.mapIndexed { i, s -> if (i >= players && s.open) s.copy(open = false) else s }
         return copy(seats = if (limited.count { it.open } < 2) limited.mapIndexed { i, s -> if (i < 2) s.copy(open = true) else s } else limited)
     }
 
-    val valid: Boolean get() = map.isNotEmpty() && seats.first().open && seats.filter { it.open }.map { it.team }.distinct().size > 1
+    /** Contra a horda os times saem do objetivo; nas outras é preciso ter dois. */
+    val valid: Boolean get() = map.isNotEmpty() && seats.first().open && (rules.victory == Victory.HORDE || seats.filter { it.open }.map { it.team }.distinct().size > 1)
 
-    fun write(ini: IniFile, catalog: Catalog, random: Random = Random.Default, title: String = "") {
+    fun write(ini: IniFile, catalog: Catalog, random: Random = Random.Default, title: String = "", guest: String = "") {
+        val r = rules.effective()
         ini.values.clear()
-        ini.set("map", map)
-        if (title.isNotEmpty()) ini.set("title", title)
+        ini.set("map", if (isRandom) this.random.file(seats.count { it.open }, random) else map)
+        if (isRandom) ini.set("title", RandomMap.title()) else if (title.isNotEmpty()) ini.set("title", title)
         ini.set("resources", resources)
-        ini.set("heroes", heroes)
-        ini.set("explored", explored)
+        ini.set("heroes", heroes || r.victory == Victory.ASSASSINS)
+        ini.set("explored", explored && !r.greatest)
         ini.set("seed", random.nextInt(1, Int.MAX_VALUE / 2))
+        ini.set("victory", r.victory.id)
+        ini.set("fog", r.fog)
+        ini.set("quests", r.quests)
+        ini.set("chests", r.chests)
+        ini.set("weather", r.weather)
+        ini.set("aiquits", r.aiQuits)
+        ini.set("maxkeep", maxOf(0, r.maxKeep - 1))
+        ini.set("toughtowers", r.toughTowers)
+        ini.set("bans", r.bans.sumOf { 1 shl it.ordinal } + if (r.maxKeep == 0) NO_KEEPS else 0)
+        ini.set("target", r.target)
+        ini.set("castles", r.victory != Victory.PITCHED && r.maxKeep > 0)
+        if (isRandom) {
+            ini.set("starttowers", this.random.towers)
+            ini.set("toughstart", this.random.towers && this.random.toughStart)
+        }
+        if (r.greatest) ini.set("prize", Rules.PRIZE)
+        if (r.guest > 0) {
+            ini.set("guest", true)
+            Hero.guest(guest, r.guest).write(ini, "hero.")
+        }
         val names = HashMap<String, Int>()
-        seats.forEachIndexed { i, s ->
+        // A horda é sempre o primeiro lado: quem luta contra ela troca de lugar com o primeiro adversário.
+        val order = seats.indices.toMutableList()
+        if (r.victory == Victory.HORDE && !r.horde) seats.indices.firstOrNull { it > 0 && seats[it].open }?.let { order[0] = it; order[it] = 0 }
+        order.forEachIndexed { i, from ->
+            val s = seats[from]
             if (!s.open) return@forEachIndexed
             val race = catalog.race(s.race) ?: catalog.races[random.nextInt(catalog.races.size)]
             val n = names.merge(race.title, 1, Int::plus)!!
-            ini.set("p$i.ctl", if (i == 0) "human" else "ai")
+            ini.set("p$i.ctl", if (from == 0) "human" else "ai")
             ini.set("p$i.race", race.id)
             ini.set("p$i.team", s.team)
             ini.set("p$i.color", s.color)
-            ini.set("p$i.level", s.level.ordinal)
+            ini.set("p$i.level", (if (r.greatest) Level.EMPEROR else s.level).ordinal)
             ini.set("p$i.name", if (n > 1) "${race.title} $n" else race.title)
+            ini.set("p$i.points", r.points)
+            if (s.resources >= 0) ini.set("p$i.resources", s.resources)
+            if (r.greatest && from > 0) ini.set("p$i.hero", Hero.MAX_LEVEL)
         }
         ini.save()
     }
 
     fun encode(): String = listOf(
         map, resources, if (heroes) 1 else 0, if (explored) 1 else 0,
-        seats.joinToString(",") { "${it.race}:${it.team}:${it.color}:${it.level.ordinal}:${if (it.open) 1 else 0}" },
+        seats.joinToString(",") { "${it.race}:${it.team}:${it.color}:${it.level.ordinal}:${if (it.open) 1 else 0}:${it.resources}" },
+        rules.encode(), random.encode(),
     ).joinToString("|")
 
     companion object {
+        /** O bit do motor que proíbe erguer castelos (banKeeps). */
+        private const val NO_KEEPS = 32
+
         fun decode(text: String): Battle? = runCatching {
             val p = text.split('|')
             val seats = p[4].split(',').map {
                 val f = it.split(':')
-                Seat(f[0], f[1].toInt(), f[2].toInt(), Level.entries[f[3].toInt()], f[4] == "1")
+                Seat(f[0], f[1].toInt(), f[2].toInt(), Level.entries[f[3].toInt()], f[4] == "1", f.getOrNull(5)?.toIntOrNull() ?: -1)
             }
-            Battle(p[0], seats, p[1].toInt(), p[2] == "1", p[3] == "1").takeIf { seats.size == 8 }
+            // Até a 0.13 não havia regras nem mapa sorteado.
+            Battle(p[0], seats, p[1].toInt(), p[2] == "1", p[3] == "1", Rules.decode(p.getOrElse(5) { "" }), RandomMap.decode(p.getOrElse(6) { "" })).takeIf { seats.size == 8 }
         }.getOrNull()
+    }
+}
+
+/** O mapa do tutorial do jogo original, com um herói emprestado: nada do que acontece nele conta depois. */
+object Tutorial {
+    const val MAP = "Tutorial.SCN"
+
+    /** O começo do nome dos jogos salvos dentro dele, e a marca no result.ini. */
+    const val SLOT = "tutorial"
+
+    fun write(ini: IniFile, hero: String) {
+        ini.values.clear()
+        ini.set("map", MAP)
+        ini.set("campaign", SLOT)
+        ini.set("slot", SLOT)
+        ini.set("title", title())
+        ini.set("resources", 1000)
+        ini.set("scripted", true)
+        ini.set("castles", false)
+        ini.set("heroes", true)
+        ini.set("quests", false)
+        ini.set("chests", false)
+        for ((i, race) in listOf("D", "R").withIndex()) {
+            ini.set("p$i.ctl", if (i == 0) "human" else "ai")
+            ini.set("p$i.race", race)
+            ini.set("p$i.team", i)
+            ini.set("p$i.color", i)
+        }
+        ini.set("p1.mind", "still")
+        ini.set("p1.nohero", true)
+        Hero(hero).write(ini, "hero.")
+        ini.save()
+    }
+
+    fun title() = tr("Tutorial", "Tutorial", "Tutorial")
+}
+
+/** O que o herói carrega, como o motor grava: os 11 espaços vestidos, a mochila e as poções de vida e de mana. */
+data class Pack(val worn: List<Int> = emptyList(), val bag: List<Int> = emptyList(), val potions: List<Int> = emptyList()) {
+    /** Com quantas poções de vida e de mana ele entra na próxima batalha: as de vida gastas voltam até [POTIONS]. */
+    val ready: Pair<Int, Int> get() = maxOf(POTIONS, potions.getOrElse(0) { 0 }) to potions.getOrElse(1) { 0 }
+
+    fun write(ini: IniFile, prefix: String = "") {
+        ini.set("${prefix}worn", worn.joinToString(","))
+        ini.set("${prefix}bag", bag.joinToString(","))
+        if (potions.isNotEmpty()) ini.set("${prefix}potions", potions.joinToString(","))
+    }
+
+    companion object {
+        /** Espaços vestidos e da mochila, no motor (kWorn e kBag). */
+        const val WORN = 11
+        const val BAG = 12
+        const val POTIONS = 4
+
+        fun read(ini: IniFile, prefix: String = ""): Pack {
+            fun list(key: String) = ini.string(prefix + key).split(',').mapNotNull { it.trim().toIntOrNull() }
+            return Pack(list("worn").take(WORN), list("bag").take(BAG), list("potions").take(2))
+        }
     }
 }
 
@@ -325,6 +549,7 @@ data class Hero(
     val portrait: Int = -1,
     /** As que aprendeu, além das que todo herói sabe. */
     val spells: Set<Magic> = emptySet(),
+    val pack: Pack = Pack(),
 ) {
     val nextXp: Int get() = 15 * level * (level + 1)
     val lastXp: Int get() = if (level > 1) 15 * (level - 1) * level else 0
@@ -354,16 +579,22 @@ data class Hero(
 
     fun save(file: File) {
         val ini = IniFile(file)
-        ini.set("name", name)
-        ini.set("level", level)
-        ini.set("xp", xp)
-        ini.set("points", points)
-        attributes.forEachIndexed { i, v -> ini.set("attr$i", v) }
+        write(ini)
         ini.set("wins", wins)
         ini.set("losses", losses)
         ini.set("portrait", portrait)
-        ini.set("spells", Magic.encode(spells))
         ini.save()
+    }
+
+    /** O que o motor lê de um herói, em hero.ini ou, com [prefix], no match.ini. */
+    fun write(ini: IniFile, prefix: String = "") {
+        ini.set("${prefix}name", name)
+        ini.set("${prefix}level", level)
+        ini.set("${prefix}xp", xp)
+        ini.set("${prefix}points", points)
+        attributes.forEachIndexed { i, v -> ini.set("${prefix}attr$i", v) }
+        ini.set("${prefix}spells", Magic.encode(spells))
+        pack.write(ini, prefix)
     }
 
     companion object {
@@ -374,11 +605,14 @@ data class Hero(
         /** Pontos de atributo com que um herói começa, como na campanha. */
         const val START_POINTS = 2
 
+        /** Um herói de uma partida só: os pontos do nível para gastar na hora e uma magia a cada quatro níveis. */
+        fun guest(name: String, level: Int): Hero = Hero(name, points = START_POINTS).atLevel(level).copy(spells = Magic.entries.take(level / 4).toSet())
+
         fun load(file: File): Hero {
             val i = IniFile(file)
             return Hero(
                 i.string("name"), i.int("level", 1).coerceIn(1, MAX_LEVEL), i.int("xp"), i.int("points"),
-                List(4) { a -> i.int("attr$a", 3) }, i.int("wins"), i.int("losses"), i.int("portrait", -1), Magic.decode(i.string("spells")),
+                List(4) { a -> i.int("attr$a", 3) }, i.int("wins"), i.int("losses"), i.int("portrait", -1), Magic.decode(i.string("spells")), Pack.read(i),
             )
         }
     }
@@ -389,6 +623,7 @@ data class SavedGame(val slot: String, val map: String, val race: String, val ra
         get() = when (slot) {
             "auto" -> tr("Automático", "Automático", "Automatic")
             "rapido" -> tr("Rápido", "Rápido", "Quick")
+            "${Tutorial.SLOT}-auto", "${Tutorial.SLOT}-rapido" -> Tutorial.title()
             else -> tr("Posição $slot", "Ranura $slot", "Slot $slot")
         }
 }
@@ -533,6 +768,11 @@ class Settings(private val file: File) {
     var autoUpdate: Boolean
         get() = bool("autoUpdate", true)
         set(v) = set("autoUpdate", v)
+
+    /** Mostrar o logotipo e a abertura do jogo original ao abrir. */
+    var opening: Boolean
+        get() = bool("opening", true)
+        set(v) = set("opening", v)
 }
 
 /** Estilos de imagem prontos: conjuntos de valores do config.ini. */

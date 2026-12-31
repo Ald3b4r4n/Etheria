@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -25,12 +26,11 @@ import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Casino
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.QuestionMark
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -56,7 +56,9 @@ import io.github.ald3b4r4n.etheria.core.Catalog
 import io.github.ald3b4r4n.etheria.core.GameMap
 import io.github.ald3b4r4n.etheria.core.Level
 import io.github.ald3b4r4n.etheria.core.Race
+import io.github.ald3b4r4n.etheria.core.RandomMap
 import io.github.ald3b4r4n.etheria.core.Seat
+import io.github.ald3b4r4n.etheria.core.Tutorial
 import io.github.ald3b4r4n.etheria.core.gameName
 import io.github.ald3b4r4n.etheria.core.tr
 import io.github.ald3b4r4n.etheria.ui.AppState
@@ -70,8 +72,8 @@ import io.github.ald3b4r4n.etheria.ui.components.GoldButton
 import io.github.ald3b4r4n.etheria.ui.components.Muted
 import io.github.ald3b4r4n.etheria.ui.components.OutlineButton
 import io.github.ald3b4r4n.etheria.ui.components.Page
+import io.github.ald3b4r4n.etheria.ui.components.Picker
 import io.github.ald3b4r4n.etheria.ui.components.SectionTitle
-import io.github.ald3b4r4n.etheria.ui.components.SwitchRow
 import io.github.ald3b4r4n.etheria.ui.theme.Brand
 
 /** As mesmas cores do motor (kTeamRgb). */
@@ -91,12 +93,19 @@ fun BattleScreen(state: AppState, wide: Boolean) {
     val catalog = ready.catalog
     val stored by state.battle.collectAsState()
     val battle = remember(stored, catalog) { state.battleFor(catalog) }
-    val map = catalog.map(battle.map) ?: return
+    val map = catalog.map(battle.map) // nulo quando o mapa é sorteado
+    val players = map?.players ?: RandomMap.PLAYERS
+    val hero by state.hero.collectAsState()
     val rules by state.campaign.rules.collectAsState()
     val names = rules?.data?.battleNames.orEmpty()
     var picking by remember { mutableStateOf(false) }
     fun change(f: (Battle) -> Battle) = state.updateBattle { f(battle) }
-    fun choose(m: GameMap) = change { it.copy(map = m.file).fit(m.players) }
+    fun choose(m: GameMap?) = change { it.copy(map = m?.file ?: RandomMap.MAP).fit(m?.players ?: RandomMap.PLAYERS) }
+    val setup: @Composable () -> Unit = {
+        if (map == null) RandomMapCard(battle, ::change)
+        Seats(catalog, battle, players, ::change)
+        BattleOptions(battle, hero, ::change)
+    }
 
     if (wide) {
         Row(Modifier.fillMaxSize().padding(start = 16.dp, top = 12.dp, end = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -104,9 +113,7 @@ fun BattleScreen(state: AppState, wide: Boolean) {
             Column(Modifier.weight(0.58f).fillMaxHeight()) {
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     MapSummary(catalog, names, map, null)
-                    Seats(catalog, battle, map, ::change)
-                    Options(battle, ::change)
-                    Spacer(Modifier.height(4.dp))
+                    setup()
                 }
                 StartButton(state, catalog)
             }
@@ -115,9 +122,7 @@ fun BattleScreen(state: AppState, wide: Boolean) {
         Column(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 MapSummary(catalog, names, map) { picking = true }
-                Seats(catalog, battle, map, ::change)
-                Options(battle, ::change)
-                Spacer(Modifier.height(4.dp))
+                setup()
             }
             StartButton(state, catalog)
         }
@@ -138,14 +143,14 @@ private fun StartButton(state: AppState, catalog: Catalog) {
 }
 
 @Composable
-private fun MapSummary(catalog: Catalog, names: Map<String, String>, map: GameMap, onChange: (() -> Unit)?) {
+private fun MapSummary(catalog: Catalog, names: Map<String, String>, map: GameMap?, onChange: (() -> Unit)?) {
     EtheriaCard(Modifier.fillMaxWidth().then(if (onChange != null) Modifier.clickable(onClick = onChange) else Modifier)) {
         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Framed(catalog.mapImage(map), 92.dp, contentScale = ContentScale.FillBounds)
+            if (map != null) Framed(catalog.mapImage(map), 92.dp, contentScale = ContentScale.FillBounds) else Dice(Modifier.size(92.dp))
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text(map.title(names), style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Muted(mapInfo(map))
+                Text(map?.title(names) ?: RandomMap.title(), style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Muted(if (map != null) mapInfo(map) else tr("Montado na hora, até ${RandomMap.PLAYERS} jogadores", "Montado al momento, hasta ${RandomMap.PLAYERS} jugadores", "Built on the spot, up to ${RandomMap.PLAYERS} players"))
                 if (onChange != null) {
                     Spacer(Modifier.height(8.dp))
                     OutlineButton(tr("Trocar mapa", "Cambiar mapa", "Change map"), onChange)
@@ -155,15 +160,23 @@ private fun MapSummary(catalog: Catalog, names: Map<String, String>, map: GameMa
     }
 }
 
+/** O lugar da imagem de um mapa que ainda não existe. */
+@Composable
+private fun Dice(modifier: Modifier) {
+    Box(modifier.clip(CutCornerShape(5.dp)).background(MaterialTheme.colorScheme.surfaceVariant).border(1.dp, Brand.GoldDark, CutCornerShape(5.dp)), contentAlignment = Alignment.Center) {
+        Icon(Icons.Rounded.Casino, null, Modifier.size(44.dp), tint = MaterialTheme.colorScheme.primary)
+    }
+}
+
 private fun mapInfo(m: GameMap) = tr("Até ${m.players} jogadores · ${m.width} × ${m.height}", "Hasta ${m.players} jugadores · ${m.width} × ${m.height}", "Up to ${m.players} players · ${m.width} × ${m.height}")
 
 @Composable
-private fun MapPicker(catalog: Catalog, names: Map<String, String>, selected: GameMap, modifier: Modifier, onPick: (GameMap) -> Unit) {
+private fun MapPicker(catalog: Catalog, names: Map<String, String>, selected: GameMap?, modifier: Modifier, onPick: (GameMap?) -> Unit) {
     var players by rememberSaveable { mutableIntStateOf(0) }
     var query by rememberSaveable { mutableStateOf("") }
     val counts = remember(catalog) { catalog.maps.map { it.players }.distinct().sorted() }
     val maps = remember(catalog, names, players, query) {
-        catalog.maps.filter { (players == 0 || it.players == players) && (it.title(names).contains(query.trim(), ignoreCase = true) || it.name.contains(query.trim(), ignoreCase = true)) }
+        catalog.maps.filter { !it.file.equals(Tutorial.MAP, true) && (players == 0 || it.players == players) && (it.title(names).contains(query.trim(), ignoreCase = true) || it.name.contains(query.trim(), ignoreCase = true)) }
     }
     Column(modifier) {
         OutlinedTextField(
@@ -175,16 +188,19 @@ private fun MapPicker(catalog: Catalog, names: Map<String, String>, selected: Ga
             GridCells.Adaptive(104.dp), Modifier.weight(1f),
             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            items(maps, key = { it.file }) { m ->
-                val on = m.file == selected.file
+            // O mapa sorteado vem primeiro, enquanto a lista não está filtrada.
+            items(if (players == 0 && query.isBlank()) listOf(null) + maps else maps, key = { it?.file ?: RandomMap.MAP }) { m ->
+                val on = m?.file == selected?.file
                 Column(
                     Modifier.clip(CutCornerShape(6.dp)).background(if (on) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh)
                         .border(if (on) 2.dp else 1.dp, if (on) Brand.Gold else MaterialTheme.colorScheme.outlineVariant, CutCornerShape(6.dp))
                         .clickable { onPick(m) }.padding(6.dp),
                 ) {
-                    Framed(catalog.mapImage(m), 104.dp, Modifier.fillMaxWidth().aspectRatio(1f), contentScale = ContentScale.FillBounds)
-                    Text(m.title(names), Modifier.padding(top = 4.dp), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Muted(tr("${m.players} jogadores", "${m.players} jugadores", "${m.players} players"))
+                    val whole = Modifier.fillMaxWidth().aspectRatio(1f)
+                    if (m != null) Framed(catalog.mapImage(m), 104.dp, whole, contentScale = ContentScale.FillBounds) else Dice(whole)
+                    Text(m?.title(names) ?: RandomMap.title(), Modifier.padding(top = 4.dp), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val most = m?.players ?: RandomMap.PLAYERS
+                    Muted(tr("$most jogadores", "$most jugadores", "$most players"))
                 }
             }
         }
@@ -192,15 +208,15 @@ private fun MapPicker(catalog: Catalog, names: Map<String, String>, selected: Ga
 }
 
 @Composable
-private fun Seats(catalog: Catalog, battle: Battle, map: GameMap, change: ((Battle) -> Battle) -> Unit) {
+private fun Seats(catalog: Catalog, battle: Battle, players: Int, change: ((Battle) -> Battle) -> Unit) {
     var racing by remember { mutableIntStateOf(-1) }
     fun seat(i: Int, f: (Seat) -> Seat) = change { b -> b.copy(seats = b.seats.mapIndexed { k, s -> if (k == i) f(s) else s }) }
     EtheriaCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(vertical = 8.dp)) {
             battle.seats.forEachIndexed { i, s ->
-                if (s.open && i < map.players) SeatRow(catalog, i, s, canClose = i > 0 && battle.seats.count { it.open } > 2, onRace = { racing = i }) { f -> seat(i, f) }
+                if (s.open && i < players) SeatRow(catalog, i, s, canClose = i > 0 && battle.seats.count { it.open } > 2, onRace = { racing = i }) { f -> seat(i, f) }
             }
-            val free = battle.seats.indices.firstOrNull { it < map.players && !battle.seats[it].open }
+            val free = battle.seats.indices.firstOrNull { it < players && !battle.seats[it].open }
             if (free != null) {
                 Row(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
                     OutlineButton(tr("Adicionar adversário", "Añadir adversario", "Add opponent"), {
@@ -224,22 +240,36 @@ private fun Seats(catalog: Catalog, battle: Battle, map: GameMap, change: ((Batt
 @Composable
 private fun SeatRow(catalog: Catalog, i: Int, s: Seat, canClose: Boolean, onRace: () -> Unit, change: ((Seat) -> Seat) -> Unit) {
     val race = catalog.race(s.race)
-    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Box(
-            Modifier.size(width = 22.dp, height = 48.dp).clip(CutCornerShape(5.dp)).background(TeamColors[s.color % TeamColors.size])
-                .border(1.dp, Color.Black.copy(alpha = 0.5f), CutCornerShape(5.dp)).clickable { change { it.copy(color = (it.color + 1) % TeamColors.size) } },
-        )
-        Row(Modifier.weight(1f).clip(CutCornerShape(5.dp)).clickable(onClick = onRace), verticalAlignment = Alignment.CenterVertically) {
-            RaceFace(catalog, race, 48)
-            Spacer(Modifier.width(10.dp))
-            Column {
-                Text(race?.title ?: tr("Raça sorteada", "Raza al azar", "Random race"), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Muted(if (i == 0) tr("Você", "Tú", "You") else tr("Computador", "Ordenador", "Computer"))
-            }
-        }
+    val pickers: @Composable () -> Unit = {
         if (i > 0) Picker(s.level.label, Level.entries.map { it to it.label }) { l -> change { it.copy(level = l) } }
         Picker(tr("Time ${s.team + 1}", "Eq. ${s.team + 1}", "Team ${s.team + 1}"), (0 until 8).map { it to tr("Time ${it + 1}", "Equipo ${it + 1}", "Team ${it + 1}") }) { t -> change { it.copy(team = t) } }
-        if (canClose) IconButton({ change { it.copy(open = false) } }, Modifier.size(32.dp)) { Icon(Icons.Rounded.Close, tr("Tirar", "Quitar", "Remove")) }
+        val funds = startingResources()
+        Picker(
+            funds.firstOrNull { it.first == s.resources }?.let { tr("Recursos: ${it.second.lowercase()}", "Recursos: ${it.second.lowercase()}", "Resources: ${it.second.lowercase()}") } ?: tr("Recursos", "Recursos", "Resources"),
+            listOf(-1 to tr("Os mesmos da batalha", "Los mismos de la batalla", "Same as the battle")) + funds,
+        ) { v -> change { it.copy(resources = v) } }
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp)) {
+        val narrow = maxWidth < 620.dp
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(
+                    Modifier.size(width = 22.dp, height = 48.dp).clip(CutCornerShape(5.dp)).background(TeamColors[s.color % TeamColors.size])
+                        .border(1.dp, Color.Black.copy(alpha = 0.5f), CutCornerShape(5.dp)).clickable { change { it.copy(color = (it.color + 1) % TeamColors.size) } },
+                )
+                Row(Modifier.weight(1f).clip(CutCornerShape(5.dp)).clickable(onClick = onRace), verticalAlignment = Alignment.CenterVertically) {
+                    RaceFace(catalog, race, 48)
+                    Spacer(Modifier.width(10.dp))
+                    Column {
+                        Text(race?.title ?: tr("Raça sorteada", "Raza al azar", "Random race"), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Muted(if (i == 0) tr("Você", "Tú", "You") else tr("Computador", "Ordenador", "Computer"))
+                    }
+                }
+                if (!narrow) pickers()
+                if (canClose) IconButton({ change { it.copy(open = false) } }, Modifier.size(32.dp)) { Icon(Icons.Rounded.Close, tr("Tirar", "Quitar", "Remove")) }
+            }
+            if (narrow) Row(Modifier.padding(start = 30.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { pickers() }
+        }
     }
 }
 
@@ -248,28 +278,6 @@ private fun RaceFace(catalog: Catalog, race: Race?, size: Int) {
     if (race != null) RaceImage(catalog, race.id, size.dp)
     else Box(Modifier.size(size.dp).clip(CutCornerShape(5.dp)).background(MaterialTheme.colorScheme.surfaceVariant).border(1.dp, Brand.GoldDark, CutCornerShape(5.dp)), contentAlignment = Alignment.Center) {
         Icon(Icons.Rounded.QuestionMark, null, tint = MaterialTheme.colorScheme.primary)
-    }
-}
-
-/** Botão pequeno que abre uma lista. */
-@Composable
-private fun <T> Picker(text: String, options: List<Pair<T, String>>, onPick: (T) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        Text(
-            text,
-            Modifier.clip(CutCornerShape(5.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest).border(1.dp, MaterialTheme.colorScheme.outline, CutCornerShape(5.dp))
-                .clickable { open = true }.padding(horizontal = 10.dp, vertical = 10.dp),
-            style = MaterialTheme.typography.labelMedium, maxLines = 1,
-        )
-        DropdownMenu(open, { open = false }) {
-            options.forEach { (v, label) ->
-                DropdownMenuItem({ Text(label) }, {
-                    open = false
-                    onPick(v)
-                })
-            }
-        }
     }
 }
 
@@ -297,21 +305,6 @@ private fun RacePicker(catalog: Catalog, selected: String, onPick: (String) -> U
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 4, overflow = TextOverflow.Ellipsis,
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun Options(battle: Battle, change: ((Battle) -> Battle) -> Unit) {
-    EtheriaCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(vertical = 8.dp)) {
-            ChoiceChips(
-                tr("Recursos no começo", "Recursos al inicio", "Starting resources"),
-                listOf(250 to tr("Poucos", "Pocos", "Low"), 500 to tr("Normais", "Normales", "Normal"), 1000 to tr("Muitos", "Muchos", "High"), 3000 to tr("De sobra", "De sobra", "Plenty")),
-                battle.resources,
-            ) { v -> change { it.copy(resources = v) } }
-            SwitchRow(tr("Heróis", "Héroes", "Heroes"), tr("Cada lado começa com o seu herói", "Cada bando empieza con su héroe", "Each side starts with its hero"), battle.heroes) { v -> change { it.copy(heroes = v) } }
-            SwitchRow(tr("Mapa revelado", "Mapa revelado", "Explored map"), tr("O terreno já aparece; o inimigo continua escondido", "El terreno ya se ve; el enemigo sigue oculto", "The terrain is visible; the enemy stays hidden"), battle.explored) { v -> change { it.copy(explored = v) } }
         }
     }
 }

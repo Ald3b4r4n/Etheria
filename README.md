@@ -73,8 +73,12 @@ itens, missões e história. A narração da campanha continua em inglês, como 
   objetivos, emboscadas, séquito, mercenários, itens, bênçãos, lojas e a relação com as 16 raças. O herói
   viaja pelo mapa à vista, a pé ou de barco. São três campanhas guardadas, em quatro dificuldades. Os textos e
   a narração saem da sua cópia do jogo.
-- **Batalha avulsa** nos mapas do jogo, com até 8 lados, times, 17 raças e a máquina em vários
-  níveis de dificuldade.
+- **Vídeos** do jogo original: o logotipo, a abertura e os oito episódios, com legendas nas três línguas.
+- **Tutorial** do jogo original, da primeira mina à vitória, adaptado ao toque.
+- **Batalha avulsa** nos mapas do jogo ou em mapas sorteados, com até 8 lados, times, 17 raças, a máquina em seis
+  níveis e 12 condições de vitória.
+- **Missões, lojas, covis e baús** dentro das batalhas, com os 225 itens do jogo, conjuntos e poções. O que o
+  herói carrega fica para a próxima.
 - **Caçadores de Demônios**, a raça que nasceu no Etheria: 7 tropas, 7 construções, torre, vozes nas três línguas
   e Antonius Ravel, do jogo Mistress of Blood, como herói.
 - **Heróis recriados** em alta resolução para as 17 raças, no retrato e na partida. Os originais continuam a um
@@ -82,8 +86,8 @@ itens, missões e história. A narração da campanha continua em inglês, como 
 - **História** de cada povo, nas três línguas, e a linha do tempo do jogo original.
 - **Economia e base**: os quatro recursos, minas, conversão, construção, níveis do castelo, torres,
   muros e pesquisas de cada raça.
-- **Exército**: tropas de todas as raças, atributos lidos dos seus arquivos, experiência, magias e
-  grupos.
+- **Exército**: tropas de todas as raças, atributos lidos dos seus arquivos, experiência, magias,
+  grupos, formações, atitudes, guarda e produção contínua.
 - **Herói que continua de uma batalha para a outra**, com nível, atributos, classe e um dos
   90 retratos do jogo original.
 - **18 magias**, cada uma com visual próprio.
@@ -96,9 +100,8 @@ itens, missões e história. A narração da campanha continua em inglês, como 
 
 ## O que ainda não existe
 
-- Os vídeos e as habilidades de herói da campanha original; o que muda está em
-  [docs/REGRAS.md](docs/REGRAS.md#campanha).
-- Jogo em rede.
+- As 28 classes de herói, suas habilidades e as outras 112 magias do original.
+- Jogo em rede e editor de mapas.
 - Um comportamento idêntico ao original: as fórmulas de combate, as magias e a máquina foram escritas
   para este motor. As diferenças estão em [docs/REGRAS.md](docs/REGRAS.md).
 
@@ -127,6 +130,8 @@ O mundo é desenhado em 1:1 e ampliado na placa de vídeo até a resolução da 
 | Ir para outra região | clicar ou arrastar no minimapa | tocar ou arrastar no minimapa |
 | Mandar tropas pelo minimapa | botão direito nele | Mover ou Atacar, e tocar nele |
 | Aproximar | roda | pinça |
+| Bolsa do herói e poções | I, H e M | botões acima do minimapa |
+| Treinar sem parar | botão direito na tropa da grade | botão da espiral e a tropa |
 | Herói, construtor parado, exército | F1, F2, F3 | botões na tela |
 | Ver o raio de comando do herói | R | botão do anel |
 | Converter tudo no raio | Ctrl+C | botão Converter |

@@ -91,6 +91,7 @@ void Game::bindMap()
 		*t = 0;
 	}
 	scenes_.clear(), line_ = 0, ending_ = 0, flash_ = 0, rainAt_ = 0;
+	lesson_.clear(), told_ = 0, slot_ = -1, talk_ = {}, menu_ = kNoMenu, loopPick_ = false, form_ = Form::Block, formTurn_ = 0, together_ = true;
 	resultShown_ = false, themeIn_ = 0, panel_ = kNoPanel, paused_ = false, acc_ = 0, autoSave_ = 0;
 	exit = Exit::None;
 	if (tileSize_.empty()) tileSize_.resize(1);
@@ -123,7 +124,7 @@ void Game::bindMap()
 bool Game::startMatch(const MatchConfig &m)
 {
 	if (!loadScenario(vfs_, m.map, map_)) return false;
-	mapFile_ = m.map, me = m.me, quest = m.quest;
+	mapFile_ = m.map, me = m.me, quest = m.quest, guest = m.guest, prize = m.prize;
 	if (!quest.title.empty()) map_.name = quest.title;
 	if (!world.start(rules_, map_, m.setup)) return false;
 	bindMap();
@@ -147,11 +148,12 @@ bool Game::saveSlot(const std::string &slot)
 {
 	if (resultShown_ || ending_) return false;
 	Bytes out;
-	put32(out, kSlotMagic), put32(out, 2), put32(out, u32(me));
+	put32(out, kSlotMagic), put32(out, 3), put32(out, u32(me));
 	for (const std::string *s : { &mapFile_, &quest.token, &quest.slot, &quest.title, &quest.text }) {
 		put32(out, u32(s->size()));
 		out.insert(out.end(), s->begin(), s->end());
 	}
+	put32(out, guest), put32(out, u32(prize));
 	world.save(out);
 	if (!writeFile(user_ + "/saves/" + slot + ".sav", out.data(), out.size())) return false;
 	Ini meta;
@@ -172,11 +174,11 @@ bool Game::loadSlot(const std::string &slot)
 	Bytes in = readFile(user_ + "/saves/" + slot + ".sav");
 	if (in.size() < 16 || rd32(&in[0]) != kSlotMagic) return false;
 	const u32 version = rd32(&in[4]), who = rd32(&in[8]);
-	if (version < 1 || version > 2) return false;
+	if (version < 1 || version > 3) return false;
 	if (who >= kMaxPlayers) return false;
 	size_t at = 12;
 	std::string file;
-	Quest q;
+	Mission q;
 	for (std::string *s : { &file, &q.token, &q.slot, &q.title, &q.text }) {
 		if (version == 1 && s != &file) break; // 0.9.x: só o mapa, ainda sem campanha
 		if (at + 4 > in.size()) return false;
@@ -186,6 +188,11 @@ bool Game::loadSlot(const std::string &slot)
 		s->assign(reinterpret_cast<const char *>(in.data()) + at, n);
 		at += n;
 	}
+	u32 more[2] {};
+	if (version > 2) {
+		if (at + 8 > in.size()) return false;
+		more[0] = rd32(&in[at]), more[1] = rd32(&in[at + 4]), at += 8;
+	}
 	Scenario map;
 	if (!loadScenario(vfs_, file, map)) return false;
 	if (!q.title.empty()) map.name = q.title;
@@ -193,7 +200,7 @@ bool Game::loadSlot(const std::string &slot)
 	if (!w.load(rules_, Bytes(in.begin() + long(at), in.end())) || w.w != map.w || w.h != map.h) return false;
 	w.refit(map);
 	world = std::move(w);
-	map_ = std::move(map), mapFile_ = file, me = int(who), quest = q;
+	map_ = std::move(map), mapFile_ = file, me = int(who), quest = q, guest = more[0], prize = int(std::min(more[1], 1000u));
 	bindMap();
 	return true;
 }
@@ -210,7 +217,7 @@ void Game::quickLoad()
 
 void Game::saveHero(bool won)
 {
-	if (heroSaved_ || demo || quest.on()) return; // na campanha o herói volta pelo result.ini
+	if (heroSaved_ || demo || guest || quest.on()) return; // na campanha o herói volta pelo result.ini
 	const Player &p = world.players[size_t(me)];
 	Ini h;
 	h.load(user_ + "/hero.ini");
@@ -224,6 +231,13 @@ void Game::saveHero(bool won)
 		for (int i = 0; i < kAttrs; i++) h.set("attr" + std::to_string(i), s.attr[size_t(i)]);
 	}
 	if (!p.heroSetup.name.empty()) h.set("name", p.heroSetup.name);
+	if (!(p.heroSetup.spells >> 31)) writePack(h, "", p.heroSetup); // as magias da trapaça ficam só na partida
+	else {
+		HeroSetup s = p.heroSetup;
+		s.spells = p.heroSetup.spells & 0x7FFFFFFF;
+		writePack(h, "", s);
+	}
+	if (won && resultShown_) h.set("xp", h.num("xp") + prize);
 	if (resultShown_) h.set(won ? "wins" : "losses", h.num(won ? "wins" : "losses") + 1), heroSaved_ = true;
 	h.save(user_ + "/hero.ini");
 }
@@ -245,6 +259,7 @@ void Game::finish(bool won)
 		const Ent *e = world.get(p.hero);
 		r.set("hero.level", e ? int(e->level) : p.heroSetup.level), r.set("hero.xp", e ? e->xp : p.heroSetup.xp), r.set("hero.points", e ? int(e->points) : p.heroSetup.points);
 		for (int i = 0; i < kAttrs; i++) r.set("hero.attr" + std::to_string(i), e ? e->attr[size_t(i)] : p.heroSetup.attr[size_t(i)]);
+		writePack(r, "hero.", p.heroSetup);
 		auto list = [&](const std::vector<Troop> &all, size_t most) {
 			std::string s;
 			for (size_t i = 0; i < all.size() && i < most; i++) s += fmt("%s%s:%d:%d:%d:", i ? "|" : "", all[i].code.str().c_str(), all[i].level, all[i].xp, all[i].tag) + all[i].name;
@@ -296,7 +311,7 @@ void Game::frame(double dt)
 			acc_ -= 1.0 / kTicksPerSecond;
 			world.tick();
 			consumeEvents();
-			if (!scenes_.empty() || ending_) break;
+			if (!scenes_.empty() || ending_ || panel_ != kNoPanel) break;
 		}
 		autoSave_ += dt;
 		if (autoSave_ > 300 && !demo) autoSave_ = 0, saveSlot(slotName("auto"));
@@ -305,6 +320,7 @@ void Game::frame(double dt)
 	if (panel_ == kNoPanel && ending_) finish(ending_ == 1);
 	if (panel_ == kNoPanel) scrollStep(dt);
 	cleanSelection();
+	tellLesson();
 	// Segurar o dedo: caixa de seleção no mapa, explicação em cima de um botão.
 	if (fingers_.size() == 1 && !longFired_) {
 		double held = real_ - fingers_[0].t0;
@@ -332,11 +348,12 @@ void Game::cleanSelection()
 		const Ent *e = world.get(id);
 		return !e || e->hidden || (e->owner != me && !demo && !world.sees(me, *e) && e->kind == Kind::Unit);
 	});
-	if (selection_.empty()) buildMenu_ = spellMenu_ = false;
+	if (selection_.empty()) menu_ = kNoMenu;
 	bool own = false;
 	for (EntId id : selection_)
 		if (const Ent *e = world.get(id); e && e->owner == me) own = true;
 	if (!own && mode_ != kNormal && mode_ != kAimSpawn) setMode(kNormal);
+	if (const Ent *e = loopPick_ ? lead() : nullptr; loopPick_ && (!e || e->kind != Kind::Building)) loopPick_ = false;
 }
 
 bool Game::ownUnits() const
@@ -383,7 +400,7 @@ void Game::boxSelect(Rect r, bool add)
 	for (EntId id : got)
 		if (std::find(selection_.begin(), selection_.end(), id) == selection_.end()) selection_.push_back(id);
 	if (add && !units.empty()) std::erase_if(selection_, [&](EntId id) { return world.get(id)->kind == Kind::Building; });
-	buildMenu_ = spellMenu_ = false, page_ = 0;
+	menu_ = kNoMenu, page_ = 0;
 	if (const Ent *e = got.empty() ? nullptr : lead(); e) {
 		if (e->kind == Kind::Unit) voice(world.codeOf(*e), "Select", 4, e->id);
 		else a_.play(world.codeOf(*e).str().substr(0, 3) + std::string(1, world.codeOf(*e)[3]) + ".wav", 0.7f);
@@ -394,7 +411,7 @@ void Game::clickSelect(float sx, float sy, bool add, bool twice)
 {
 	EntId id = pick(sx, sy, true);
 	const Ent *e = world.get(id);
-	buildMenu_ = spellMenu_ = false, page_ = 0;
+	menu_ = kNoMenu, page_ = 0;
 	if (!e) {
 		if (!add) selection_.clear();
 		return;
@@ -431,7 +448,7 @@ void Game::deselect()
 {
 	selection_.clear();
 	setMode(kNormal);
-	buildMenu_ = spellMenu_ = addMode_ = boxMode_ = false, page_ = 0;
+	menu_ = kNoMenu, addMode_ = boxMode_ = false, page_ = 0;
 }
 
 void Game::selectArmy()
@@ -441,7 +458,7 @@ void Game::selectArmy()
 		const Ent &e = world.ents[size_t(i)];
 		if (e.owner == me && e.kind == Kind::Unit && !e.hidden && !(world.unit(e).abilities & kBuilder)) selection_.push_back(e.id);
 	}
-	buildMenu_ = spellMenu_ = false;
+	menu_ = kNoMenu;
 	if (Ent *e = lead()) voice(world.codeOf(*e), "Select", 4);
 }
 
@@ -462,7 +479,7 @@ void Game::selectIdleBuilder()
 	auto it = selection_.size() == 1 ? std::find(from.begin(), from.end(), selection_[0]) : from.end();
 	EntId next = it == from.end() || it + 1 == from.end() ? from[0] : *(it + 1);
 	selection_ = { next };
-	buildMenu_ = spellMenu_ = false;
+	menu_ = kNoMenu;
 	const Ent *e = world.get(next);
 	centerOn(float(e->x) / 256, float(e->y) / 256);
 	voice(world.codeOf(*e), "Select", 4);
@@ -482,7 +499,7 @@ void Game::selectHero(bool center)
 	}
 	bool already = selection_.size() == 1 && selection_[0] == e->id;
 	selection_ = { e->id };
-	buildMenu_ = spellMenu_ = false;
+	menu_ = kNoMenu;
 	if (center || already) centerOn(float(e->x) / 256, float(e->y) / 256);
 	voice(world.codeOf(*e), "Select", 4);
 }
@@ -502,7 +519,8 @@ void Game::unitOrder(Act a, EntId target, int cx, int cy, bool queued)
 {
 	Cmd c;
 	c.order.act = a, c.order.target = target, c.order.x = i16(cx), c.order.y = i16(cy);
-	c.queued = queued;
+	c.order.arg = a == Act::Follow && mode_ == kAimGuard;
+	c.queued = queued, c.form = form_, c.turn = formTurn_, c.together = together_;
 	for (EntId id : selection_)
 		if (const Ent *e = world.get(id); e && e->owner == me && e->kind == Kind::Unit) c.ids.push_back(id);
 	if (c.ids.empty()) return;
@@ -534,17 +552,32 @@ void Game::smart(float sx, float sy, bool queued)
 		issue(c);
 		return;
 	}
-	bool builder = false, converter = false;
+	bool builder = false, raiser = false, converter = false;
+	EntId hero = 0;
 	for (EntId s : selection_)
 		if (const Ent *e = world.get(s); e && e->owner == me && e->kind == Kind::Unit) {
-			builder |= (world.unit(*e).abilities & kBuilder) != 0;
+			builder |= (world.unit(*e).abilities & kBuilder) != 0, raiser |= world.raises(*e);
 			converter |= (world.unit(*e).abilities & kConverter) != 0;
+			if (e->hero) hero = s;
 		}
+	const auto heroOnly = [&](Act act, EntId target, int x, int y) { // só o herói vai; o resto do grupo fica
+		const std::vector<EntId> all = selection_;
+		selection_ = { hero };
+		unitOrder(act, target, x, y, queued);
+		selection_ = all;
+	};
+	if (hero && !t)
+		if (const Chest *c = chestNear(wx, wy)) return heroOnly(Act::Move, 0, c->cx, c->cy);
 	if (t && std::find(selection_.begin(), selection_.end(), id) == selection_.end()) {
 		if (t->kind == Kind::Building) {
 			const BuildDef &b = world.build(*t);
+			if (b.shrine || b.shop) {
+				if (hero) return heroOnly(Act::Visit, id, cx, cy);
+				say(b.shop ? tr("Só o herói faz compras", "Only the hero can shop", "Solo el héroe puede comprar") : tr("Só o herói recebe missões", "Only the hero takes quests", "Solo el héroe recibe misiones"), rgb(0xFFC060));
+				return;
+			}
 			if (t->owner == me) {
-				if (builder && (!t->built || t->hp < t->maxHp)) return unitOrder(Act::Repair, id, cx, cy, queued);
+				if (raiser && (!t->built || t->hp < t->maxHp)) return unitOrder(Act::Repair, id, cx, cy, queued);
 				if ((builder && b.mine >= 0) || b.garrison) return unitOrder(Act::Enter, id, cx, cy, queued);
 			} else if (b.mine >= 0 && !world.allied(me, t->owner)) {
 				if (converter) return unitOrder(Act::Convert, id, cx, cy, queued);
@@ -605,10 +638,10 @@ void Game::place(bool keep)
 	c.order.act = Act::Build, c.order.code = placing_, c.order.x = i16(cx), c.order.y = i16(cy), c.order.arg = turned_;
 	c.queued = keep;
 	for (EntId id : selection_)
-		if (const Ent *e = world.get(id); e && e->owner == me && e->kind == Kind::Unit && (world.unit(*e).abilities & kBuilder)) c.ids.push_back(id);
+		if (const Ent *e = world.get(id); e && e->owner == me && world.raises(*e, placing_)) c.ids.push_back(id);
 	issue(c);
 	a_.play("Build.wav", 0.7f);
-	if (!keep) setMode(kNormal), buildMenu_ = false;
+	if (!keep) setMode(kNormal), menu_ = kNoMenu;
 }
 
 std::vector<Game::Piece> Game::wallLine(int cx, int cy) const
@@ -688,6 +721,11 @@ void Game::aimAt(float sx, float sy, bool queued)
 		else unitOrder(Act::AttackMove, 0, cx, cy, queued);
 		break;
 	case kAimPatrol: unitOrder(Act::Patrol, 0, cx, cy, queued); break;
+	case kAimGuard:
+		if (!t || !world.allied(me, t->owner) || std::find(selection_.begin(), selection_.end(), id) != selection_.end()) return wrong(tr("Escolha outra tropa ou um prédio do seu lado", "Pick another troop or a building on your side", "Elige otra tropa o un edificio de tu bando"));
+		unitOrder(Act::Follow, id, cx, cy, queued);
+		menu_ = kNoMenu;
+		break;
 	case kAimRepair:
 		if (!t || t->kind != Kind::Building || !world.allied(me, t->owner)) return wrong(tr("Escolha um prédio seu", "Pick one of your buildings", "Elige un edificio tuyo"));
 		unitOrder(Act::Repair, id, cx, cy, queued);
@@ -887,10 +925,10 @@ void Game::fingerUp(i64 id, float x, float y)
 		}
 		bool units = ownUnits();
 		if (e && e->owner == me && !addMode_ && units && e->kind == Kind::Building) {
-			bool builder = false;
+			bool builder = false, raiser = false;
 			for (EntId s : selection_)
-				if (const Ent *u = world.get(s); u && u->kind == Kind::Unit && (world.unit(*u).abilities & kBuilder)) builder = true;
-			if (builder && (!e->built || e->hp < e->maxHp || world.build(*e).mine >= 0)) {
+				if (const Ent *u = world.get(s); u && u->kind == Kind::Unit) builder |= (world.unit(*u).abilities & kBuilder) != 0, raiser |= world.raises(*u);
+			if ((raiser && !e->built) || (builder && (e->hp < e->maxHp || world.build(*e).mine >= 0))) {
 				smart(x, y, false);
 				break;
 			}
@@ -943,6 +981,7 @@ void Game::event(const SDL_Event &e)
 			for (size_t i = live_.size(); i-- > 0;)
 				if (live_[i].r.has(mx_, my_)) {
 					if (live_[i].id == bQueue) press(Button(live_[i]));
+					if (live_[i].id == bProduce && rules_.unit(live_[i].code) >= 0) loopPick_ = true, press(Button(live_[i]));
 					return;
 				}
 			if (mini_.has(mx_, my_)) {
@@ -996,10 +1035,11 @@ void Game::key(int sym, int mods)
 	if (sym == SDLK_ESCAPE || sym == SDLK_AC_BACK) {
 		if (panel_ == kResult) return;
 		if (panel_ == kNoPanel && mode_ != kNormal) setMode(kNormal);
-		else if (panel_ == kNoPanel && (buildMenu_ || spellMenu_)) buildMenu_ = spellMenu_ = false;
+		else if (panel_ == kNoPanel && loopPick_) loopPick_ = false;
+		else if (panel_ == kNoPanel && menu_) menu_ = kNoMenu;
 		else if (panel_ == kNoPanel && sym == SDLK_AC_BACK && !selection_.empty()) deselect(); // no celular, voltar primeiro solta a seleção
 		else if (panel_ == kNoPanel) panel_ = kMenu;
-		else if (panel_ == kMenu || panel_ == kCheats || panel_ == kHero) panel_ = kNoPanel;
+		else if (panel_ == kMenu || panel_ == kCheats || panel_ == kHero || panel_ == kGoals || panel_ == kTrade || panel_ >= kBagPanel) panel_ = kNoPanel;
 		else panel_ = panel_ == kSpawn ? kCheats : kMenu;
 		if (onSettings) onSettings();
 		return;
@@ -1008,6 +1048,11 @@ void Game::key(int sym, int mods)
 		panel_ = panel_ == kCheats ? kNoPanel : kCheats;
 		return;
 	}
+	if (panel_ == kBagPanel || panel_ == kShop || panel_ == kGoals) { // as mesmas teclas fecham
+		if ((panel_ == kGoals ? sym == SDLK_F4 : sym == SDLK_i)) panel_ = kNoPanel;
+		else if (panel_ != kGoals && (sym == SDLK_h || sym == SDLK_m)) drink(sym == SDLK_h ? kHealing : kEnergy);
+	}
+	if (panel_ == kQuest && (sym == SDLK_j || sym == SDLK_RETURN)) panel_ = kNoPanel;
 	if (panel_ != kNoPanel) return;
 	switch (sym) {
 	case SDLK_F1: selectHero(false); return;
@@ -1015,9 +1060,7 @@ void Game::key(int sym, int mods)
 		if (mode_ == kPlace || mode_ == kAimWall) turn();
 		else radius_ = !radius_;
 		return;
-	case SDLK_F4:
-		if (quest.on()) panel_ = kGoals;
-		return;
+	case SDLK_F4: panel_ = kGoals; return;
 	case SDLK_F2: selectIdleBuilder(); return;
 	case SDLK_F3: selectArmy(); return;
 	case SDLK_F5: quickSave(); return;
@@ -1051,7 +1094,7 @@ void Game::key(int sym, int mods)
 			for (EntId id : groups_[g])
 				if (std::find(selection_.begin(), selection_.end(), id) == selection_.end()) selection_.push_back(id);
 		} else selection_ = groups_[g];
-		buildMenu_ = spellMenu_ = false;
+		menu_ = kNoMenu;
 		if (lastGroup_ == int(g) && real_ - lastGroupAt_ < 0.4)
 			if (const Ent *e = world.get(selection_[0])) centerOn(float(e->x) / 256, float(e->y) / 256);
 		lastGroup_ = int(g), lastGroupAt_ = real_;
@@ -1067,4 +1110,15 @@ void Game::key(int sym, int mods)
 			press(b);
 			return;
 		}
+	// As do jogo original, quando a grade não usa a letra.
+	switch (sym) {
+	case SDLK_h: drink(kHealing); return;
+	case SDLK_m: drink(kEnergy); return;
+	case SDLK_i: panel_ = kBagPanel, slot_ = -1; return;
+	case SDLK_j: openQuest(); return;
+	case SDLK_g:
+		if (ownUnits()) setMode(mode_ == kAimGuard ? kNormal : kAimGuard);
+		return;
+	default: return;
+	}
 }

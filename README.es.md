@@ -78,11 +78,16 @@ objetos, misiones e historia. La narración de la campaña sigue en inglés, com
 - **Héroes rehechos** en alta resolución para las 17 razas, en el retrato y en la partida. Los originales siguen a
   un toque, en **Ajustes**.
 - **Historia** de cada pueblo, en los tres idiomas, y la línea del tiempo del juego original.
-- **Batalla suelta** en los mapas del juego, con hasta 8 bandos, equipos, 17 razas y varios niveles de la
-  máquina.
+- **Videos** del juego original: el logotipo, la apertura y los ocho episodios, con subtítulos en los tres idiomas.
+- **Tutorial** del juego original, de la primera mina a la victoria, adaptado al tacto.
+- **Batalla suelta** en los mapas del juego o en mapas al azar, con hasta 8 bandos, equipos, 17 razas, seis niveles
+  de la máquina y 12 condiciones de victoria.
+- **Misiones, tiendas, guaridas y cofres** dentro de las batallas, con los 225 objetos del juego, conjuntos y
+  pociones. Lo que lleva el héroe queda para la siguiente.
 - **Economía y base**: los cuatro recursos, minas, conversión, construcción, niveles del castillo, torres, muros
   e investigaciones de cada raza.
-- **Ejército**: tropas de todas las razas, con atributos leídos de tus archivos, experiencia, hechizos y grupos.
+- **Ejército**: tropas de todas las razas, con atributos leídos de tus archivos, experiencia, hechizos, grupos,
+  formaciones, actitudes, guardia y producción continua.
 - **Un héroe que continúa de una batalla a otra**, con nivel, atributos, clase y uno de los
   90 retratos del juego original.
 - **18 hechizos**, cada uno con su propio aspecto.
@@ -95,9 +100,8 @@ objetos, misiones e historia. La narración de la campaña sigue en inglés, com
 
 ## Qué falta
 
-- Los videos y las habilidades de héroe de la campaña original; las diferencias están en
-  [docs/REGRAS.md](docs/REGRAS.md#campanha) (en portugués).
-- Juego en red.
+- Las 28 clases de héroe, sus habilidades y los otros 112 hechizos del original.
+- Juego en red y editor de mapas.
 - Un comportamiento idéntico al original: las fórmulas de combate, los hechizos y la máquina se escribieron para
   este motor. Las diferencias están en [docs/REGRAS.md](docs/REGRAS.md).
 
@@ -127,6 +131,8 @@ formato (16:9, 21:9, pantallas de móvil).
 | Ir a otra región | clic o arrastrar en el minimapa | tocar o arrastrar en el minimapa |
 | Enviar tropas por el minimapa | botón derecho en él | Mover o Atacar, y tocarlo |
 | Acercar | rueda | pellizcar |
+| Bolsa del héroe y pociones | I, H y M | botones encima del minimapa |
+| Entrenar sin parar | botón derecho en la tropa de la cuadrícula | botón de la espiral y la tropa |
 | Héroe, constructor libre, ejército | F1, F2, F3 | botones en pantalla |
 | Ver el radio de mando del héroe | R | botón del anillo |
 | Convertir todo lo que hay en el radio | Ctrl+C | botón Convertir |

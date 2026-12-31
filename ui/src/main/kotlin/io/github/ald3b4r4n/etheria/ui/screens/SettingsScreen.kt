@@ -171,9 +171,11 @@ fun SettingsScreen(state: AppState) {
             val dark by state.dark.collectAsState()
             val language by state.language.collectAsState()
             val auto by state.autoUpdate.collectAsState()
+            val opening by state.opening.collectAsState()
             Column(Modifier.padding(vertical = 8.dp)) {
                 ChoiceChips(tr("Idioma", "Idioma", "Language"), Language.entries.map { it to it.label }, language) { state.setLanguage(it) }
                 SwitchRow(tr("Tema escuro", "Tema oscuro", "Dark theme"), null, dark) { state.setDark(it) }
+                SwitchRow(tr("Vídeos de abertura", "Videos de apertura", "Opening videos"), tr("O logotipo e a abertura do jogo original, sempre que o Etheria abre", "El logotipo y la apertura del juego original, cada vez que se abre Etheria", "The original game's logo and opening, every time Etheria starts"), opening) { state.setOpening(it) }
                 if (state.platform.updatesEnabled) {
                     SwitchRow(tr("Procurar atualizações ao abrir", "Buscar actualizaciones al abrir", "Check for updates on start"), null, auto) { state.setAutoUpdate(it) }
                 }

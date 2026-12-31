@@ -7,6 +7,7 @@ import io.github.ald3b4r4n.etheria.core.ReleaseAsset
 import io.github.ald3b4r4n.etheria.core.ReleaseInfo
 import io.github.ald3b4r4n.etheria.core.Settings
 import io.github.ald3b4r4n.etheria.core.Workspace
+import io.github.ald3b4r4n.etheria.core.video.SoundOut
 import java.io.File
 import kotlinx.coroutines.flow.StateFlow
 
@@ -61,6 +62,18 @@ interface Platform {
 
     /** A música da abertura, em laço enquanto o aplicativo está à vista, neste volume (0 a 1). Zero para parar. */
     fun playTheme(volume: Float)
+
+    /** Abre uma saída de som para um vídeo; nula se o aparelho não deixar (o vídeo segue mudo). */
+    fun openSound(rate: Int, channels: Int): SoundOut?
+
+    /** Um quadro de vídeo (0xAARRGGBB, linha a linha) como imagem. */
+    fun picture(pixels: IntArray, width: Int, height: Int): ImageBitmap
+
+    /** O aplicativo está à vista; um vídeo espera enquanto não estiver. */
+    val visible: StateFlow<Boolean>
+
+    /** Um vídeo toma a tela: no celular, deitada e sem as barras do sistema. */
+    fun cinema(on: Boolean) {}
     val canOpenFolders: Boolean get() = false
     fun openFolder(dir: File) {}
 

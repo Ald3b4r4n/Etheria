@@ -31,6 +31,8 @@ import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.NewReleases
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.School
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -93,17 +95,24 @@ fun HomeScreen(state: AppState, wide: Boolean) {
                     val time = "%d:%02d".format(r.seconds / 60, r.seconds % 60)
                     CardHeader(
                         if (r.won) Icons.Rounded.EmojiEvents else Icons.Rounded.HeartBroken,
-                        if (r.won) tr("Vitória em ${gameName(r.map)}", "Victoria en ${gameName(r.map)}", "Victory at ${gameName(r.map)}") else tr("Derrota em ${gameName(r.map)}", "Derrota en ${gameName(r.map)}", "Defeat at ${gameName(r.map)}"),
+                        if (r.tutorial) if (r.won) tr("Tutorial concluído", "Tutorial completado", "Tutorial complete") else tr("Tutorial interrompido", "Tutorial interrumpido", "Tutorial cut short")
+                        else if (r.won) tr("Vitória em ${gameName(r.map)}", "Victoria en ${gameName(r.map)}", "Victory at ${gameName(r.map)}") else tr("Derrota em ${gameName(r.map)}", "Derrota en ${gameName(r.map)}", "Defeat at ${gameName(r.map)}"),
                         tr("$time de batalha · ${r.kills} inimigos abatidos · ${r.lost} tropas perdidas", "$time de batalla · ${r.kills} enemigos abatidos · ${r.lost} tropas perdidas", "$time of battle · ${r.kills} enemies slain · ${r.lost} troops lost"),
                         if (r.won) Brand.Gold else Brand.Red,
                     )
                 }
             }
         }
+        if (data is DataState.Ready) EtheriaCard(Modifier.fillMaxWidth().clickable { state.startTutorial() }) {
+            Column(Modifier.padding(16.dp)) {
+                CardHeader(Icons.Rounded.School, tr("Tutorial", "Tutorial", "Tutorial"),
+                    tr("Aprenda a jogar em doze minutos: minas, tropas, magias e a primeira vitória", "Aprende a jugar en doce minutos: minas, tropas, hechizos y la primera victoria", "Learn to play in twelve minutes: mines, troops, spells and your first victory")) { Icon(Icons.Rounded.PlayArrow, null) }
+            }
+        }
         EtheriaCard(Modifier.fillMaxWidth().clickable { state.go(Screen.LORE) }) {
             Column(Modifier.padding(16.dp)) {
                 CardHeader(Icons.Rounded.AutoStories, tr("A história de Etheria", "La historia de Etheria", "The lore of Etheria"),
-                    tr("Os dezessete povos, dos Cavaleiros aos Caçadores de Demônios", "Los diecisiete pueblos, de los Caballeros a los Cazadores de Demonios", "The seventeen peoples, from the Knights to the Demon Hunters")) { Icon(Icons.AutoMirrored.Rounded.ArrowForward, null) }
+                    tr("Os dezessete povos e os vídeos do jogo original", "Los diecisiete pueblos y los videos del juego original", "The seventeen peoples and the original game's videos")) { Icon(Icons.AutoMirrored.Rounded.ArrowForward, null) }
             }
         }
         SectionTitle(tr("Comandos", "Controles", "Controls"))
@@ -184,7 +193,7 @@ fun DataCard(state: AppState, data: DataState) {
                         tr("Warlords Battlecry III, versão 1.03 em inglês, instalado", "Warlords Battlecry III, versión 1.03 en inglés, instalado", "Warlords Battlecry III, version 1.03 in English, installed"))
                     Text(
                         if (platform.isDesktop) tr("Escolha a pasta onde o jogo está instalado, a que tem Assets, English e Scenario dentro. O Etheria só lê: nada é copiado nem alterado.", "Elige la carpeta donde está instalado el juego, la que tiene Assets, English y Scenario dentro. Etheria solo lee: no copia ni cambia nada.", "Pick the folder where the game is installed, the one with Assets, English and Scenario inside. Etheria only reads it: nothing is copied or changed.")
-                        else tr("Copie a pasta do jogo instalado do PC para o celular (ou um .zip dela) e escolha aqui. O Etheria guarda uma cópia própria, sem os vídeos: depois você pode apagar a original do celular. Precisa de 1 GB livre.", "Copia la carpeta del juego instalado del PC al móvil (o un .zip de ella) y elígela aquí. Etheria guarda su propia copia, sin los videos: luego puedes borrar la original del móvil. Necesita 1 GB libre.", "Copy the installed game folder from your PC to the phone (or a .zip of it) and pick it here. Etheria keeps its own copy, without the videos, so you can delete the original from the phone afterwards. It needs 1 GB free."),
+                        else tr("Copie a pasta do jogo instalado do PC para o celular (ou um .zip dela) e escolha aqui. O Etheria guarda uma cópia própria: depois você pode apagar a original do celular. Precisa de 1 GB livre.", "Copia la carpeta del juego instalado del PC al móvil (o un .zip de ella) y elígela aquí. Etheria guarda su propia copia: luego puedes borrar la original del móvil. Necesita 1 GB libre.", "Copy the installed game folder from your PC to the phone (or a .zip of it) and pick it here. Etheria keeps its own copy, so you can delete the original from the phone afterwards. It needs 1 GB free."),
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     Muted(tr("Não servem o instalador (.exe), imagem de CD (.iso), .rar ou .7z. Para conferir a versão: Battlecry III.exe, Propriedades, Detalhes: 1.0.3.0.", "No sirven el instalador (.exe), una imagen de CD (.iso), .rar ni .7z. Para comprobar la versión: Battlecry III.exe, Propiedades, Detalles: 1.0.3.0.", "The installer (.exe), a CD image (.iso), .rar or .7z won't work. To check the version: Battlecry III.exe, Properties, Details: 1.0.3.0."))

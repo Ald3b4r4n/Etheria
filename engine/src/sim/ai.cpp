@@ -1,11 +1,14 @@
 #include "sim/ai.h"
 
 namespace {
-constexpr int kThinkEvery[4] = { 90, 50, 30, 20 };     // passos entre decisões
-constexpr int kWorkers[4] = { 3, 5, 6, 8 };
-constexpr int kWaveGap[4] = { 240, 150, 100, 75 };     // segundos entre ataques
-constexpr int kFirstWave[4] = { 480, 330, 240, 200 };
-constexpr int kFirstSize[4] = { 5, 7, 9, 10 };
+// Seis níveis, como no original: escudeiro, cavaleiro, lorde, príncipe, senhor da guerra e imperador.
+constexpr int kTop = 5;
+constexpr int kThinkEvery[kTop + 1] = { 90, 50, 30, 20, 15, 10 };     // passos entre decisões
+constexpr int kWorkers[kTop + 1] = { 3, 5, 6, 8, 9, 10 };
+constexpr int kWaveGap[kTop + 1] = { 240, 150, 100, 75, 65, 55 };     // segundos entre ataques
+constexpr int kFirstWave[kTop + 1] = { 480, 330, 240, 200, 180, 160 };
+constexpr int kFirstSize[kTop + 1] = { 5, 7, 9, 10, 11, 12 };
+constexpr int kHelp[kTop + 1] = { 0, 0, 0, 2, 3, 4 };                 // renda de ajuda por decisão, em cada recurso
 } // namespace
 
 void Ai::order(Ent &e, Order o)
@@ -32,15 +35,15 @@ Ent *Ai::nearest(int cx, int cy, const std::function<bool(const Ent &)> &ok)
 void Ai::think()
 {
 	Player &p = w.players[size_t(me)];
-	const int level = std::clamp(p.level, 0, 3);
+	const int level = std::clamp(p.level, 0, kTop);
 	p.ai.nextThink = w.now + kThinkEvery[level] + w.rng.range(0, 10);
 	if (!p.ai.nextWave) {
 		p.ai.nextWave = secs(kFirstWave[level] + w.rng.range(-30, 60));
 		p.ai.waveSize = kFirstSize[level];
 	}
-	// No nível mais alto a IA recebe uma ajuda pequena de renda, como compensação pela tática.
-	if (level == 3)
-		for (i32 &r : p.res) r = std::min(w.stockLimit(me), r + 2);
+	// Nos níveis altos a IA recebe uma ajuda pequena de renda, como compensação pela tática.
+	if (kHelp[level])
+		for (i32 &r : p.res) r = std::max(r, std::min(w.stockLimit(me), r + kHelp[level]));
 
 	if (p.mind == Mind::Still) return; // só se defende, e isso as tropas fazem sozinhas
 	std::vector<Ent *> builders, army;
@@ -191,7 +194,7 @@ void Ai::workers(std::vector<Ent *> &builders)
 
 	// Fabrica construtores no prédio que souber fazê-los.
 	const Code kind = w.rules->builderOf(p.race);
-	if (total < kWorkers[std::clamp(p.level, 0, 3)])
+	if (total < kWorkers[std::clamp(p.level, 0, kTop)])
 		for (int i : w.alive) {
 			Ent &e = w.ents[size_t(i)];
 			if (e.owner != me || e.kind != Kind::Building || !e.built || !e.items.empty()) continue;
@@ -296,6 +299,30 @@ void Ai::research()
 	w.command(c);
 }
 
+/// Recados do herói: beber poção, abrir baú, cumprir missão.
+bool Ai::errand(Ent &hero, int army)
+{
+	Player &p = w.players[size_t(me)];
+	if (p.level < 1) return false;
+	const auto far = [&](int x, int y) { return std::max(std::abs(x - hero.cx), std::abs(y - hero.cy)); };
+	for (const Chest &c : w.chests)
+		if (c.leftBy != hero.id && far(c.cx, c.cy) < 28 && w.knows(me, c.cx, c.cy)) {
+			order(hero, { Act::Move, 0, c.cx, c.cy, {}, 0 });
+			return true;
+		}
+	if (!w.options().quests) return false;
+	if (const QuestDef *q = w.questOf(me)) {
+		const Ent *house = w.get(p.quest.house);
+		if (!house || !w.questMet(me, *q)) return false;
+		order(hero, { Act::Visit, house->id, house->cx, house->cy, {}, 0 });
+		return true;
+	}
+	if (army < 4 || !w.rng.chance(12)) return false;
+	const Ent *house = nearest(hero.cx, hero.cy, [&](const Ent &e) { return e.kind == Kind::Building && w.build(e).shrine && w.now >= e.rest && far(e.cx, e.cy) < 50; });
+	if (house) order(hero, { Act::Visit, house->id, house->cx, house->cy, {}, 0 });
+	return house != nullptr;
+}
+
 void Ai::heroWork(Ent &hero, int army)
 {
 	Player &p = w.players[size_t(me)];
@@ -311,11 +338,17 @@ void Ai::heroWork(Ent &hero, int army)
 		if (near <= 9 && (cast(kSpellBolt, foe->id, foe->cx, foe->cy) || (p.level >= 2 && army > 4 && cast(kSpellFury, 0, 0, 0)))) return;
 		if (hero.hp < hero.maxHp / 4 && near <= 6 && cast(kSpellRecall, 0, 0, 0)) return;
 	}
+	if (hero.hp < hero.maxHp / 3 && p.heroSetup.pack.potions[kHealing] && p.level >= 1) {
+		Cmd c;
+		c.type = CmdType::Pack, c.player = u8(me), c.arg = paDrink, c.x = kHealing;
+		w.command(c);
+	}
 	if (hero.hp < hero.maxHp / 3) {
 		if (std::abs(hero.cx - p.startX) + std::abs(hero.cy - p.startY) > 8) order(hero, { Act::Move, 0, i16(p.startX), i16(p.startY), {}, 0 });
 		return;
 	}
 	if (hero.order.act != Act::Idle || hero.foe) return;
+	if (errand(hero, army)) return;
 	// Toma as minas: as neutras primeiro, depois as do inimigo mal guardadas.
 	Ent *mine = nearest(hero.cx, hero.cy, [&](const Ent &e) {
 		if (e.kind != Kind::Building || w.build(e).mine < 0 || w.allied(e.owner, me)) return false;
@@ -340,7 +373,7 @@ void Ai::heroWork(Ent &hero, int army)
 void Ai::war(std::vector<Ent *> &army)
 {
 	Player &p = w.players[size_t(me)];
-	const int level = std::clamp(p.level, 0, 3);
+	const int level = std::clamp(p.level, 0, kTop);
 	// Defesa: alguém está batendo num prédio nosso.
 	Ent *raided = nullptr;
 	for (int i : w.alive) {
@@ -359,7 +392,7 @@ void Ai::war(std::vector<Ent *> &army)
 				order(*e, { Act::AttackMove, 0, i16(p.startX + w.rng.range(-5, 5)), i16(p.startY + w.rng.range(2, 7)), {}, 0 });
 		return;
 	}
-	Ent *goal = nearest(p.startX, p.startY, [&](const Ent &e) { return e.kind == Kind::Building && w.hostile(me, e.owner) && (w.build(e).mine < 0 || w.rng.chance(25)); });
+	Ent *goal = nearest(p.startX, p.startY, [&](const Ent &e) { return e.kind == Kind::Building && w.hostile(me, e.owner) && (e.owner == kWild ? army.size() > 14 && w.rng.chance(6) : w.build(e).mine < 0 || w.rng.chance(25)); });
 	if (!goal) return;
 	Cmd c;
 	c.player = u8(me);

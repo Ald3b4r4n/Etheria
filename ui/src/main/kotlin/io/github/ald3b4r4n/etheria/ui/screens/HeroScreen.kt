@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.github.ald3b4r4n.etheria.core.Catalog
 import io.github.ald3b4r4n.etheria.core.Hero
+import io.github.ald3b4r4n.etheria.core.campaign.Item
 import io.github.ald3b4r4n.etheria.core.tr
 import io.github.ald3b4r4n.etheria.ui.AppState
 import io.github.ald3b4r4n.etheria.ui.DataState
@@ -90,6 +91,7 @@ fun HeroScreen(state: AppState, wide: Boolean) {
         HeroChoice(state, catalog, race, wide)
         SectionTitle(if (hero.points > 0) tr("Atributos: ${hero.points} pontos para gastar", "Atributos: ${hero.points} puntos para gastar", "Attributes: ${hero.points} points to spend") else tr("Atributos", "Atributos", "Attributes"))
         AttributesCard(hero) { i -> state.updateHero { it.spend(i) } }
+        HeroPack(state, catalog, hero)
         if (config["ui.cheats"] != "0") HeroCheats(hero, state::updateHero)
         HeroLook(state, catalog, race)
         Text(
@@ -106,6 +108,31 @@ fun HeroScreen(state: AppState, wide: Boolean) {
             tr("Excluir", "Eliminar", "Delete"), { confirm = false },
         ) { state.deleteHero() }
     }
+}
+
+/** O que ele trouxe das partidas rápidas. Vestir e largar é lá dentro, no painel do herói. */
+@Composable
+private fun HeroPack(state: AppState, catalog: Catalog?, hero: Hero) {
+    val rules by state.campaign.rules.collectAsState()
+    val known = rules?.data?.items ?: return
+    var looking by remember { mutableStateOf<Item?>(null) }
+    val worn = hero.pack.worn.mapNotNull { known[it] }
+    val bag = hero.pack.bag.mapNotNull { known[it] }
+    SectionTitle(tr("Itens", "Objetos", "Items"))
+    EtheriaCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (catalog != null) for ((title, items) in listOf(tr("Em uso", "En uso", "Worn") to worn, tr("Mochila", "Mochila", "Pack") to bag)) if (items.isNotEmpty()) {
+                Text(title, style = MaterialTheme.typography.titleSmall)
+                ItemRow(catalog, items) { looking = it }
+            }
+            Muted(potionsText(hero.pack))
+            Muted(
+                if (worn.isEmpty() && bag.isEmpty()) tr("Baús, missões e lojas das batalhas dão itens, que ficam com ele de uma partida para a outra.", "Los cofres, las misiones y las tiendas de las batallas dan objetos, que conserva de una partida a otra.", "Chests, quests and shops in battle give items, which the hero keeps from one game to the next.")
+                else tr("Para trocar o que ele usa, abra a mochila durante a batalha.", "Para cambiar lo que usa, abre la mochila durante la batalla.", "To change what the hero wears, open the bag during a battle."),
+            )
+        }
+    }
+    if (catalog != null) looking?.let { ItemDialog(catalog, it, { looking = null }) }
 }
 
 /** As trapaças do herói das partidas rápidas, fechadas até o jogador pedir. */

@@ -37,6 +37,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -160,6 +162,41 @@ fun SwitchRow(title: String, subtitle: String?, checked: Boolean, onChange: (Boo
     }
 }
 
+/** Botão pequeno que abre uma lista. */
+@Composable
+fun <T> Picker(text: String, options: List<Pair<T, String>>, onPick: (T) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        Text(
+            text,
+            Modifier.clip(CutCornerShape(5.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest).border(1.dp, MaterialTheme.colorScheme.outline, CutCornerShape(5.dp))
+                .clickable { open = true }.padding(horizontal = 10.dp, vertical = 10.dp),
+            style = MaterialTheme.typography.labelMedium, maxLines = 1,
+        )
+        DropdownMenu(open, { open = false }) {
+            options.forEach { (v, label) ->
+                DropdownMenuItem({ Text(label) }, {
+                    open = false
+                    onPick(v)
+                })
+            }
+        }
+    }
+}
+
+/** Uma opção com a lista de valores à direita. */
+@Composable
+fun <T> PickRow(title: String, subtitle: String?, options: List<Pair<T, String>>, selected: T, onPick: (T) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            if (subtitle != null) Muted(subtitle)
+        }
+        Spacer(Modifier.width(12.dp))
+        Picker(options.firstOrNull { it.first == selected }?.second.orEmpty(), options, onPick)
+    }
+}
+
 /** Controle deslizante que só grava quando o dedo solta. */
 @Composable
 fun SliderRow(title: String, value: Float, range: ClosedFloatingPointRange<Float>, text: (Float) -> String, onChange: (Float) -> Unit) {
@@ -177,9 +214,14 @@ fun SliderRow(title: String, value: Float, range: ClosedFloatingPointRange<Float
 }
 
 /** Escolha única entre opções, como fichas que quebram linha (bom no celular e no PC). */
+@Composable
+fun <T> ChoiceChips(label: String?, options: List<Pair<T, String>>, selected: T, modifier: Modifier = Modifier, onSelect: (T) -> Unit) =
+    ToggleChips(label, options, setOf(selected), modifier, onSelect)
+
+/** As mesmas fichas, com quantas ligadas se quiser. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun <T> ChoiceChips(label: String?, options: List<Pair<T, String>>, selected: T, modifier: Modifier = Modifier, onSelect: (T) -> Unit) {
+fun <T> ToggleChips(label: String?, options: List<Pair<T, String>>, selected: Set<T>, modifier: Modifier = Modifier, onSelect: (T) -> Unit) {
     Column(modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp)) {
         if (label != null) {
             Text(label, style = MaterialTheme.typography.titleSmall)
@@ -188,7 +230,7 @@ fun <T> ChoiceChips(label: String?, options: List<Pair<T, String>>, selected: T,
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             options.forEach { (value, text) ->
                 FilterChip(
-                    selected = value == selected,
+                    selected = value in selected,
                     onClick = { onSelect(value) },
                     label = { Text(text) },
                     shape = CutCornerShape(6.dp),

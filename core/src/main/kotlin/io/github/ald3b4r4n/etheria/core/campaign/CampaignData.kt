@@ -96,12 +96,7 @@ class CampaignData private constructor(private val dir: File) {
             .mapNotNull { p -> p.roads.firstOrNull { it.to == place }?.let { Road(p.code, it.days, it.sea, "") } }
     }
 
-    fun episode(name: String): Episode? {
-        val file = find(dir, "English/Campaign/${name.substringBeforeLast('.')}.xml") ?: return null
-        val scene = LooseXml.parse(file.readText(GAME_TEXT)).first("CutScene") ?: return null
-        val lines = scene.all("Text").map { it.text to it.int("time", 4000) }.filter { it.first.isNotEmpty() }
-        return if (lines.isEmpty()) null else Episode(find(dir, scene.string("voice")), scene.int("voicedelay"), lines)
-    }
+    fun episode(name: String): Episode? = episode(dir, name)
 
     /** Os verbetes da história de Etheria (History.xml): título e parágrafos. */
     fun history(): List<Pair<String, List<String>>> =
@@ -133,6 +128,14 @@ class CampaignData private constructor(private val dir: File) {
             "WizardMale", "WizardFemale", "BarbarianMale", "BarbarianFemale", "Draconic", "Fey",
         )
         private val QUALITY = listOf("cursed", "minor", "lesser", "greater", "artifact", "set")
+
+        /** A cena [name] desta cópia do jogo ("Intro", "Episode1"…): as falas com seus tempos e a narração. */
+        fun episode(dir: File, name: String): Episode? {
+            val file = find(dir, "English/Campaign/${name.substringBeforeLast('.')}.xml") ?: return null
+            val scene = LooseXml.parse(file.readText(GAME_TEXT)).first("CutScene") ?: return null
+            val lines = scene.all("Text").map { it.text to it.int("time", 4000) }.filter { it.first.isNotEmpty() }
+            return if (lines.isEmpty()) null else Episode(find(dir, scene.string("voice")), scene.int("voicedelay"), lines)
+        }
 
         /** O arquivo, sem depender de maiúsculas (a cópia pode ter vindo de qualquer lugar). */
         internal fun find(dir: File, path: String): File? = path.replace('\\', '/').split('/').filter { it.isNotEmpty() }.fold(dir as File?) { at, part ->

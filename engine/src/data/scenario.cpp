@@ -106,7 +106,11 @@ bool loadScenario(const Vfs &vfs, const std::string &file, Scenario &o)
 			readTriggers(b, n, o.triggers);
 			return;
 		}
-		auto *list = tag == "FTRH" ? &o.features : tag == "BLDH" ? &o.buildings : tag == "ARMH" ? &o.armies : nullptr;
+		auto *list = tag == "FTRH" ? &o.features : tag == "BLDH" ? &o.buildings : tag == "ARMH" ? &o.armies : tag == "ITMH" ? &o.chests : tag == "EFFH" ? &o.effects : nullptr;
+		if (list == &o.effects && n >= 28) { // o nome do efeito ocupa os 20 primeiros bytes
+			list->push_back({ Code(std::string_view(reinterpret_cast<const char *>(b), 4)), i32(rd32(b + 20)) / kCellW, i32(rd32(b + 24)) / kCellH, kNoSide });
+			return;
+		}
 		if (!list || n < 24) return;
 		MapObject m;
 		m.code = Code(std::string_view(reinterpret_cast<const char *>(b), 4));
@@ -193,7 +197,10 @@ const char *const *families(int terrain)
 }
 } // namespace
 
-std::string RandomMap::file() const { return fmt("random:%d,%d,%d,%d,%d,%d,%u", size, terrain, temples, animals, resources, players, seed); }
+std::string RandomMap::file() const
+{
+	return fmt("random:%d,%d,%d,%d,%d,%d,%u", size, terrain, temples, animals, resources, players, seed) + (extras ? fmt(",%d", extras) : "");
+}
 
 bool RandomMap::parse(const std::string &f, RandomMap &r)
 {
@@ -201,8 +208,9 @@ bool RandomMap::parse(const std::string &f, RandomMap &r)
 	auto v = split(std::string_view(f).substr(7), ",");
 	if (v.size() < 7) return false;
 	auto num = [&](size_t i, int lo, int hi) { return std::clamp(atoi(v[i].c_str()), lo, hi); };
-	r.size = num(0, 0, 3), r.terrain = num(1, 0, 9), r.temples = num(2, 0, 3), r.animals = num(3, 0, 3), r.resources = num(4, 0, 3), r.players = num(5, 1, 6);
+	r.size = num(0, 0, 3), r.terrain = num(1, 0, 9), r.temples = num(2, 0, 4), r.animals = num(3, 0, 3), r.resources = num(4, 0, 3), r.players = num(5, 1, 6);
 	r.seed = u32(strtoul(v[6].c_str(), nullptr, 10));
+	r.extras = v.size() > 7 ? num(7, 0, 3) : 0;
 	return true;
 }
 
@@ -360,6 +368,15 @@ bool buildRandomMap(const Vfs &vfs, const RandomMap &r, Scenario &o)
 			if (near || !seen[size_t(y * o.w + x)]) continue;
 			const char *code = wild[rng.range(0, 11)];
 			for (int k = rng.range(1, 3); k > 0; k--) o.armies.push_back({ Code(code), x + k, y, kNoSide });
+		}
+		// Por último o que as receitas antigas não tinham, para que elas continuem dando o mesmo mapa.
+		const auto afar = [&](const char *code) { put(code, rng.range(12, o.w - 12), rng.range(12, o.h - 12), 10); };
+		static const char *const temples[] = { "BTEL", "BTDR", "BTCE", "BTIN" }, *const lairs[] = { "BLGL", "BLBM", "BLGH", "BLHN", "BSBS", "BSAL" };
+		for (int i = 0; i < r.temples; i++) afar(temples[rng.range(0, 3)]);
+		if (r.extras) {
+			const int some = std::max(1, side * r.extras / 4);
+			for (int i = 0; i < some; i++) afar(i % 2 ? "BZMA" : "BMSH"), afar(lairs[rng.range(0, 5)]);
+			for (int i = 0; i < 1 + r.extras / 2; i++) afar("BSFG");
 		}
 		break;
 	}

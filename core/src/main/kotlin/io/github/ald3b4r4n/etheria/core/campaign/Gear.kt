@@ -1,5 +1,7 @@
 package io.github.ald3b4r4n.etheria.core.campaign
 
+import io.github.ald3b4r4n.etheria.core.Pack
+
 /** Os bônus que o motor aceita para o herói (HeroBonus em engine/src/sim/world.h), na mesma ordem. */
 enum class Bonus {
     COMBAT, DAMAGE, ARMOR, LIFE, MANA, SPEED, LIFE_REGEN, MANA_REGEN, RESIST, MORALE, COMMAND, ATTACK_SPEED,
@@ -66,6 +68,20 @@ object Gear {
             }
         }
         return b
+    }
+
+    /** Só as bênçãos: na batalha, o motor soma os itens vestidos por conta própria. */
+    fun blessings(data: CampaignData, s: CampaignState): IntArray = bonus(s.blessings.mapNotNull { data.blessings[it]?.power })
+
+    /** Os itens em uso nos espaços do herói, na ordem do motor; 0 é espaço vazio. */
+    fun places(data: CampaignData, worn: List<Int>): List<Int> {
+        val out = IntArray(Pack.WORN)
+        for (id in worn) {
+            val slot = data.items[id]?.let(ItemSlot::of) ?: continue
+            val first = ItemSlot.entries.take(slot.ordinal).sumOf { it.room }
+            (first until first + slot.room).firstOrNull { out[it] == 0 }?.let { out[it] = id }
+        }
+        return out.toList()
     }
 
     /** O que está vestido, mais os conjuntos completos e as bênçãos. */

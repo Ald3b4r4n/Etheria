@@ -1,6 +1,7 @@
 package io.github.ald3b4r4n.etheria.desktop
 
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asComposeImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -13,6 +14,7 @@ import io.github.ald3b4r4n.etheria.core.ReleaseInfo
 import io.github.ald3b4r4n.etheria.core.Settings
 import io.github.ald3b4r4n.etheria.core.Workspace
 import io.github.ald3b4r4n.etheria.core.tr
+import io.github.ald3b4r4n.etheria.core.video.SoundOut
 import io.github.ald3b4r4n.etheria.ui.DataState
 import io.github.ald3b4r4n.etheria.ui.ImportSource
 import io.github.ald3b4r4n.etheria.ui.Platform
@@ -23,7 +25,10 @@ import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
 import java.io.File
 import java.io.IOException
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import javax.imageio.ImageIO
+import javax.sound.sampled.AudioFormat
 import javax.sound.sampled.AudioSystem
 import javax.sound.sampled.Clip
 import javax.sound.sampled.FloatControl
@@ -39,6 +44,10 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import org.jetbrains.skia.Bitmap
+import org.jetbrains.skia.ColorAlphaType
+import org.jetbrains.skia.ColorType
+import org.jetbrains.skia.ImageInfo
 
 /**
  * O aplicativo no Windows. O motor lê o jogo direto da pasta instalada; herói,
@@ -223,12 +232,44 @@ class DesktopPlatform(gameArgument: String?, private val window: () -> Frame?) :
     private var theme: Process? = null
     private var themeVolume = 0f
 
-    /** Janela minimizada: a música espera. */
+    override val visible = MutableStateFlow(true)
+
+    /** Janela minimizada: a música e os vídeos esperam. */
     var hidden = false
         set(v) {
             field = v
+            visible.value = !v
             tune()
         }
+
+    override fun openSound(rate: Int, channels: Int): SoundOut? = runCatching {
+        val line = AudioSystem.getSourceDataLine(AudioFormat(rate.toFloat(), 16, channels, true, false))
+        line.open(line.format, rate / 5 * channels * 2)
+        line.start()
+        object : SoundOut {
+            private val bytes = ByteArray(rate * channels * 2)
+            override val played get() = line.longFramePosition
+
+            override fun write(data: ShortArray, from: Int, count: Int) {
+                ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().put(data, from, count)
+                if (line.write(bytes, 0, count * 2) < count * 2) throw IOException("som interrompido")
+            }
+
+            override fun pause() = line.stop()
+            override fun resume() = line.start()
+            override fun close() = line.close()
+        }
+    }.getOrNull()
+
+    override fun picture(pixels: IntArray, width: Int, height: Int): ImageBitmap {
+        val bytes = ByteArray(width * height * 4)
+        ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asIntBuffer().put(pixels, 0, width * height)
+        return Bitmap().apply {
+            allocPixels(ImageInfo(width, height, ColorType.BGRA_8888, ColorAlphaType.OPAQUE))
+            installPixels(bytes)
+            setImmutable()
+        }.asComposeImageBitmap()
+    }
 
     override fun playTheme(volume: Float) {
         themeVolume = volume

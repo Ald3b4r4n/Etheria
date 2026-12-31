@@ -76,10 +76,14 @@ class GameData(private val app: Application) {
         importing = true
         cancelled = false
         val title = tr("Copiando o jogo", "Copiando el juego", "Copying the game")
+        // Por cima de uma cópia que já funciona, a pasta traz só o que falta; se algo der errado, a cópia continua.
+        val before = store.marker.takeIf { folder && it.isFile && GameFolder.isGame(store.gameDir) }?.readText()
         try {
             state.value = DataState.Working(title, tr("Olhando os arquivos…", "Revisando los archivos…", "Looking at the files…"), null)
-            store.marker.delete()
-            store.gameDir.deleteRecursively()
+            if (before == null) {
+                store.marker.delete()
+                store.gameDir.deleteRecursively()
+            }
             store.catalogDir.deleteRecursively()
             store.gameDir.mkdirs()
             if (folder) copyFolder(uri, title) else {
@@ -92,8 +96,8 @@ class GameData(private val app: Application) {
             state.value = open()
         } catch (e: Throwable) {
             importing = false
-            store.gameDir.deleteRecursively()
-            state.value = if (cancelled) DataState.Missing else DataState.Failed(e.message ?: e.toString())
+            if (before == null) store.gameDir.deleteRecursively()
+            state.value = if (!cancelled) DataState.Failed(e.message ?: e.toString()) else if (before == null) DataState.Missing else runCatching { open() }.getOrElse { DataState.Failed(it.message ?: it.toString()) }
         }
     }
 
@@ -117,7 +121,8 @@ class GameData(private val app: Application) {
         val all = ArrayList<Doc>()
         list(tree, DocumentsContract.getTreeDocumentId(tree), "", 6, all)
         val prefix = GameFolder.prefixOf(all.map { it.path }) ?: throw IOException(GameFolder.notTheGame())
-        val files = all.filter { it.path.startsWith(prefix) && GameFolder.wanted(it.path.substring(prefix.length)) }
+        val wanted = all.filter { it.path.startsWith(prefix) && GameFolder.wanted(it.path.substring(prefix.length)) }
+        val files = wanted.filter { f -> File(store.gameDir, f.path.substring(prefix.length)).let { !it.isFile || it.length() != f.size } }
         val total = files.sumOf { it.size }.coerceAtLeast(1)
         val free = store.gameDir.usableSpace
         if (free < total + (64L shl 20)) throw IOException(tr("Falta espaço: são ${Format.bytes(total)} e há ${Format.bytes(free)} livres.", "Falta espacio: son ${Format.bytes(total)} y hay ${Format.bytes(free)} libres.", "Not enough space: it needs ${Format.bytes(total)} and ${Format.bytes(free)} is free."))
@@ -129,9 +134,10 @@ class GameData(private val app: Application) {
             val target = File(store.gameDir, f.path.substring(prefix.length))
             if (!target.canonicalPath.startsWith(root)) throw IOException(f.path)
             target.parentFile?.mkdirs()
+            val part = File(target.path + ".part")
             val input = app.contentResolver.openInputStream(DocumentsContract.buildDocumentUriUsingTree(tree, f.id)) ?: throw IOException(f.path)
             input.use { i ->
-                target.outputStream().use { o ->
+                part.outputStream().use { o ->
                     while (true) {
                         val n = i.read(buffer)
                         if (n < 0) break
@@ -145,6 +151,11 @@ class GameData(private val app: Application) {
                     }
                 }
             }
+            target.delete()
+            if (!part.renameTo(target)) throw IOException(f.path)
         }
+        // O que sobrou de uma cópia anterior de outra pasta.
+        val keep = wanted.mapTo(HashSet()) { File(store.gameDir, it.path.substring(prefix.length)).path }
+        store.gameDir.walkBottomUp().filter { it.isFile && it.path !in keep }.forEach { it.delete() }
     }
 }

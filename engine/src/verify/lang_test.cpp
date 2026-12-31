@@ -19,6 +19,9 @@ int main(int argc, char **argv)
 	for (auto &u : r.units) one(u.name), one(u.desc), one(u.abilitiesText), one(u.targetText);
 	for (auto &b : r.builds) one(b.name), one(b.desc), one(b.info), one(b.targetText);
 	for (auto &t : r.techs) one(t.name), one(t.desc);
+	for (auto &i : r.loot.items) one(i.name), one(i.desc);
+	for (auto &s : r.loot.sets) one(s.name);
+	for (auto &q : r.loot.quests) one(q.name), one(q.offer), one(q.now), one(q.waiting), one(q.done), one(q.summary);
 	for (const std::string &f : vfs.withSuffix(".SCN"))
 		if (Scenario m; loadScenarioHeader(vfs.read(f), m) && m.name.rfind("C_", 0) != 0) one(m.name);
 	if (argc > 2)

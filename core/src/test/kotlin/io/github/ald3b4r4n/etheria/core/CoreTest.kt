@@ -10,7 +10,9 @@ import kotlin.random.Random
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import io.github.ald3b4r4n.etheria.core.RandomMap.Companion.ANY
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import org.junit.Test
 
@@ -90,7 +92,7 @@ class CoreTest {
         assertTrue(GameFolder.wanted("Assets/Units.xcr"))
         assertTrue(GameFolder.wanted("Music\\Ambient1.mp3"))
         assertFalse(GameFolder.wanted("Battlecry III.exe"))
-        assertFalse(GameFolder.wanted("Video/intro.bik"))
+        assertTrue(GameFolder.wanted("Video/intro.bik"))
         assertFalse(GameFolder.wanted("../fora.xcr"))
         assertEquals("Jogo/", GameFolder.prefixOf(listOf("Jogo/Assets/a.xcr", "Jogo/English/b.xcr", "Jogo/Scenario/c.scn", "leia.txt")))
         assertEquals("", GameFolder.prefixOf(listOf("Assets/a.xcr", "English/b.xcr", "Scenario/c.scn")))
@@ -148,6 +150,78 @@ class CoreTest {
         assertEquals(2, Battle(map = "A.SCN", seats = List(8) { Seat(team = it, open = true) }).fit(2).seats.count { it.open })
     }
 
+    /** Cada opção chega ao match.ini, sobrevive a fechar o aplicativo e o que foi guardado pela 0.13 ainda abre. */
+    @Test
+    fun battleRulesAreWritten() = temp { dir ->
+        val catalog = Catalog(dir, listOf(Race("H", "Knights", "Lord", emptyList()), Race("D", "Dwarves", "Thane", emptyList())), listOf(GameMap("A.SCN", "A", 3, 64, 64)))
+        val ini = IniFile(File(dir, "match.ini"))
+        fun written(b: Battle) = ini.also { b.write(it, catalog, Random(1), guest = "Ana"); it.reload() }
+        val plain = Battle(map = "A.SCN").fit(3)
+        assertEquals(plain, Battle.decode("A.SCN|500|1|0|" + plain.seats.joinToString(",") { "${it.race}:${it.team}:${it.color}:${it.level.ordinal}:${if (it.open) 1 else 0}" }))
+        assertNull(Battle.decode("A.SCN|500"))
+        written(plain).let { i ->
+            assertEquals(listOf("", "1", "1", "1", "0", "4", "0"), listOf("victory", "fog", "quests", "chests", "weather", "maxkeep", "bans").map(i::string))
+            assertFalse("prize" in i.values || "guest" in i.values || "p0.resources" in i.values)
+        }
+
+        val b = plain.copy(
+            rules = Rules(Victory.MERCHANTS, fog = false, quests = false, chests = false, weather = true, aiQuits = false, maxKeep = 3, toughTowers = true, bans = setOf(Ban.EYRIES, Ban.WALLS), target = 5000, points = 12, guest = 20),
+            random = RandomMap(3, 4, 0, 1, 2, 3, towers = true, toughStart = true),
+            seats = plain.seats.mapIndexed { i, s -> if (i == 1) s.copy(resources = 3000, level = Level.EMPEROR) else s },
+        )
+        assertEquals(b, Battle.decode(b.encode()))
+        written(b).let { i ->
+            assertEquals(listOf("merchants", "0", "0", "0", "1", "0", "2", "1", "18", "5000"), listOf("victory", "fog", "quests", "chests", "weather", "aiquits", "maxkeep", "toughtowers", "bans", "target").map(i::string))
+            assertEquals(listOf("12", "3000", "5"), listOf("p1.points", "p1.resources", "p1.level").map(i::string))
+            assertEquals(listOf("1", "Ana", "20"), listOf("guest", "hero.name", "hero.level").map(i::string))
+            assertFalse("starttowers" in i.values) // só no mapa sorteado
+        }
+
+        // "Eu sou o maior" passa por cima do que facilita.
+        written(b.copy(explored = true, rules = b.rules.copy(greatest = true))).let { i ->
+            assertEquals(listOf("1", "0", "0", "4", "5", "5", "50", "30"), listOf("fog", "quests", "explored", "maxkeep", "p1.points", "p1.level", "p1.hero", "prize").map(i::string))
+            assertTrue("p0.hero" !in i.values)
+        }
+        // A batalha campal não tem castelos; no assassinato todo lado precisa do herói.
+        written(plain.copy(rules = Rules(Victory.PITCHED))).let { assertEquals(listOf("0", "50"), listOf(it.string("castles"), it.string("p0.points"))) }
+        written(plain.copy(heroes = false, rules = Rules(Victory.ASSASSINS))).let { assertEquals("1", it.string("heroes")) }
+        // Sem castelo cada lado leva pelo menos algumas tropas; mas não há como ser rei de um castelo que não existe.
+        written(plain.copy(rules = Rules(maxKeep = 0))).let { assertEquals(listOf("0", "10"), listOf(it.string("castles"), it.string("p1.points"))) }
+        written(plain.copy(rules = Rules(Victory.KING, maxKeep = 0))).let { assertEquals(listOf("1", "1"), listOf(it.string("castles"), it.string("maxkeep"))) }
+        // A horda é o primeiro lado, seja o jogador ou não.
+        written(plain.copy(rules = Rules(Victory.HORDE))).let { assertEquals(listOf("human", "ai"), listOf(it.string("p0.ctl"), it.string("p1.ctl"))) }
+        written(plain.copy(rules = Rules(Victory.HORDE, horde = false))).let { assertEquals(listOf("ai", "human", "H"), listOf(it.string("p0.ctl"), it.string("p1.ctl"), it.string("p1.race"))) }
+        // Contra a horda os times não contam.
+        val same = plain.copy(seats = plain.seats.map { it.copy(team = 0) })
+        assertEquals(listOf(false, true), listOf(same.valid, same.copy(rules = Rules(Victory.HORDE)).valid))
+    }
+
+    @Test
+    fun randomMapsAreRecipes() = temp { dir ->
+        assertEquals(6, Regex("random:3,4,0,1,2,(\\d),[1-9]\\d*,3").matchEntire(RandomMap(3, 4, 0, 1, 2, 3).file(6, Random(1)))!!.groupValues[1].toInt())
+        val any = RandomMap(ANY, ANY, ANY, ANY, ANY, ANY)
+        val seen = List(400) { n -> any.file(2, Random(n)).removePrefix("random:").split(',').map { it.toInt() } }
+        assertEquals(listOf(3, 9, 4, 3, 2, 2, 3), listOf(0, 1, 2, 3, 4, 5, 7).map { i -> seen.maxOf { it[i] } })
+        assertEquals(any, RandomMap.decode(any.encode()))
+        assertEquals(RandomMap(), RandomMap.decode("x"))
+        val b = Battle(map = RandomMap.MAP).fit(RandomMap.PLAYERS)
+        assertTrue(b.isRandom && b.valid)
+        val ini = IniFile(File(dir, "match.ini"))
+        b.write(ini, Catalog(dir, listOf(Race("H", "Knights", "Lord", emptyList())), emptyList()), Random(1))
+        assertTrue(ini.string("map").startsWith("random:1,") && ini.string("title").isNotEmpty() && "starttowers" in ini.values)
+    }
+
+    /** O tutorial tem herói próprio e a marca que separa os saves e o resultado dele. */
+    @Test
+    fun tutorialIsWritten() = temp { dir ->
+        val ini = IniFile(File(dir, "match.ini"))
+        ini.set("prize", 30)
+        Tutorial.write(ini, "Ana")
+        ini.reload()
+        assertEquals(listOf("Tutorial.SCN", "tutorial", "tutorial", "1", "0", "D", "R", "still", "Ana", "1"), listOf("map", "campaign", "slot", "scripted", "castles", "p0.race", "p1.race", "p1.mind", "hero.name", "hero.level").map(ini::string))
+        assertFalse("prize" in ini.values)
+    }
+
     @Test
     fun heroRoundTrip() = temp { dir ->
         val f = File(dir, "hero.ini")
@@ -164,6 +238,9 @@ class CoreTest {
         wizard.save(f)
         assertEquals("6,17", IniFile(f).string("spells")) // os números do motor
         assertEquals(wizard, Hero.load(f))
+        val packed = wizard.copy(pack = Pack(List(Pack.WORN) { it }, listOf(7, 9), listOf(4, 0)))
+        packed.save(f)
+        assertEquals(packed, Hero.load(f))
         assertEquals(setOf(Magic.STUN), Magic.decode("9, 3,,x,99")) // as que todo herói sabe e as que não existem ficam de fora
     }
 

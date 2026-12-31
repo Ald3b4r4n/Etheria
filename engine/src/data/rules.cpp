@@ -114,6 +114,7 @@ bool Rules::load(const Vfs &vfs)
 		}
 	}
 	sortTroops();
+	loot.load(vfs);
 	if (units.size() < 150 || builds.size() < 200 || techs.size() < 200) error = "tabelas de regras incompletas";
 	return error.empty();
 }
@@ -167,6 +168,7 @@ void Rules::loadUnits(const Vfs &vfs)
 				size_t dash = line.rfind(" - ");
 				u.name = trim(dash == std::string::npos ? f[1] : line.substr(dash + 3));
 			}
+			u.dragon = u.xpValue >= 20 && !u.titan;
 			u.ghost = u.name == "WRAITH" || u.name == "SHADOW";
 			u.desc = help(u.code, "Desc");
 			u.abilitiesText = help(u.code, "Lin2");
@@ -236,6 +238,10 @@ void Rules::loadBuilds(const Vfs &vfs)
 		b.armyLimit = f[9] == "-" ? 0 : atoi(f[9].c_str());
 		if (f.size() > 11) b.garrison = f[11] != "-";
 		if (f.size() > 12) b.lair = f[12] != "-";
+		if (f.size() > 13) b.shop = f[13] == "S";
+		b.shrine = b.code == Code("BMSH") || b.code == Code("BZMA");
+		b.temple = f[1][0] == 'B' && f[1][1] == 'T';
+		b.eyrie = contains(upper(line), "EYRIE");
 		auto w = [&](int o) { return int(rds16(&d[size_t(o)])); };
 		b.time = std::max(1, w(0x1A));
 		b.cost = { w(0x1C), w(0x1E), w(0x20), w(0x22) };

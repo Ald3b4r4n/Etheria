@@ -59,6 +59,7 @@ private fun mouseHints() = listOf(
         listOf(
             Hint(tr("Botão esquerdo", "Botón izquierdo", "Left button"), tr("seleciona; arrastando, seleciona a área; duplo, todas do mesmo tipo", "selecciona; arrastrando, selecciona el área; doble, todas las del mismo tipo", "selects; dragging selects an area; double-click, every one of its kind")),
             Hint(tr("Botão direito", "Botón derecho", "Right button"), tr("move, ataca, converte, repara ou entra, conforme o alvo", "mueve, ataca, convierte, repara o entra, según el objetivo", "moves, attacks, converts, repairs or enters, depending on the target")),
+            Hint(tr("Botão direito numa tropa da grade", "Botón derecho en una tropa de la cuadrícula", "Right-click a troop in the grid"), tr("o prédio a treina sem parar; de novo, para", "el edificio la entrena sin parar; otra vez, se detiene", "the building trains it nonstop; again, it stops")),
             Hint(tr("Roda", "Rueda", "Wheel"), tr("aproxima e afasta", "acerca y aleja", "zooms in and out")),
             Hint(tr("Setas, bordas da tela, botão do meio", "Flechas, bordes de la pantalla, botón central", "Arrows, screen edges, middle button"), tr("movem a câmera", "mueven la cámara", "move the camera")),
             Hint(tr("Minimapa", "Minimapa", "Minimap"), tr("clicar ou arrastar nele leva a câmera até lá; o botão direito manda as tropas", "clic o arrastrar en él lleva la cámara hasta allí; el botón derecho envía las tropas", "click or drag on it to move the camera there; right-click sends the troops")),
@@ -69,6 +70,9 @@ private fun mouseHints() = listOf(
         listOf(
             Hint("R", tr("mostra o raio de comando do herói; construindo, gira o prédio ou troca a peça do muro", "muestra el radio de mando del héroe; al construir, gira el edificio o cambia la pieza del muro", "shows the hero's command radius; while building, turns the building or changes the wall piece")),
             Hint("Ctrl + C", tr("o herói converte tudo o que está no raio de comando", "el héroe convierte todo lo que está en el radio de mando", "the hero converts everything inside the command radius")),
+            Hint("G", tr("guarda: o grupo acompanha a tropa ou o prédio escolhido e luta por ele", "proteger: el grupo acompaña a la tropa o edificio elegido y lucha por él", "guard: the group follows the chosen troop or building and fights for it")),
+            Hint("H · M", tr("o herói bebe a poção de vida ou a de mana", "el héroe bebe la poción de vida o la de maná", "the hero drinks the life or the mana potion")),
+            Hint("I · J", tr("inventário do herói e a missão em curso", "inventario del héroe y la misión en curso", "the hero's inventory and the current quest")),
             Hint("Shift", tr("enfileira ordens, soma à seleção e treina de 5 em 5", "encola órdenes, suma a la selección y entrena de 5 en 5", "queues orders, adds to the selection and trains five at a time")),
             Hint("QWETYUI · ASDFGHJ · ZXCVBNM", tr("botões da grade de comandos, na ordem em que aparecem", "botones de la cuadrícula de órdenes, en el orden en que aparecen", "command grid buttons, in the order they appear")),
             Hint("Delete", tr("dispensa tropas ou demole o prédio selecionado", "despide tropas o demuele el edificio seleccionado", "dismisses troops or demolishes the selected building")),
@@ -83,7 +87,7 @@ private fun mouseHints() = listOf(
             Hint("Ctrl + 0…9", tr("cria um grupo; o número chama de volta; duas vezes, centraliza", "crea un grupo; el número lo llama; dos veces, lo centra", "makes a group; the number calls it back; twice, centres on it")),
             Hint(tr("Espaço", "Espacio", "Space"), tr("vai até o último ataque sofrido; nas cenas, passa a fala", "va al último ataque sufrido; en las escenas, pasa el texto", "jumps to the last attack on you; in scenes, next line")),
             Hint("P · + · −", tr("pausa e velocidade do jogo", "pausa y velocidad del juego", "pause and game speed")),
-            Hint("F4", tr("objetivos, nas batalhas da campanha", "objetivos, en las batallas de la campaña", "objectives, in campaign battles")),
+            Hint("F4", tr("objetivos da batalha", "objetivos de la batalla", "battle objectives")),
             Hint("F5 · F9", tr("salvar e carregar rápido", "guardado y carga rápida", "quick save and quick load")),
             Hint("F10 · F11", tr("trapaças e tela cheia", "trucos y pantalla completa", "cheats and full screen")),
         ),
@@ -95,6 +99,7 @@ private fun touchHints() = listOf(
         tr("Toque: gestos", "Toque: gestos", "Touch: gestures"),
         listOf(
             Hint(tr("Tocar", "Tocar", "Tap"), tr("seleciona; com tropas escolhidas, dá a ordem: mover, atacar, converter ou entrar", "selecciona; con tropas elegidas, da la orden: mover, atacar, convertir o entrar", "selects; with troops chosen, gives the order: move, attack, convert or enter")),
+            Hint(tr("Tocar num baú, santuário ou loja", "Tocar un cofre, santuario o tienda", "Tap a chest, shrine or shop"), tr("o herói vai até lá: abre o baú, ouve a missão ou faz compras", "el héroe va hasta allí: abre el cofre, oye la misión o compra", "the hero goes there: opens the chest, hears the quest or shops")),
             Hint(tr("Toque duplo", "Doble toque", "Double tap"), tr("pega todas as tropas do mesmo tipo na tela", "toma todas las tropas del mismo tipo en pantalla", "takes every unit of that kind on screen")),
             Hint(tr("Arrastar com um dedo", "Arrastrar con un dedo", "Drag with one finger"), tr("move a câmera", "mueve la cámara", "moves the camera")),
             Hint(tr("Minimapa", "Minimapa", "Minimap"), tr("tocar ou arrastar nele leva a câmera até lá", "tocar o arrastrar en él lleva la cámara hasta allí", "tap or drag on it to move the camera there")),
@@ -106,6 +111,9 @@ private fun touchHints() = listOf(
         tr("Toque: botões", "Toque: botones", "Touch: buttons"),
         listOf(
             Hint(tr("Botões da esquerda", "Botones de la izquierda", "Left-side buttons"), tr("herói, construtor parado, exército e seleção", "héroe, constructor libre, ejército y selección", "hero, idle builder, army and selection")),
+            Hint(tr("Poções e bolsa", "Pociones y bolsa", "Potions and bag"), tr("acima do minimapa: beber, abrir o inventário e ver a missão em curso", "sobre el minimapa: beber, abrir el inventario y ver la misión en curso", "above the minimap: drink, open the inventory and see the current quest")),
+            Hint(tr("Formação e Atitude", "Formación y Actitud", "Formation and Attitude"), tr("como o grupo se arruma ao chegar, como reage ao inimigo e quem ele guarda", "cómo se ordena el grupo al llegar, cómo reacciona al enemigo y a quién protege", "how the group lines up on arrival, how it reacts to the enemy and whom it guards")),
+            Hint(tr("Espiral", "Espiral", "Spiral"), tr("o prédio treina a tropa escolhida sem parar", "el edificio entrena la tropa elegida sin parar", "the building trains the chosen troop nonstop")),
             Hint("+", tr("ligado, cada toque soma tropas à seleção em vez de trocá-la, e as ordens entram em fila", "encendido, cada toque suma tropas a la selección en vez de cambiarla, y las órdenes entran en cola", "while on, each tap adds troops to the selection instead of replacing it, and orders are queued")),
             Hint("X", tr("no canto do painel de seleção, solta o herói ou as tropas; o botão voltar do Android faz o mesmo", "en la esquina del panel de selección, suelta al héroe o las tropas; el botón atrás de Android hace lo mismo", "in the corner of the selection panel, lets go of the hero or the troops; Android's back button does the same")),
             Hint(tr("Anel", "Anillo", "Ring"), tr("mostra o raio de comando do herói", "muestra el radio de mando del héroe", "shows the hero's command radius")),

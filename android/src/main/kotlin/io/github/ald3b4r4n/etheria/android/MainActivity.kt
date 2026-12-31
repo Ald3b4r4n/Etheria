@@ -4,16 +4,22 @@ import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioTrack
 import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.OpenableColumns
 import android.provider.Settings as AndroidSettings
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
@@ -33,6 +39,9 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.core.content.FileProvider
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import io.github.ald3b4r4n.etheria.BuildConfig
 import io.github.ald3b4r4n.etheria.core.GameFolder
@@ -41,6 +50,7 @@ import io.github.ald3b4r4n.etheria.core.ReleaseInfo
 import io.github.ald3b4r4n.etheria.core.Settings
 import io.github.ald3b4r4n.etheria.core.Workspace
 import io.github.ald3b4r4n.etheria.core.tr
+import io.github.ald3b4r4n.etheria.core.video.SoundOut
 import io.github.ald3b4r4n.etheria.game.GameActivity
 import io.github.ald3b4r4n.etheria.ui.AppState
 import io.github.ald3b4r4n.etheria.ui.DataState
@@ -52,6 +62,7 @@ import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -86,7 +97,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private var visible = false
+    private val shown = MutableStateFlow(false)
 
     private val platform = object : Platform {
         override val appVersion: String = BuildConfig.VERSION_NAME
@@ -135,7 +146,7 @@ class MainActivity : ComponentActivity() {
 
         override fun playSound(file: File, volume: Float) {
             effect?.release()
-            effect = if (volume <= 0f || !visible) null else runCatching { MediaPlayer().apply { setDataSource(file.path); setVolume(volume, volume); prepare(); start() } }.getOrNull()
+            effect = if (volume <= 0f || !shown.value) null else runCatching { MediaPlayer().apply { setDataSource(file.path); setVolume(volume, volume); prepare(); start() } }.getOrNull()
         }
 
         private var theme: MediaPlayer? = null
@@ -150,7 +161,7 @@ class MainActivity : ComponentActivity() {
         fun tune(leaving: Boolean = false) {
             val game = (dataState.value as? DataState.Ready)?.game
             if (leaving || game == null) theme?.release().also { theme = null }
-            else if (!visible || themeVolume <= 0f) runCatching { theme?.pause() }
+            else if (!shown.value || themeVolume <= 0f) runCatching { theme?.pause() }
             else {
                 val player = theme ?: runCatching {
                     GameFolder.theme(game)?.let { MediaPlayer().apply { setDataSource(it.path); isLooping = true; prepare() } }
@@ -159,6 +170,41 @@ class MainActivity : ComponentActivity() {
                 // Se o sistema derrubou o tocador, o próximo pedido abre outro.
                 runCatching { player.setVolume(v, v); player.start() }.onFailure { player.release(); theme = null }
             }
+        }
+
+        override val visible: StateFlow<Boolean> get() = shown
+
+        override fun openSound(rate: Int, channels: Int): SoundOut? = runCatching {
+            val layout = if (channels == 2) AudioFormat.CHANNEL_OUT_STEREO else AudioFormat.CHANNEL_OUT_MONO
+            val track = AudioTrack.Builder()
+                .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_MOVIE).build())
+                .setAudioFormat(AudioFormat.Builder().setSampleRate(rate).setChannelMask(layout).setEncoding(AudioFormat.ENCODING_PCM_16BIT).build())
+                .setBufferSizeInBytes(maxOf(AudioTrack.getMinBufferSize(rate, layout, AudioFormat.ENCODING_PCM_16BIT), rate / 5 * channels * 2))
+                .build()
+            track.play()
+            object : SoundOut {
+                override val played get() = track.playbackHeadPosition.toLong() and 0xffffffffL
+
+                override fun write(data: ShortArray, from: Int, count: Int) {
+                    if (track.write(data, from, count) < count) throw IOException("som interrompido")
+                }
+
+                override fun pause() = track.pause()
+                override fun resume() = track.play()
+                override fun close() = track.release()
+            }
+        }.getOrNull()
+
+        override fun picture(pixels: IntArray, width: Int, height: Int): ImageBitmap =
+            Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888).asImageBitmap()
+
+        /** Os vídeos são largos: a tela deita e as barras do sistema somem até o fim deles. */
+        override fun cinema(on: Boolean) {
+            requestedOrientation = if (on) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            val bars = WindowCompat.getInsetsController(window, window.decorView)
+            bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            if (on) bars.hide(WindowInsetsCompat.Type.systemBars()) else bars.show(WindowInsetsCompat.Type.systemBars())
+            if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
 
         override val updateDir: File get() = File(cacheDir, "updates").apply { mkdirs() }
@@ -193,21 +239,22 @@ class MainActivity : ComponentActivity() {
                 enableEdgeToEdge(bars, bars)
             }
             val screen by state.screen.collectAsState()
-            BackHandler(screen != Screen.HOME) { state.go(Screen.HOME) }
+            val movie by state.movie.collectAsState()
+            BackHandler(screen != Screen.HOME || movie != null) { if (movie != null) state.movieOver() else state.go(Screen.HOME) }
             EtheriaApp(state)
         }
     }
 
     override fun onPause() {
         super.onPause()
-        visible = false
+        shown.value = false
         platform.playVoice(null)
         platform.tune()
     }
 
     override fun onResume() {
         super.onResume()
-        visible = true
+        shown.value = true
         platform.onReturn()
         platform.tune()
     }

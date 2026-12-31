@@ -62,6 +62,7 @@ import io.github.ald3b4r4n.etheria.ui.screens.CampaignScreen
 import io.github.ald3b4r4n.etheria.ui.screens.HomeScreen
 import io.github.ald3b4r4n.etheria.ui.screens.KeysScreen
 import io.github.ald3b4r4n.etheria.ui.screens.LoreScreen
+import io.github.ald3b4r4n.etheria.ui.screens.MovieScreen
 import io.github.ald3b4r4n.etheria.ui.screens.SavesScreen
 import io.github.ald3b4r4n.etheria.ui.screens.SettingsScreen
 import io.github.ald3b4r4n.etheria.ui.theme.Brand
@@ -79,7 +80,13 @@ fun EtheriaApp(state: AppState) {
     val config by state.config.collectAsState()
     CompositionLocalProvider(LocalPlatform provides state.platform, LocalRemade provides (config["video.heroes"] != "original")) {
         key(language) {
-            EtheriaTheme(dark, state.platform.titleFont, state.platform.bodyFont) { Frame(state) }
+            EtheriaTheme(dark, state.platform.titleFont, state.platform.bodyFont) {
+                val movie by state.movie.collectAsState()
+                Box(Modifier.fillMaxSize()) {
+                    Frame(state)
+                    movie?.let { MovieScreen(state, it) }
+                }
+            }
         }
     }
 }

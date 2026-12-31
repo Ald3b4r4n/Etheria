@@ -17,7 +17,8 @@ namespace fs = std::filesystem;
 Goal goalOf(const std::string &name)
 {
 	static const std::pair<const char *, Goal> all[] = { { "pitched battle", Goal::Pitched }, { "assassins", Goal::Assassins }, { "raze buildings", Goal::Raze },
-		{ "kill armies", Goal::KillArmies }, { "fortress", Goal::Fortress }, { "razefest", Goal::RazeFest }, { "slugfest", Goal::SlugFest }, { "king of the castle", Goal::King } };
+		{ "kill armies", Goal::KillArmies }, { "fortress", Goal::Fortress }, { "razefest", Goal::RazeFest }, { "slugfest", Goal::SlugFest }, { "king of the castle", Goal::King },
+		{ "merchants", Goal::Merchants }, { "against the horde", Goal::Horde }, { "battle of the titans", Goal::Titans } };
 	for (auto &[n, g] : all)
 		if (lower(name) == n) return g;
 	return Goal::Standard;
@@ -44,12 +45,42 @@ std::vector<Troop> readTroops(const std::string &s)
 }
 } // namespace
 
+void writePack(Ini &i, const std::string &h, const HeroSetup &s)
+{
+	auto list = [](const auto &all) {
+		std::string t;
+		for (auto v : all) t += (t.empty() ? "" : ",") + std::to_string(int(v));
+		return t;
+	};
+	i.set(h + "worn", list(s.pack.worn)), i.set(h + "bag", list(s.pack.bag)), i.set(h + "potions", list(s.pack.potions));
+	std::string spells;
+	for (int k = kFirstSpells; k < kSpellCount; k++)
+		if (s.spells >> k & 1) spells += (spells.empty() ? "" : ",") + std::to_string(k);
+	i.set(h + "spells", spells);
+}
+
+void readPack(const Ini &i, const std::string &h, HeroSetup &s)
+{
+	auto list = [&](const char *key, auto &all, int most) {
+		size_t n = 0;
+		for (const std::string &v : split(i.str(h + key), ","))
+			if (n < all.size()) all[n++] = std::remove_reference_t<decltype(all[0])>(std::clamp(atoi(v.c_str()), 0, most));
+	};
+	const u8 fresh = s.pack.potions[kHealing]; // com quantas todo herói começa
+	list("worn", s.pack.worn, 9999), list("bag", s.pack.bag, 9999), list("potions", s.pack.potions, 99);
+	s.pack.potions[kHealing] = std::max(s.pack.potions[kHealing], fresh); // as que sobram ficam; as gastas voltam a cada batalha
+	for (const std::string &v : split(i.str(h + "spells"), ",")) // só as que se aprendem; as outras todo herói sabe
+		if (int k = atoi(v.c_str()); k >= kFirstSpells && k < kSpellCount) s.spells |= 1u << k;
+}
+
 MatchConfig readMatch(const Ini &m, const Ini &own)
 {
 	MatchConfig c;
 	c.quest = { m.str("campaign"), m.str("slot"), m.str("title"), m.str("text") };
-	const Ini &hero = c.quest.on() ? m : own; // na campanha o herói vem junto com a batalha
-	const std::string h = c.quest.on() ? "hero." : "";
+	c.guest = !c.quest.on() && m.num("guest", 0), c.prize = std::clamp(m.num("prize", 0), 0, 1000);
+	const bool carried = c.quest.on() || c.guest; // na campanha o herói vem junto com a batalha
+	const Ini &hero = carried ? m : own;
+	const std::string h = carried ? "hero." : "";
 	c.map = m.str("map"), c.load = m.str("load"), c.portrait = std::clamp(m.num("portrait", -1), -1, 99);
 	GameSetup &g = c.setup;
 	g.resources = std::clamp(m.num("resources", 500), 0, 20000);
@@ -57,6 +88,10 @@ MatchConfig readMatch(const Ini &m, const Ini &own)
 	g.seed = u32(m.num("seed", 1));
 	g.wild = m.num("wild", 1), g.scripted = m.num("scripted", 0), g.castles = m.num("castles", 1), g.fog = m.num("fog", 1);
 	g.goal = goalOf(m.str("victory"));
+	Options &o = g.options;
+	o.quests = m.num("quests", 1), o.chests = m.num("chests", 1), o.maxKeep = u8(std::clamp(m.num("maxkeep", 4), 0, 4)), o.bans = u8(std::clamp(m.num("bans", 0), 0, 63));
+	o.toughTowers = m.num("toughtowers", 0), o.startTowers = m.num("starttowers", 0), o.toughStart = m.num("toughstart", 0), o.weather = m.num("weather", 0);
+	o.aiQuits = m.num("aiquits", !c.quest.on()), o.target = std::clamp(m.num("target", o.target), 100, 20000);
 	for (int i = 0; i < kMaxPlayers; i++) {
 		PlayerSetup &p = g.players[size_t(i)];
 		const std::string k = "p" + std::to_string(i) + ".";
@@ -64,7 +99,7 @@ MatchConfig readMatch(const Ini &m, const Ini &own)
 		p.ctl = ctl == "human" ? Ctl::Human : ctl == "ai" ? Ctl::Ai : Ctl::Closed;
 		std::string race = m.str(k + "race", "H");
 		p.race = std::max(0, raceOf(char(toupper(u8(race.empty() ? 'H' : race[0])))));
-		p.team = m.num(k + "team", i), p.color = std::clamp(m.num(k + "color", i), 0, 7), p.level = std::clamp(m.num(k + "level", 1), 0, 3);
+		p.team = m.num(k + "team", i), p.color = std::clamp(m.num(k + "color", i), 0, 7), p.level = std::clamp(m.num(k + "level", 1), 0, 5);
 		p.name = m.str(k + "name", raceTitle(races()[size_t(p.race)].letter, races()[size_t(p.race)].name));
 		const std::string mind = m.str(k + "mind");
 		p.mind = mind == "still" ? Mind::Still : mind == "march" ? Mind::March : Mind::Normal;
@@ -78,8 +113,7 @@ MatchConfig readMatch(const Ini &m, const Ini &own)
 		p.hero.xp = std::max(0, hero.num(h + "xp", 0));
 		p.hero.points = std::clamp(hero.num(h + "points", 0), 0, 250);
 		for (int a = 0; a < kAttrs; a++) p.hero.attr[size_t(a)] = u8(std::clamp(hero.num(h + "attr" + std::to_string(a), 3), 1, 99));
-		for (const std::string &v : split(hero.str(h + "spells"), ",")) // só as que se aprendem; as outras todo herói sabe
-			if (int k = atoi(v.c_str()); k >= kFirstSpells && k < kSpellCount) p.hero.spells |= 1u << k;
+		readPack(hero, h, p.hero);
 		size_t b = 0;
 		for (const std::string &v : split(hero.str(h + "bonus"), ","))
 			if (b < size_t(kHeroBonuses)) p.hero.bonus[b++] = i16(std::clamp(atoi(v.c_str()), -500, 500));

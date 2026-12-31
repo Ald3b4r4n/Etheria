@@ -34,7 +34,7 @@ int bonusOf(const World &w, const Ent &e, Stat s)
 
 int World::combatOf(const Ent &e) const
 {
-	if (e.kind == Kind::Building) return build(e).combat;
+	if (e.kind == Kind::Building) return build(e).combat + (e.guests.empty() ? 0 : crewOf(e).combat);
 	int c = unit(e).combat + e.level + bonusOf(*this, e, kStCombat) + bonusOf(*this, e, kStMorale);
 	if (e.hero) c = 6 + e.level / 2 + e.attr[kDexterity] + bonusOf(*this, e, kStCombat) + heroBonus(e, hbCombat);
 	if (e.owner < kNeutral && !e.hero) {
@@ -59,6 +59,7 @@ int World::speedOf(const Ent &e) const
 	if (has(e, stFear)) s -= 4;
 	if (has(e, stDisease)) s -= 2;
 	if (has(e, stAwe)) s /= 2;
+	if (e.pace && !e.foe) s = std::min<int>(s, e.pace);
 	return std::max(1, s);
 }
 
@@ -72,7 +73,7 @@ int World::armorOf(const Ent &e) const
 
 int World::damageOf(const Ent &e) const
 {
-	if (e.kind == Kind::Building) return build(e).damage;
+	if (e.kind == Kind::Building) return (build(e).damage + (e.guests.empty() ? 0 : crewOf(e).damage)) * (e.tough ? 3 : 2) / 2;
 	int d = unit(e).damage + e.level / 2 + bonusOf(*this, e, kStDamage);
 	if (e.hero) d = 14 + e.level + e.attr[kStrength] * 2 + bonusOf(*this, e, kStDamage) + heroBonus(e, hbDamage);
 	int mul = std::max(1, bonusOf(*this, e, kStMulDamage));
@@ -82,7 +83,7 @@ int World::damageOf(const Ent &e) const
 
 int World::rangeOf(const Ent &e) const
 {
-	if (e.kind == Kind::Building) return build(e).range + (e.owner < kNeutral ? players[e.owner].common[kStRange] : 0);
+	if (e.kind == Kind::Building) return build(e).range + (e.owner < kNeutral ? players[e.owner].common[kStRange] : 0) + (e.guests.empty() || !build(e).range ? 0 : crewOf(e).range);
 	int r = unit(e).range;
 	if (r && has(e, stAwe)) return 0;
 	return r ? r + bonusOf(*this, e, kStRange) : 0;
@@ -91,7 +92,7 @@ int World::rangeOf(const Ent &e) const
 int World::viewOf(const Ent &e) const
 {
 	int v = e.kind == Kind::Building ? build(e).view : std::max(6, unit(e).view);
-	if (e.owner < kNeutral) v += players[e.owner].common[kStView] + players[e.owner].heroSetup.bonus[hbView];
+	if (e.owner < kNeutral) v += players[e.owner].common[kStView] + players[e.owner].gear[hbView];
 	if (e.kind == Kind::Building && !e.built) v = 4;
 	if (night()) v -= 2;
 	return std::clamp(std::max(v, rangeOf(e) + 1), 4, 24);
@@ -103,11 +104,18 @@ int World::resistOf(const Ent &e) const
 	return unit(e).resist + e.level / 2 + bonusOf(*this, e, kStResist) + (e.hero ? e.attr[kIntelligence] + heroBonus(e, hbResist) : 0);
 }
 
-int World::typeOf(const Ent &e) const { return e.kind == Kind::Building ? build(e).damageType : unit(e).damageType; }
+int World::typeOf(const Ent &e) const
+{
+	if (e.kind != Kind::Building) return unit(e).damageType;
+	// Atirador com outro tipo de ataque muda o da torre.
+	for (EntId g : e.guests)
+		if (const Ent *u = get(g); u && !u->hero && unit(*u).range > 0 && unit(*u).damageType != build(e).damageType) return unit(*u).damageType;
+	return build(e).damageType;
+}
 
 int World::attackTicks(const Ent &e) const
 {
-	if (e.kind == Kind::Building) return std::max(10, (2500 - 60 * combatOf(e)) * kTicksPerSecond / 1000);
+	if (e.kind == Kind::Building) return std::max(10, (2500 - 60 * (combatOf(e) + (e.guests.empty() ? 0 : crewOf(e).speed))) * kTicksPerSecond / 1000 * (e.tough ? 2 : 3) / 3);
 	const UnitDef &u = unit(e);
 	int t = std::max(8, u.anims[kFight].frames) * 2 + 10;
 	if (u.abilities & kFastAttack) t = t * 2 / 3;
@@ -301,6 +309,9 @@ void World::hurt(EntId from, int owner, Ent &t, int amount)
 			p.lastAlarm = now;
 			emit(Ev::UnderAttack, &t, t.owner, codeOf(t));
 		}
+	} else if (t.kind == Kind::Building && t.hp > 0) {
+		if (build(t).lair && t.owner == kWild) thinkLair(t, true);
+		if (build(t).shop && owner < kNeutral) players[size_t(owner)].markup = std::max(players[size_t(owner)].markup, 25);
 	}
 	if (t.hp <= 0) kill(t, from, owner);
 }
@@ -319,7 +330,7 @@ void World::kill(Ent &t, EntId from, int owner)
 	if (owner < kNeutral && hostile(owner, t.owner)) {
 		Player &p = players[size_t(owner)];
 		if (t.kind == Kind::Unit) p.kills++;
-		else p.razed++;
+		else if (t.owner != kWild) p.razed++;
 		// O herói aprende com o que o exército dele faz.
 		if (Ent *hero = get(p.hero); hero && hero->id != from) gainXp(*hero, std::max(1, value / 2));
 	}
@@ -327,7 +338,17 @@ void World::kill(Ent &t, EntId from, int owner)
 	const int doer = owner < kOwners ? owner : kNeutral;
 	count(doer, t.kind == Kind::Unit ? 5 : 8, codeOf(t).v);
 	count(doer, t.kind == Kind::Unit ? 6 : 9, u32(t.owner) + 1);
+	feat(doer, t.kind == Kind::Unit ? QuestKind::Kill : QuestKind::Raze, codeOf(t), t.owner);
+	if (t.hero) feat(doer, QuestKind::KillHero, codeOf(t), t.owner);
+	if (t.kind == Kind::Building && build(t).temple && t.built) {
+		// Um templo nunca some: fica sem dono, inteiro de novo.
+		changeOwner(t, kNeutral);
+		t.hp = t.maxHp;
+		emit(Ev::BuildLost, &t, kNeutral, codeOf(t));
+		return;
+	}
 	emit(Ev::Death, &t, t.owner, codeOf(t), t.dir);
+	if (t.carry && t.kind == Kind::Unit) dropChest(t.cx, t.cy, { t.carry });
 	if (t.hero && t.owner < kNeutral) {
 		Player &p = players[t.owner];
 		p.heroSetup.level = t.level;
@@ -337,6 +358,10 @@ void World::kill(Ent &t, EntId from, int owner)
 		p.hero = 0;
 		p.heroFell = true;
 		p.heroBack = now + secs(40);
+		// O que está vestido fica; a mochila e as poções caem num baú.
+		Pack &k = p.heroSetup.pack;
+		dropChest(t.cx, t.cy, std::vector<i16>(k.bag.begin(), k.bag.end()), k.potions);
+		k.bag.fill(0), k.potions.fill(0);
 	}
 	if (t.kind == Kind::Building) {
 		auto guests = t.guests;
@@ -344,6 +369,15 @@ void World::kill(Ent &t, EntId from, int owner)
 		blockBase(t, false);
 		for (EntId g : guests)
 			if (Ent *u = get(g)) placeOut(*u, t);
+		if (build(t).shop) {
+			if (owner < kNeutral) players[size_t(owner)].markup = std::min(300, players[size_t(owner)].markup + 50);
+			for (i16 id : t.goods)
+				if (id) {
+					dropChest(t.cx, t.cy + 1, { id }); // sobra uma coisa nos escombros
+					break;
+				}
+		}
+		if (build(t).lair && t.owner == kWild) lairFell(t, owner);
 	}
 	remove(t);
 }
@@ -373,6 +407,7 @@ void World::refresh(Ent &e, bool heal)
 	i32 max = e.kind == Kind::Building ? build(e).life : unit(e).life + unit(e).life * e.level / 20;
 	if (e.kind == Kind::Building && e.owner < kNeutral) max += max * players[e.owner].common[kStBuildLife] / 100;
 	if (e.hero) max = 100 + 12 * e.level + 15 * e.attr[kStrength] + heroBonus(e, hbLife);
+	if (e.tough) max = max * 3 / 2;
 	if (heal) e.hp = max;
 	else if (e.maxHp > 0 && max != e.maxHp) e.hp = std::max<i32>(1, i32(i64(e.hp) * max / e.maxHp));
 	e.maxHp = max;
@@ -390,7 +425,7 @@ void World::applyStatus(Ent &t, Status s, int power, int seconds)
 {
 	if (t.kind != Kind::Unit || t.hidden) return;
 	if (t.owner < kNeutral && players[t.owner].cheats.god) return;
-	if (t.owner < kNeutral && ((s == stPoison && players[t.owner].heroSetup.bonus[hbNoPoison]) || (s == stDisease && players[t.owner].heroSetup.bonus[hbNoDisease]))) return;
+	if (t.owner < kNeutral && ((s == stPoison && players[t.owner].gear[hbNoPoison]) || (s == stDisease && players[t.owner].gear[hbNoDisease]))) return;
 	int chance = std::clamp(((power - resistOf(t)) + 10) * 5, 5, 95);
 	if (t.hero || unit(t).titan) chance /= 3;
 	if (!rng.chance(chance)) return;
@@ -530,10 +565,7 @@ void World::castSpell(Ent &h, const Order &o)
 		break;
 	case kSpellAcquire:
 		for (EntId id : walls)
-			if (Ent *t = get(id); t && build(*t).mine >= 0 && convertible(owner, *t)) {
-				changeOwner(*t, owner);
-				emit(Ev::Converted, t, owner, build(*t).code);
-			}
+			if (Ent *t = get(id); t && build(*t).mine >= 0 && convertible(owner, *t)) converted(*t, owner);
 		break;
 	case kSpellDaemon: summon("AADE", 1); break;
 	case kSpellGolem: summon("AAEE", 1 + power / 15); break;

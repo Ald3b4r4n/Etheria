@@ -11,12 +11,19 @@ constexpr int kOwners = kMaxPlayers + 2;
 constexpr int kMaxEnts = 6000;
 constexpr int kQueueMax = 6;
 constexpr int kMaxHeroLevel = 50;
+constexpr int kBag = 12;     // espaços da mochila
+constexpr int kMaxGoods = 6; // o que uma loja põe à venda
 
 using EntId = u32; // índice nos 16 bits de baixo, geração nos de cima; 0 = nenhum
 inline int secs(int s) { return s * kTicksPerSecond; }
 
 enum class Kind : u8 { None, Unit, Building };
-enum class Act : u8 { Idle, Move, AttackMove, Attack, Hold, Build, Repair, Convert, Enter, Patrol, Follow, Cast };
+/// Follow com arg 1 é a guarda: acompanha o alvo e luta por ele. Visit: o herói vai a um santuário ou a uma loja.
+enum class Act : u8 { Idle, Move, AttackMove, Attack, Hold, Build, Repair, Convert, Enter, Patrol, Follow, Cast, Visit };
+/// Como a tropa parada reage ao inimigo.
+enum class Mood : u8 { Standard, Coward, Stand, Defensive, Aggressive, Rampant, Scout, kCount };
+/// Como o grupo se arruma ao chegar. As linhas ficam de frente para onde ele anda.
+enum class Form : u8 { Block, Circle, Wedge, Skirmish, Line, SingleFile, WideLine, Column, kCount };
 enum Status : u8 { stAwe, stFear, stTerror, stChaos, stPoison, stDisease, stFrozen, stBurning, stStun, stFury, kStatuses };
 enum Spell : u8 { kSpellHeal, kSpellBolt, kSpellSummon, kSpellFury, kSpellRecall, kSpellFear, kFirstSpells,
 	// As de baixo o herói precisa aprender (HeroSetup::spells).
@@ -24,9 +31,6 @@ enum Spell : u8 { kSpellHeal, kSpellBolt, kSpellSummon, kSpellFury, kSpellRecall
 	kSpellArmageddon, kSpellCount };
 enum Attr : u8 { kStrength, kDexterity, kIntelligence, kCharisma, kAttrs };
 
-/// O que os itens e as bênçãos da campanha somam ao herói. Os sete do fim são resistência por tipo de dano.
-enum HeroBonus : u8 { hbCombat, hbDamage, hbArmor, hbLife, hbMana, hbSpeed, hbLifeRegen, hbManaRegen, hbResist, hbMorale, hbCommand, hbAttackSpeed,
-	hbSpell, hbVampire, hbCrit, hbView, hbSpellRange, hbThrift, hbNoPoison, hbNoDisease, hbGuard, kHeroBonuses = hbGuard + 7 };
 
 struct SpellInfo {
 	int mana, range, radius, cooldown; // células e segundos
@@ -97,6 +101,26 @@ struct Ent {
 	u8 points = 0;
 	i32 mana = 0, maxMana = 0;
 	std::array<i32, kSpellCount> ready {};
+	// Das ordens de grupo e da produção
+	Mood mood = Mood::Standard; // nos prédios, a que passa às tropas que saem
+	u8 pace = 0;                // anda no passo do mais lento do grupo (0 = no seu)
+	Code loop;                  // prédio que repete esta tropa sem parar
+	u8 mend = 0;                // prédio que se conserta sozinho: 1 devagar, 2 depressa
+	bool tough = false;         // torre reforçada
+	// Santuários, lojas e covis
+	EntId home = 0;             // fera: o covil de onde saiu
+	i16 carry = 0;              // chefe: o item que leva; santuário: a missão que oferece, mais 1
+	i32 rest = 0;               // santuário fechado, covil descansando ou mina vazia, até este passo
+	i32 owed = 0;               // fração do custo do conserto
+	std::vector<i16> goods;     // loja: o que tem à venda; 0 = vendido
+};
+
+/// Um baú no chão: quem o abre é o herói que encosta nele.
+struct Chest {
+	i16 cx = 0, cy = 0;
+	std::vector<i16> items;
+	std::array<u8, 2> potions {};
+	EntId leftBy = 0; // o herói que o largou: só volta a pegar depois de se afastar
 };
 
 struct Shot {
@@ -112,7 +136,16 @@ struct Shot {
 enum class Ev : u8 { Attack, Shoot, Hit, Crit, Death, BuildStart, BuildDone, BuildLost, UnitReady, ResearchDone, UpgradeDone,
 	Converted, LevelUp, Cast, UnderAttack, NoResources, NoRoom, NoArmy, Blocked, Win, Lose, Summon, Repair, CantReach, Ack,
 	Scene, Sound, Blast, // dos gatilhos do cenário; arg = gatilho * 4 + efeito (Blast: o desenho)
-	Impact }; // o projétil chegou; code = o desenho dele, arg = tipo de dano, mais 16 se acerta em volta
+	Impact, // o projétil chegou; code = o desenho dele, arg = tipo de dano, mais 16 se acerta em volta
+	Quest,  // arg = QuestNews; ent = o santuário
+	Shop,   // o herói chegou à loja ent
+	Found,  // o herói pegou o item arg; arg < 0: poção
+	Chest,  // um baú caiu no chão
+	Drink,  // o herói tomou a poção arg
+	Bag,    // não coube: a mochila está cheia
+	Gift }; // recebeu arg de cada vez do aliado
+/// Nos três do meio para o fim, arg traz também o número da missão: o que aconteceu | (número + 1) << 8.
+enum QuestNews : u8 { qnOffer, qnClosed, qnBusy, qnWaiting, qnTaken, qnReady, qnDone, qnLost, qnRefused, qnLearned };
 struct Event {
 	Ev type;
 	EntId ent = 0;
@@ -122,13 +155,21 @@ struct Event {
 };
 
 enum class Ctl : u8 { Closed, Human, Ai };
+enum PotionId : u8 { kHealing, kEnergy, kPotions };
+/// O que o herói leva: números dos itens (0 = vazio).
+struct Pack {
+	std::array<i16, kWorn> worn {};
+	std::array<i16, kBag> bag {};
+	std::array<u8, kPotions> potions { 4, 0 };
+};
 struct HeroSetup {
 	std::string name;
 	int level = 1, xp = 0;
 	std::array<u8, kAttrs> attr { 3, 3, 3, 3 };
 	int points = 0;
-	std::array<i16, kHeroBonuses> bonus {};
+	HeroBonuses bonus {}; // o que não vem dos itens vestidos (as bênçãos da campanha)
 	u32 spells = 0; // um bit por magia aprendida, além das que todo herói já sabe; o bit 31 é a trapaça que libera todas
+	Pack pack;
 };
 struct Troop { // quem já começa em campo
 	Code code;
@@ -148,7 +189,20 @@ struct PlayerSetup {
 	int points = 0; // pontos de exército a gastar em tropas da raça
 };
 /// Como se vence. Os quatro do meio contam a partir do prazo.
-enum class Goal : u8 { Standard, Pitched, Assassins, Raze, KillArmies, Fortress, RazeFest, SlugFest, King };
+enum class Goal : u8 { Standard, Pitched, Assassins, Raze, KillArmies, Fortress, RazeFest, SlugFest, King, Merchants, Horde, Titans };
+enum Ban : u8 { banDragons = 1, banEyries = 2, banTitans = 4, banTowers = 8, banWalls = 16, banKeeps = 32 };
+/// As opções da batalha avulsa.
+struct Options {
+	bool quests = true;       // santuários e mausoléus dão missões
+	bool chests = true;       // baús espalhados
+	u8 maxKeep = 4;           // nível mais alto do castelo, 0..4
+	u8 bans = 0;
+	bool toughTowers = false; // toda torre é reforçada
+	bool startTowers = false, toughStart = false; // mapa sorteado: cada lado começa com torres
+	bool weather = false;     // o tempo muda sozinho
+	bool aiQuits = true;      // a máquina sem saída se rende
+	i32 target = 2500;        // Mercadores: quanto juntar de cada recurso
+};
 struct GameSetup {
 	std::array<PlayerSetup, kMaxPlayers> players;
 	int resources = 500; // de cada recurso, no começo
@@ -158,13 +212,16 @@ struct GameSetup {
 	bool castles = true;
 	bool fog = true; // falso: o que já foi visto continua à vista das pessoas
 	Goal goal = Goal::Standard;
+	Options options;
 	u32 seed = 1;
 };
 
 /// Números das condições e dos efeitos nos arquivos de cenário (só os que a campanha usa).
 namespace trig {
-enum Cond { cTime, cUnitAt, cHeroAt, cBuild, cMake, cKillUnit, cKillUnitOf, cItem, cRaze, cRazeOf, cSideOut = 33, cCounter, cHeroDead };
-enum Effect { eDamage = 0, eFlag = 2, eWin, eLose, eUnits, eBlast, eSound, eRain = 15, eDay = 17, eNamed = 20, eReveal = 25, eScene, eClock,
+enum Cond { cTime, cUnitAt, cHeroAt, cBuild, cMake, cKillUnit, cKillUnitOf, cItem, cRaze, cRazeOf,
+	cPickUnits = 24, cPickBuilding, cConverting, cConverted, cDialog = 32, // do tutorial
+	cSideOut = 33, cCounter, cHeroDead };
+enum Effect { eDamage = 0, eFlag = 2, eWin, eLose, eUnits, eBlast, eSound, eRain = 15, eDay = 17, eNamed = 20, eTell, eTellFlag, eArrow, eReveal = 25, eScene, eClock, eTellPanel = 29,
 	eCounterOn = 31, eCounterSet = 33, eCounterAdd };
 }
 
@@ -192,6 +249,10 @@ struct Script {
 	Goal goal = Goal::Standard;
 	bool castles = true, fog = true;
 	i32 deadline = 0;
+	Options options;
+	i32 weatherAt = 0;            // quando o tempo vira de novo
+	std::vector<Tally> picked;    // o que a pessoa tem selecionado e a janela aberta, para o tutorial
+	i16 arrowX = -1, arrowY = -1; // para onde a seta do tutorial aponta
 };
 
 struct Cheats {
@@ -202,6 +263,14 @@ struct AiState {
 	i32 nextThink = 0, nextWave = 0, waveSize = 6;
 	bool attacking = false;
 	i16 lastFailX = -1, lastFailY = -1;
+};
+
+/// A missão que o herói aceitou.
+struct Quest {
+	EntId house = 0;
+	i16 index = -1; // em Loot::quests
+	i32 ends = 0, count = 0;
+	std::string leader; // o ~NAME~ do texto
 };
 
 struct Player {
@@ -226,9 +295,17 @@ struct Player {
 	Cheats cheats;
 	AiState ai;
 	i32 lastAlarm = -100000;
+	HeroBonuses gear {}; // heroSetup.bonus com os itens vestidos
+	Quest quest;
+
+	i32 markup = 0;      // quanto as lojas cobram a mais, em %
+	int quests = 0;
 };
 
-enum class CmdType : u8 { Order, Produce, CancelItem, Rally, Demolish, Spend, Cheat, Eject, Trade, Resign, Flag };
+enum class CmdType : u8 { Order, Produce, CancelItem, Rally, Demolish, Spend, Cheat, Eject, Trade, Resign, Flag,
+	Mood, Loop, Mend, Give, Pack, Quest, Note };
+/// O que o Cmd de Pack faz, em arg; x e y dizem com qual item.
+enum PackAct : u8 { paWear, paTakeOff, paDrop, paDrink, paBuy, paSell, paBuyPotion };
 enum CheatId : u8 { chResources, chInstant, chGod, chOneHit, chReveal, chFreeArmy, chFreeCost, chAllTech, chMana, chHeroLevel, chSpawn, chHeal, chKill,
 	chConvert, chWin, chLose, chPassiveAi, chSpells, chCount };
 struct Cmd {
@@ -239,9 +316,12 @@ struct Cmd {
 	Code code;
 	int arg = 0, x = 0, y = 0;
 	bool queued = false;
+	Form form = Form::Block;
+	u8 turn = 0;          // formação girada, em oitavos de volta
+	bool together = true; // o grupo anda no passo do mais lento
 };
 
-enum class Why : u8 { Ok, NeedsBuilding, NeedsResources, NeedsArmy, QueueFull, Done, Busy, NoPlace };
+enum class Why : u8 { Ok, NeedsBuilding, NeedsResources, NeedsArmy, QueueFull, Done, Busy, NoPlace, Banned };
 
 class World {
 public:
@@ -256,6 +336,7 @@ public:
 	std::vector<int> alive; // índices em uso, em ordem
 	std::vector<Shot> shots;
 	std::vector<Event> events; // do passo atual; quem desenha consome
+	std::vector<Chest> chests;
 	std::array<Player, kOwners> players;
 	Script script;
 	std::vector<std::string> titles; // nomes próprios de tropas
@@ -278,7 +359,7 @@ public:
 	size_t at(int cx, int cy) const { return size_t(cy * w + cx); }
 	bool allied(int a, int b) const { return a == b || (a < kNeutral && b < kNeutral && players[size_t(a)].team == players[size_t(b)].team); }
 	bool hostile(int a, int b) const { return !allied(a, b) && a != kNeutral && b != kNeutral; }
-	int heroBonus(const Ent &e, int what) const { return e.hero && e.owner < kNeutral ? players[e.owner].heroSetup.bonus[size_t(what)] : 0; }
+	int heroBonus(const Ent &e, int what) const { return e.hero && e.owner < kNeutral ? players[e.owner].gear[size_t(what)] : 0; }
 	bool learned(const Ent &h, int spell) const { return spell < kFirstSpells || (h.owner < kNeutral && ((players[h.owner].heroSetup.spells >> spell | players[h.owner].heroSetup.spells >> 31) & 1)); }
 	int manaCost(const Ent &h, int spell) const { return std::max(1, kSpellInfo[spell].mana * (100 - std::clamp(heroBonus(h, hbThrift), -50, 75)) / 100); }
 	int spellReach(const Ent &h, int spell) const { return kSpellInfo[spell].range * (100 + std::clamp(heroBonus(h, hbSpellRange), 0, 100)) / 100; }
@@ -310,7 +391,11 @@ public:
 	/// Raio de comando de um herói ou general, em células: o que está dentro recebe os bônus e pode ser convertido.
 	int commandRadius(const Ent &e) const;
 	bool commands(const Ent &leader, const Ent &e) const;
+	/// Ergue construções: os construtores da raça e o herói. Torre e muro são só dos construtores.
+	bool raises(const Ent &e, Code building = {}) const;
+	int buildSkill(const Ent &e) const; // quanto a obra anda por passo, com ele dentro
 	bool convertible(int player, const Ent &b) const;
+	bool banned(Code c) const; // as regras da partida proíbem
 	std::vector<ProductItem> menuOf(const Ent &b) const;
 	std::vector<BuildOption> buildMenu(int player) const;
 	bool canAttack(const Ent &a, const Ent &b) const;
@@ -318,7 +403,26 @@ public:
 	int income(int player, int res) const;          // por minuto
 	int attackTicks(const Ent &e) const;
 	std::vector<Troop> troopsOf(int player, bool retinue) const;
+	const Loot &loot() const { return rules->loot; }
+	const Options &options() const { return script.options; }
+	/// A missão que o santuário oferece agora, ou a que o jogador já aceitou.
+	const QuestDef *offerOf(const Ent &house) const { return house.carry > 0 && size_t(house.carry) <= loot().quests.size() ? &loot().quests[size_t(house.carry - 1)] : nullptr; }
+	const QuestDef *questOf(int player) const { const int i = players[size_t(player)].quest.index; return i >= 0 && size_t(i) < loot().quests.size() ? &loot().quests[size_t(i)] : nullptr; }
+	bool questMet(int player, const QuestDef &q) const;
+	/// O nome de quem oferece a missão naquele santuário (o ~NAME~ do texto).
+	std::string hostOf(const Ent &house) const;
+	int priceOf(int player, int item) const; // em ouro
+	int potionPrice(int player) const { return kPotionPrice * (100 + players[size_t(player)].markup) / 100; }
+	int resaleOf(int item) const;
+	static constexpr int kPotionPrice = 75;
+	/// O herói está encostado nesta loja?
+	const Ent *shopOf(int player) const;
+	/// O que a gente guardada numa torre soma a ela.
+	struct Crew { int combat = 0, speed = 0, damage = 0, range = 0; };
+	Crew crewOf(const Ent &tower) const;
+	int goodsOf(int player) const; // Mercadores: o menor dos quatro recursos
 
+	void feat(int player, QuestKind kind, Code code, int victim); // o que o lado fez, para a missão dele
 	Ent *spawnUnit(Code c, int player, int cx, int cy);
 	Ent *spawnBuilding(Code c, int player, int cx, int cy, bool done, bool turned = false);
 	void save(Bytes &out) const;
@@ -353,6 +457,7 @@ private:
 	void base(const Ent &e, int &x0, int &y0, int &x1, int &y1) const;
 
 	void giveOrder(Ent &e, const Order &o, bool queued);
+	void roam(Ent &e);
 	void nextOrder(Ent &e);
 	void think(Ent &e);
 	void thinkBuilding(Ent &e);
@@ -373,6 +478,7 @@ private:
 	void finishBuilding(Ent &b);
 	void placeOut(Ent &u, Ent &b);
 	void changeOwner(Ent &b, int player);
+	void converted(Ent &b, int player);
 	void castSpell(Ent &h, const Order &o);
 	void recount();
 	void updateFog();
@@ -389,6 +495,23 @@ private:
 	int tally(int side, int what, u32 key) const; // side fora de 0..7 = todos; key 0 = qualquer
 	bool near(const Ent &e, int x, int y, int radius) const { return std::max(std::abs(e.cx - x), std::abs(e.cy - y)) <= std::max(1, radius); }
 	Ent *reviveHero(int player);
+	// Itens, missões, lojas e covis (loot.cpp)
+	void dress(int player);
+	bool take(int player, int item, bool wear); // guarda o item no corpo ou na mochila
+	void pickUp(Ent &hero);
+	void dropChest(int cx, int cy, std::vector<i16> items, std::array<u8, 2> potions = {});
+	void pack(const Cmd &c);
+	void visit(Ent &hero, Ent &house);
+	bool questFits(int player, const QuestDef &q) const;
+	void answer(int player, EntId house, bool yes);
+	void reward(int player, Ent &house);
+	void tickQuests();
+	void stockShop(Ent &shop);
+	void thinkLair(Ent &lair, bool raided);
+	void lairFell(const Ent &lair, int owner);
+	void scatter(const Scenario &map, bool scripted);
+	void learnSomething(int player);
+	void weather();
 	void cheat(const Cmd &c);
 	bool pay(int player, const Cost &c);
 	void refund(int player, const Cost &c, int percent);

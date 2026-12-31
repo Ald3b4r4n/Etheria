@@ -24,6 +24,19 @@ exata do comportamento original**.
 - Armadura: se vale 4× o dano ou mais, o dano cai para 1/5; 3×, 1/4; 2×, 1/3; 1×, 1/2. Abaixo disso, o
   dano perde metade do valor da armadura.
 - Construções com ataque atiram a cada `2500 − 60 × combate` milissegundos.
+- **Torre com gente dentro.** Contam até quatro. Cada atirador soma 10 de dano (20 se for avançado ou mago) e 1 de
+  alcance, até 3; cada guerreiro, 3 de combate e 1 de cadência (6 e 2 se avançado); o herói, 20 de dano, 6 de
+  combate, 2 de cadência e 2 de alcance.
+- **Torre reforçada:** 1,5× a vida e o dano, e atira 1,5× mais rápido.
+
+### Ordens de grupo
+
+- **Formações:** bloco, círculo, cunha, espalhada, linha, fila, linha larga e coluna. O grupo fica de frente para
+  onde anda, na formação escolhida, e dá para girá-la. Por padrão todos vão no passo do mais lento.
+- **Atitudes:** padrão (persegue e volta), covarde (foge), firme (não sai do lugar), defensiva (persegue até 5
+  células), agressiva (persegue e não volta), desenfreada (sai à procura de luta) e batedora (explora o mapa). A
+  do prédio passa às tropas que saem dele.
+- **Guarda:** acompanha o alvo e luta por ele.
 
 ## Herói
 
@@ -40,6 +53,30 @@ raio também cresce com o carisma; a medida é nossa. A tecla `R` mostra o anel.
 
 Ele ganha 2 pontos de atributo por nível, até o nível 50, e recebe metade da experiência do que o exército
 faz.
+
+**Construir.** Como no original, o herói ergue e conserta construções, menos torres e muros, com habilidade
+`7 + inteligência/3`, até 20.
+
+### Itens e poções
+
+- São 11 lugares: arma, armadura, manto, escudo, 2 anéis, cabeça, estandarte, botas e 2 amuletos. A mochila da
+  batalha tem 12 espaços. Um conjunto só vale completo.
+- A poção de vida cura 20% (no mínimo 50) e a de mana devolve 20% (no mínimo 30). Todo herói entra na batalha com
+  pelo menos 4 de vida; as que sobram ficam para a próxima.
+- **Baús.** Na batalha avulsa são de 3 a 14, conforme o mapa, longe dos castelos. Os cenários usam os lugares que
+  eles mesmos marcam. Três em cada quatro têm um item, sorteado pela raridade.
+- **Lojas.** Até 6 itens, por 4× o valor do arquivo em ouro, e poções por 75. Compram pela metade do preço. Quem
+  ataca uma loja paga 25% a mais em todas; quem a destrói, mais 50%.
+- **Morte.** O que está vestido fica com o herói; a mochila e as poções caem num baú onde ele morreu.
+- O herói da máquina também pega baús, bebe poções e cumpre missões, do segundo nível em diante.
+- Na campanha, o que não couber na mochila dela, ou for repetido, vira coroas pela metade do valor.
+
+### Missões
+
+Santuários e mausoléus oferecem as missões de `Quest.xcr`, uma por vez e só as que dá para cumprir naquela
+batalha. O prazo, o descanso depois dela e o prêmio vêm do arquivo; cumprir dá mais 10 de experiência. Onde o
+original ensina uma perícia ao herói, aqui ele aprende uma das magias que ainda não sabe ou, se já sabe todas, ganha
+500 de cristal.
 
 ### Magias
 
@@ -67,7 +104,7 @@ itens; os alcances estão em células.
 | Chamado de Kargoth | 90 | — | 240 | 8 aranhas e 8 rainhas |
 | Armagedom | 100 | 12 | 240 | `60 + 10P` às tropas e `150 + 25P` às construções inimigas |
 
-Todo herói sabe as seis primeiras. As outras vêm das trapaças, dentro ou fora da partida. Efeitos que duram podem
+Todo herói sabe as seis primeiras. As outras vêm das missões ou das trapaças, dentro ou fora da partida. Efeitos que duram podem
 ser resistidos.
 
 ## Economia
@@ -81,10 +118,45 @@ renda`. Os quatro recursos são ouro, metal, cristal e pedra.
   ou inimigas. Ficam de fora torres, muros, covis e castelos que tenham dono. Cada uma leva metade dos segundos
   do arquivo, menos com carisma (+5% por ponto) e as pesquisas de conversão; as inimigas que não são minas
   levam o dobro.
+- **Repetir.** Um prédio pode treinar a mesma tropa sem parar, enquanto houver recursos e lugar no exército.
+- **Conserto.** Um prédio se conserta sozinho, devagar ou depressa, cobrando a parte do preço que recupera. Depressa
+  sai pelo dobro.
+- **Covis.** A cada 90 a 110 segundos soltam de 2 a 4 feras, até 6 vivas por covil, atrás de quem estiver a menos de
+  45 células. Quando um cai, aparece o chefe, do nível 10 em diante, com um item.
+- **Templos.** Destruídos, voltam a ser neutros e inteiros.
 - **Girar.** A arte do jogo tem um só ângulo por construção. Virar espelha o desenho e a base no chão, e por
   isso são duas direções. Outros ângulos exigiriam desenhos novos.
 - **Muros.** As raças com três peças usam a de canto nas pontas e nas diagonais, a deitada nos trechos
   horizontais e a em pé nos verticais.
+
+## Batalha avulsa
+
+| Condição | Quem vence |
+| --- | --- |
+| Padrão | quem sobra quando os outros não têm mais construções nem tropas que contem |
+| Assassinato | quem perde o herói está fora |
+| Fortaleza | quem perde o último castelo está fora |
+| Rei do castelo | o primeiro com um castelo do nível mais alto que a batalha permite |
+| Mercadores | o primeiro a juntar a meta dos quatro recursos |
+| Arrasar tudo, Matar todos | depois de 5 minutos, quem fica sem construções, ou sem tropas, está fora |
+| Festa da demolição, Festa da pancadaria | em 30 minutos, quem destrói mais construções, ou mata mais tropas |
+| Contra a horda | o primeiro lado tem 90 pontos de tropas a mais, e os outros são aliados |
+| Batalha dos titãs | cada lado começa com um titã, e os heróis da máquina estão no nível máximo |
+| Batalha campal | 50 pontos de tropas por lado, sem castelos nem obras |
+
+Capturar a bandeira é só do jogo em rede e chega com ele.
+
+- **Níveis da máquina.** Do Escudeiro ao Imperador mudam o tempo entre decisões, os construtores, o tamanho e o
+  intervalo dos ataques. Os três mais altos recebem uma pequena ajuda de renda.
+- **Rendição.** Depois de 5 minutos, a máquina sem herói, general, construtor nem prédio que treine alguém desiste,
+  se tiver menos de 5 tropas.
+- **Sem castelo.** Cada lado começa só com o herói e pelo menos 10 pontos de tropas, e ninguém pode erguer um.
+- **Eu sou o maior!** Névoa ligada, mapa escondido, sem missões nem muros, 5 pontos de tropas, castelo até o nível 5
+  e adversários imperadores com heróis no nível 50 (100 no original). A vitória dá 30 de experiência a mais.
+- **Herói emprestado.** Do nível 4 ao 50, com os pontos para gastar na partida e uma magia a cada quatro níveis.
+- **Tempo que muda.** Chuva e noite vão e vêm, de um a dois minutos e meio cada.
+- **Mapas sorteados.** Usam os blocos do jogo com um gerador próprio; a mesma receita e a mesma semente dão o mesmo
+  mapa.
 
 ## Campanha
 
@@ -115,14 +187,13 @@ lugares, ações, textos, itens e condições vêm dos arquivos do jogo ([FORMAT
 - **Séquito.** Quem cai em batalha não volta. Depois de uma vitória, até 12 sobreviventes podem ser
   chamados para ele.
 - **Herói inimigo sem nível no arquivo:** nível do jogador + dificuldade − 1.
-- **Itens.** Espaços: arma, armadura, manto, escudo, cabeça, estandarte, botas, 2 anéis e 2 amuletos, e uma
-  mochila de 30. O motor não tem as habilidades de herói do original, então cada poder vira o bônus mais
+- **Itens.** Os mesmos lugares da batalha e uma mochila de 30, que fica em casa: na luta o herói leva o que está
+  em uso e volta com o que achar. O motor não tem as habilidades de herói do original, então cada poder vira o bônus mais
   parecido ([`Gear.kt`](../core/src/main/kotlin/io/github/ald3b4r4n/etheria/core/campaign/Gear.kt)).
 - Lojas e tavernas mudam a cada dia, e recarregar a campanha não muda a sorte.
 - Os vizinhos de lugares já visitados aparecem no mapa quando a história anda.
 - Desistir conta como derrota, mas o séquito volta. Numa emboscada é possível voltar atrás.
 - **Reforços do cenário.** Os que vêm de tempos em tempos param enquanto o lado tiver 60 tropas ou 6 construtores.
-- Os mapas aleatórios usam os blocos do jogo com um gerador próprio.
 
 **Trapaças**
 
@@ -141,7 +212,8 @@ lugares, ações, textos, itens e condições vêm dos arquivos do jogo ([FORMAT
 
 ## Diferenças conhecidas
 
-- Não há jogo em rede.
+- Não há jogo em rede nem editor de mapas.
+- Faltam as classes, as habilidades e as outras magias do herói original.
 - Magias, efeitos especiais e a inteligência da máquina são implementações próprias. Fogo, raios, explosões e
   magias são calculados na placa de vídeo ([`fx.frag`](../engine/shaders/fx.frag)); a opção **Efeitos** volta aos
   desenhos do jogo onde eles existem.

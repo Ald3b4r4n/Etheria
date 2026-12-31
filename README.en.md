@@ -73,7 +73,13 @@ items, quests and story. The campaign narration stays in English, as in your cop
   ambushes, a retinue, mercenaries, items, blessings, shops and your standing with the 16 races. You watch your
   hero travel the map, on foot or by ship. Three campaigns can be kept, at four difficulty levels. Text and
   narration come from your copy of the game.
-- **Skirmish** on the game's maps, with up to 8 sides, teams, 17 races and several AI levels.
+- **Videos** from the original game: the logo, the opening and the eight episodes, with subtitles in three
+  languages.
+- **Tutorial** from the original game, from the first mine to victory, adapted to touch.
+- **Skirmish** on the game's maps or on random ones, with up to 8 sides, teams, 17 races, six AI levels and 12
+  victory conditions.
+- **Quests, shops, lairs and chests** in battle, with the game's 225 items, sets and potions. What the hero
+  carries is kept for the next battle.
 - **Demon Hunters**, a race born in Etheria: 7 troops, 7 buildings, a tower, voices in three languages and
   Antonius Ravel, from the game Mistress of Blood, as their hero.
 - **Remade heroes** in high resolution for all 17 races, in portraits and in battle. The originals are one tap
@@ -81,7 +87,8 @@ items, quests and story. The campaign narration stays in English, as in your cop
 - **Lore** for every people, in three languages, and the original game's timeline.
 - **Economy and base**: the four resources, mines, conversion, building, castle levels, towers, walls and each
   race's research.
-- **Army**: troops of every race, with stats read from your files, experience, spells and groups.
+- **Army**: troops of every race, with stats read from your files, experience, spells, groups, formations,
+  stances, guarding and continuous production.
 - **A hero who carries over from one battle to the next**, with levels, attributes, a class and one of the
   original game's 90 portraits.
 - **18 spells**, each with its own look.
@@ -93,9 +100,8 @@ items, quests and story. The campaign narration stays in English, as in your cop
 
 ## What is missing
 
-- The videos and hero skills of the original campaign; the differences are in
-  [docs/REGRAS.md](docs/REGRAS.md#campanha) (in Portuguese).
-- Network play.
+- The original's 28 hero classes, their skills and the other 112 spells.
+- Network play and a map editor.
 - Behaviour identical to the original: combat formulas, spells and the AI were written for this engine. The
   differences are in [docs/REGRAS.md](docs/REGRAS.md).
 
@@ -124,6 +130,8 @@ The world is drawn at 1:1 and upscaled on the graphics card to your screen's res
 | Jump to another region | click or drag on the minimap | tap or drag on the minimap |
 | Send troops through the minimap | right-click on it | Move or Attack, then tap it |
 | Zoom | wheel | pinch |
+| Hero's bag and potions | I, H and M | buttons above the minimap |
+| Keep training | right-click the troop in the grid | spiral button, then the troop |
 | Hero, idle builder, army | F1, F2, F3 | on-screen buttons |
 | Show the hero's command radius | R | ring button |
 | Convert everything in the radius | Ctrl+C | Convert button |

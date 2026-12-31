@@ -119,8 +119,14 @@ void Game::nextLine(bool skip)
 	lineAt_ = real_;
 	if (!skip && ++line_ < scenes_[0].lines.size()) return;
 	line_ = 0;
+	const int flag = scenes_[0].flag;
 	scenes_.erase(scenes_.begin());
 	if (scenes_.empty()) panel_ = kNoPanel;
+	if (flag >= 0) {
+		Cmd c;
+		c.type = CmdType::Flag, c.arg = flag;
+		issue(c);
+	}
 }
 
 void Game::panelScene()
@@ -173,7 +179,12 @@ std::string Game::goalText() const
 	case Goal::Fortress: return tr("Depois do prazo, perde quem ficar sem castelo", "After the deadline, whoever has no keep loses", "Tras el plazo, pierde quien se quede sin castillo");
 	case Goal::RazeFest: return tr("Vence quem destruir mais construções até o fim do tempo", "Whoever razes the most buildings before time runs out wins", "Gana quien destruya más construcciones antes de que acabe el tiempo");
 	case Goal::SlugFest: return tr("Vence quem matar mais tropas até o fim do tempo", "Whoever kills the most troops before time runs out wins", "Gana quien mate más tropas antes de que acabe el tiempo");
-	case Goal::King: return tr("Vence quem tiver primeiro um castelo de nível 5", "The first to own a level 5 keep wins", "Gana el primero que tenga un castillo de nivel 5");
+	case Goal::King: return fmt(tr("Vence quem tiver primeiro um castelo de nível %d", "The first to own a level %d keep wins", "Gana el primero que tenga un castillo de nivel %d"), world.options().maxKeep + 1);
+	case Goal::Merchants: return fmt(tr("Vence quem juntar primeiro %d de cada recurso", "The first to gather %d of every resource wins", "Gana el primero que reúna %d de cada recurso"), int(world.options().target));
+	case Goal::Horde:
+		return world.players[size_t(me)].team ? tr("Todos os lados se uniram contra a horda: destrua as construções dela", "Every side has united against the horde: destroy its buildings", "Todos los bandos se unieron contra la horda: destruye sus construcciones")
+											  : tr("Você é a horda: destrua as construções de todos os lados, unidos contra você", "You are the horde: destroy the buildings of every side united against you", "Eres la horda: destruye las construcciones de todos los bandos unidos contra ti");
+	case Goal::Titans: return tr("Destrua as construções de todos os inimigos. Cada lado tem um titã, e os heróis deles estão no nível mais alto", "Destroy every enemy's buildings. Each side has a titan, and their heroes are at the highest level", "Destruye las construcciones de todos los enemigos. Cada bando tiene un titán y sus héroes están en el nivel más alto");
 	default: return world.script.castles ? tr("Destrua as construções de todos os inimigos", "Destroy every enemy's buildings", "Destruye las construcciones de todos los enemigos") : tr("Derrote todas as tropas inimigas", "Defeat every enemy troop", "Derrota a todas las tropas enemigas");
 	}
 }
@@ -225,6 +236,7 @@ void Game::drawClock()
 {
 	const Script &s = world.script;
 	const bool race = s.goal == Goal::RazeFest || s.goal == Goal::SlugFest;
+	if (!lesson_.empty()) return;
 	const int end = s.clockEnd ? s.clockEnd : s.deadline && world.now < s.deadline ? s.deadline : 0;
 	float y = (s_.touch ? 74 : 58) * S;
 	const float z = (s_.touch ? 34 : 28) * S, W = float(r_.width());
@@ -238,6 +250,7 @@ void Game::drawClock()
 		const int left = std::max(0, end - world.now) / kTicksPerSecond;
 		box(fmt("%d:%02d", left / 60, left % 60), left < 60 && int(real_ * 2) % 2 ? rgb(0xFF6A4A) : kPale);
 	}
+	if (s.goal == Goal::Merchants) box(fmt(tr("Menor recurso: %d / %d", "Lowest resource: %d / %d", "Recurso más bajo: %d / %d"), world.goodsOf(me), int(s.options.target)), rgb(0xFFE080));
 	if (s.counterOn) {
 		int goal = 0;
 		for (const MapTrigger &t : s.triggers)

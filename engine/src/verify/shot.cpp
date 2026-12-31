@@ -11,6 +11,132 @@
 #define SDL_MAIN_HANDLED
 #include <SDL.h>
 
+/// Joga o tutorial sozinho, fazendo o que cada instrução pede, até a instrução `until`. Devolve em quantas chegou.
+static int playTutor(Game &g, int until, const std::function<void(int)> &told)
+{
+	using namespace trig;
+	World &w = g.world;
+	auto key = [&](SDL_Keycode k) {
+		SDL_Event e {};
+		e.type = SDL_KEYDOWN, e.key.keysym.sym = k;
+		g.event(e), g.frame(0.02);
+	};
+	auto mine = [&](Code c, bool building, int most) {
+		std::vector<EntId> out;
+		for (int i : w.alive)
+			if (const Ent &e = w.ents[size_t(i)]; e.owner == g.me && !e.hidden && (e.kind == Kind::Building) == building && (!c || w.codeOf(e) == c) && int(out.size()) < most) out.push_back(e.id);
+		return out;
+	};
+	auto order = [&](const std::vector<EntId> &ids, Act act, EntId target, int x, int y) {
+		Cmd c;
+		c.ids = ids, c.order.act = act, c.order.target = target, c.order.x = i16(x), c.order.y = i16(y);
+		g.issue(c);
+	};
+	std::vector<std::pair<std::string, size_t>> plan; // na ordem das instruções, que não é a dos gatilhos
+	for (size_t i = 0; i < w.script.triggers.size(); i++) {
+		std::string key = i == 9 ? "NewTut04z" : "z";
+		for (const MapEffect &e : w.script.triggers[i].effects)
+			if (e.text.rfind("NewTut", 0) == 0) key = e.text;
+		plan.emplace_back(key, i);
+	}
+	std::sort(plan.begin(), plan.end());
+	int last = -1, step = 0;
+	for (int turn = 0; turn < 6000 && !g.over(); turn++) {
+		g.frame(0.25);
+		if (g.busy()) { // uma cena: passa adiante
+			key(SDLK_ESCAPE);
+			continue;
+		}
+		const Script &s = w.script;
+		size_t at = s.triggers.size();
+		for (const auto &[key, i] : plan) {
+			const MapTrigger &t = s.triggers[i];
+			if (s.state[i].over || (s.flags & t.needs) != t.needs || t.cond == cTime) continue;
+			at = i;
+			break;
+		}
+		if (at == s.triggers.size()) continue;
+		if (int(at) != last) last = int(at), step = turn, told(int(at));
+		if (int(at) >= until) return int(at);
+		if (turn - step > 1200) {
+			printf("parou no gatilho %d (condicao %d)\n", int(at), s.triggers[at].cond);
+			for (int i : w.alive)
+				if (const Ent &e = w.ents[size_t(i)]; e.owner == g.me) printf("  %s em %d,%d vida %d/%d pronto %d ordem %d fila %d\n", w.codeOf(e).str().c_str(), e.cx, e.cy, e.hp, e.maxHp, e.built, int(e.order.act), int(e.items.size()));
+			if (const MapTrigger &t = s.triggers[at]; t.cond == cBuild) { // onde caberia
+				int room = 0, seen = 0;
+				for (int y = 0; y < w.h; y++)
+					for (int x = 0; x < w.w; x++) seen += w.fits(t.code, x, y, g.me), room += w.fits(t.code, x, y, -1);
+				printf("  lugares para %s: %d no mapa, %d no que ja foi visto\n", t.code.str().c_str(), room, seen);
+			}
+			return int(at);
+		}
+		if ((turn - step) % 20 != 2) continue; // uma ação a cada cinco segundos de jogo
+		const MapTrigger &t = s.triggers[at];
+		const Code code = t.arg == -1 ? Code() : t.code;
+		const int need = std::max<int>(1, t.amount);
+		Player &p = w.players[size_t(g.me)];
+		const Ent *hero = w.get(p.hero);
+		if (!hero) return puts("sem heroi"), int(at);
+		const std::vector<EntId> all = mine({}, false, 40);
+		if (t.cond == cPickUnits) g.select(!code && need == 1 ? std::vector<EntId> { p.hero } : mine(code, false, need));
+		else if (t.cond == cUnitAt || t.cond == cHeroAt) g.select(all), order(all, Act::Move, 0, t.x, t.y);
+		else if (t.cond == cConverting || t.cond == cConverted) {
+			int far = 1 << 30;
+			EntId best = 0;
+			for (int i : w.alive)
+				if (const Ent &e = w.ents[size_t(i)]; e.kind == Kind::Building && w.convertible(g.me, e) && w.distance(*hero, e) < far) far = w.distance(*hero, e), best = e.id;
+			if (hero->order.act != Act::Convert) order({ p.hero }, Act::Convert, best, 0, 0);
+		} else if (t.cond == cPickBuilding) g.select(mine(code, true, 1));
+		else if (t.cond == cDialog && t.arg == 31) g.select(at >= 25 ? mine("ADBX", false, 1) : std::vector<EntId> { p.hero }), g.showBuild(), g.frame(0.25);
+		else if (t.cond == cDialog) g.select(mine({}, true, 1));
+		else if (t.cond == cBuild && !mine(code, true, 1).empty()) continue; // ainda em obra
+		else if (t.cond == cBuild && code.str()[1] == 'K' && code.str()[3] != '0') {
+			Cmd c;
+			c.type = CmdType::Produce, c.code = code, c.ids = mine("BKD0", true, 1);
+			g.issue(c);
+		} else if (t.cond == cBuild) {
+			const std::vector<EntId> smith = mine("ADBX", false, 1);
+			const EntId who = smith.empty() ? p.hero : smith[0];
+			const Ent &b = *w.get(who);
+			Code missing;
+			if (b.order.act == Act::Build) continue;
+			if (const Why y = w.canBuild(g.me, code, &missing); y != Why::Ok) printf("  %s: motivo %d, falta %s; ouro %d metal %d pedra %d cristal %d\n", code.str().c_str(), int(y), missing.str().c_str(), p.res[0], p.res[1], p.res[2], p.res[3]);
+			for (int r = 6; r < 30; r += 2) {
+				bool done = false;
+				for (int k = 0; k < 16 && !done; k++) {
+					const int x = hero->cx + int(std::lround(std::cos(k * 0.3927) * r)), y = hero->cy + int(std::lround(std::sin(k * 0.3927) * r));
+					if (!w.fits(code, x, y, g.me)) continue;
+					Cmd c;
+					c.ids = { who }, c.order.act = Act::Build, c.order.code = code, c.order.x = i16(x), c.order.y = i16(y);
+					g.issue(c), done = true;
+					printf("  obra de %s em %d,%d; heroi em %d,%d ordem %d; ouro %d metal %d pedra %d cristal %d; motivo %d\n", code.str().c_str(), x, y, hero->cx, hero->cy, int(b.order.act), p.res[0], p.res[1], p.res[2], p.res[3], int(w.canBuild(g.me, code)));
+				}
+				if (done) break;
+			}
+		} else if (t.cond == cMake) {
+			for (int i : w.alive)
+				if (const Ent &e = w.ents[size_t(i)]; e.kind == Kind::Building && e.owner == g.me && e.built && int(e.items.size()) < need)
+					for (const ProductItem &it : w.menuOf(e))
+						if (it.code == code) {
+							Cmd c;
+							c.type = CmdType::Produce, c.code = code, c.ids = { e.id };
+							Code missing;
+							if (const Why y = w.canMake(g.me, e, code, &missing); y != Why::Ok) printf("  %s: motivo %d, falta %s; exercito %d de %d\n", code.str().c_str(), int(y), missing.str().c_str(), p.armies, p.limit);
+							g.issue(c);
+						}
+		} else if (t.cond == cKillUnit) {
+			int far = 1 << 30;
+			EntId best = 0;
+			for (int i : w.alive)
+				if (const Ent &e = w.ents[size_t(i)]; e.kind == Kind::Unit && e.owner != g.me && w.codeOf(e) == code && w.distance(*hero, e) < far) far = w.distance(*hero, e), best = e.id;
+			if (const Ent *e = w.get(best)) order(all, Act::AttackMove, 0, e->cx, e->cy);
+		}
+	}
+	const Ent *hero = w.get(w.players[size_t(g.me)].hero);
+	printf("%.1f s, vencedor %d, aberto %d, tropas %d, heroi em %d,%d\n", w.now / 20.0, w.winner, g.busy(), int(mine({}, false, 99).size()), hero ? hero->cx : -1, hero ? hero->cy : -1);
+	return g.over() && w.winner == g.me ? 1000 : last;
+}
+
 int main(int argc, char **argv)
 {
 	SDL_SetMainReady();
@@ -79,6 +205,25 @@ int main(int argc, char **argv)
 		c.type = CmdType::Cheat, c.arg = chSpawn, c.code = Code(s.substr(0, 4)), c.x = w.players[0].startX + dx, c.y = w.players[0].startY + dy, c.order.arg = u8(n);
 		w.command(c);
 	}
+	Player &one = w.players[0];
+	for (const std::string &s : split(a.str("place"), ",")) { // CODIGO:dx:dy, uma construção de ninguém perto do começo
+		int dx = 0, dy = 0;
+		sscanf(s.c_str() + 4, ":%d:%d", &dx, &dy);
+		if (Ent *b = w.spawnBuilding(Code(s.substr(0, 4)), kNeutral, one.startX + dx, one.startY + dy, true); b && w.build(*b).shop)
+			for (const ItemDef &i : w.loot().items)
+				if (i.value > 40 && b->goods.size() < size_t(kMaxGoods)) b->goods.push_back(i16(i.id));
+	}
+	for (const std::string &s : split(a.str("chest"), ",")) { // dx:dy
+		int dx = 0, dy = 0;
+		sscanf(s.c_str(), "%d:%d", &dx, &dy);
+		w.chests.push_back({ i16(one.startX + dx), i16(one.startY + dy), { 1 } });
+	}
+	{
+		size_t n = 0;
+		for (const std::string &s : split(a.str("worn"), ",")) one.heroSetup.pack.worn[n++ % kWorn] = i16(atoi(s.c_str()));
+		n = 0;
+		for (const std::string &s : split(a.str("bag"), ",")) one.heroSetup.pack.bag[n++ % kBag] = i16(atoi(s.c_str()));
+	}
 	if (a.num("reveal", 0)) {
 		Cmd c;
 		c.type = CmdType::Cheat, c.arg = chReveal, w.command(c);
@@ -94,6 +239,22 @@ int main(int argc, char **argv)
 		Ent &e = w.ents[size_t(i)];
 		if (int k = a.num("hurt", 0); k && e.kind == Kind::Building) e.hp = std::max(1, e.maxHp * k / 100);
 		if (a.num("burn", 0) && e.kind == Kind::Unit) e.until[stBurning] = w.now + 100000;
+	}
+	if (int until = a.num("tutor", 0)) {
+		const int at = playTutor(g, until, [&](int n) { printf("%5.1f s gatilho %d\n", w.now / 20.0, n); });
+		printf("tutorial: %s\n", at >= 1000 ? "terminou" : fmt("parou em %d", at).c_str());
+		if (at < 1000 && at < until) shoot(out), r.shutdown(), exit(1);
+		for (int i = 0; i < 40; i++) g.frame(0.02), SDL_Delay(4);
+	}
+	if (const std::string to = a.str("visit"); !to.empty()) { // o herói vai até a construção mais perto com este código
+		Cmd c;
+		int far = 1 << 30;
+		for (int i : w.alive)
+			if (const Ent &e = w.ents[size_t(i)]; e.kind == Kind::Building && w.codeOf(e) == Code(to) && w.distance(*w.get(one.hero), e) < far) far = w.distance(*w.get(one.hero), e), c.order.target = e.id;
+		c.ids = { one.hero }, c.order.act = Act::Visit;
+		if (const Ent *e = w.get(c.order.target)) const_cast<Ent *>(e)->carry = i16(a.num("quest", 0));
+		g.issue(c);
+		for (int k = 0; k < 3000 && !g.busy(); k++) g.frame(0.05);
 	}
 	std::vector<EntId> pick;
 	std::string sel = a.str("sel");
@@ -125,7 +286,7 @@ int main(int argc, char **argv)
 		g.event(e);
 	}
 	if (a.num("mode", 0)) g.hold(a.num("mode"), Code(a.str("item", "BABA")), a.num("turn", 0), a.num("from", -1) < 0 ? -1 : int(w.at(w.players[0].startX, w.players[0].startY)) + a.num("from"));
-	g.openPanel(a.num("panel", 0));
+	if (a.num("panel", 0)) g.openPanel(a.num("panel", 0));
 	for (int i = 0; i < 12; i++) g.frame(0.02), SDL_Delay(5);
 	for (const std::string &s : split(a.str("click"), ",")) { // toques do mouse, "x:y", com o botão direito, "!x:y", arrastando, "x:y>x:y", e a roda, "+x:y" ou "-x:y"
 		const bool wheel = s[0] == '+' || s[0] == '-', right = s[0] == '!';

@@ -68,6 +68,16 @@ bool World::holds(MapTrigger &t, Script::State &s, int &doer)
 	case cRazeOf: return counted(t.cond, u32(t.arg == kSideWild ? kWild : t.arg) + 1);
 	case cSideOut: return t.arg >= 0 && t.arg < kMaxPlayers && players[size_t(t.arg)].ctl != Ctl::Closed && players[size_t(t.arg)].defeated;
 	case cCounter: return script.counter >= t.amount;
+	case cPickUnits:
+	case cPickBuilding:
+	case cDialog: { // o que a pessoa tem na tela agora
+		int n = 0;
+		for (const Script::Tally &p : script.picked)
+			if (p.what == t.cond && (t.cond == cDialog ? p.n == t.arg : !code || p.key == code)) n += t.cond == cPickUnits ? p.n : need;
+		return n >= need;
+	}
+	case cConverting:
+	case cConverted: return counted(t.cond, code);
 	case cHeroDead:
 		for (int i = 0; i < kMaxPlayers; i++)
 			if ((any || i == t.side) && players[size_t(i)].heroFell) {
@@ -92,7 +102,7 @@ void World::runScript()
 		int doer = 0;
 		if (s.over || now < s.rest || (script.flags & t.needs) != t.needs || !holds(t, s, doer)) continue;
 		if (t.cond == cTime) s.next = now + secs(t.every);
-		else if (t.cond >= cBuild && t.cond <= cRazeOf) s.next += std::max<int>(1, t.amount);
+		else if ((t.cond >= cBuild && t.cond <= cRazeOf) || t.cond == cConverting || t.cond == cConverted) s.next += std::max<int>(1, t.amount);
 		else s.rest = now + secs(5); // quem fica parado no lugar não dispara a cada instante
 		if (s.times < 0xFFFF) s.times++;
 		if (t.repeat && s.times >= t.repeat) s.over = 1;
@@ -161,7 +171,11 @@ void World::apply(size_t trigger, size_t effect, int doer)
 		break;
 	case eBlast: say(Ev::Blast, e.p3); break;
 	case eSound: say(Ev::Sound, arg); break;
-	case eScene: say(Ev::Scene, arg); break;
+	case eScene:
+	case eTell:
+	case eTellFlag: // a marca só vale quando a pessoa fecha o texto (CmdType::Flag)
+	case eTellPanel: say(Ev::Scene, arg); break;
+	case eArrow: script.arrowX = e.x, script.arrowY = e.y; break;
 	case eRain: script.rain = e.p1 <= 0 ? 0 : e.p1 >= 2 ? kForever : std::max(script.rain, now + secs(10)); break;
 	case eDay: script.night = e.p3 ? 0 : e.p1 > 0 ? now + secs(e.p1) : kForever; break;
 	case eReveal:
@@ -238,6 +252,19 @@ void World::checkVictory()
 	}
 	const Goal g = script.goal;
 	const bool late = script.deadline && now >= script.deadline;
+	if (options().aiQuits && script.triggers.empty() && now > secs(300)) {
+		// A máquina sem saída se rende: sem herói, general, construtor ou prédio que treine alguém.
+		std::array<int, kMaxPlayers> hope {}, men {};
+		for (int i : alive) {
+			const Ent &e = ents[size_t(i)];
+			if (e.owner >= kNeutral) continue;
+			if (e.kind == Kind::Unit) men[e.owner]++, hope[e.owner] += e.hero || unit(e).general || (unit(e).abilities & kBuilder);
+			else if (e.built || !e.guests.empty())
+				for (const ProductItem &m : menuOf(e)) hope[e.owner] += m.kind == kItemUnit;
+		}
+		for (int i = 0; i < kMaxPlayers; i++)
+			if (Player &p = players[size_t(i)]; p.ctl == Ctl::Ai && !p.defeated && !p.asleep && !hope[size_t(i)] && men[size_t(i)] < 5) house[size_t(i)] = army[size_t(i)] = false;
+	}
 	bool someone = false;
 	for (int i = 0; i < kMaxPlayers; i++) {
 		Player &p = players[size_t(i)];
@@ -256,7 +283,10 @@ void World::checkVictory()
 	}
 	if (g == Goal::King)
 		for (int i = 0; i < kMaxPlayers; i++)
-			if (!players[size_t(i)].defeated && players[size_t(i)].keepLevel >= 4) return triumph(i);
+			if (!players[size_t(i)].defeated && players[size_t(i)].keepLevel >= std::min<int>(4, options().maxKeep)) return triumph(i);
+	if (g == Goal::Merchants)
+		for (int i = 0; i < kMaxPlayers; i++)
+			if (!players[size_t(i)].defeated && goodsOf(i) >= options().target) return triumph(i);
 	if (late && (g == Goal::RazeFest || g == Goal::SlugFest)) {
 		// Soma por time; empate estende o prazo.
 		int best = -1, score = -1;

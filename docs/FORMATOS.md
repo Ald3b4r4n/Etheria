@@ -94,6 +94,8 @@ Sequência de blocos: nome de 4 letras, `u32` tamanho (contando os 8 bytes do ca
 | `FTRH` | enfeite ou obstáculo: código, posição em pixels em `10` e `14` |
 | `BLDH` | construção já colocada: código, posição em `10` e `14`, lado em `64` |
 | `ARMH` | tropa já colocada: código, posição em `08` e `0C`, lado em `94` |
+| `ITMH` | baú: posição em `10` e `14` |
+| `EFFH` | efeito preso ao mapa: nome nos 20 primeiros bytes, posição em `14` e `18` |
 | `EVSH` | gatilhos do cenário (abaixo) |
 
 O lado 6 é o dos animais e das construções sem dono.
@@ -120,11 +122,31 @@ As condições e os efeitos conhecidos são os `enum` `Cond` e `Effect` de
 | --- | --- |
 | `English/Campaign.xcr` | lugares, ações, emboscadas, mapas, bênçãos e dicas, em XML |
 | `English/Items.xcr` | itens e conjuntos (`Items.xml`) |
+| `English/Quest.xcr` | missões dos santuários (`Bmsh.dat`) e dos mausoléus (`Bzma.dat`), com os textos em `Quest.cfg` |
+| `Video/*.bik` | logotipo, abertura e os oito episódios |
 | `English/Mercenaries.xcr` | bandos de mercenários (`Mercenaries.xml`) |
 | `English/Campaign/*.xml` | cenas: textos, tempo de cada um e o arquivo da narração |
 | `NamingSets/*.nam` | regras para sortear nomes |
 | `RandomData.xcr` | blocos de 3 × 3 ladrilhos dos mapas aleatórios |
 | `Assets/Heroes/Portraits.xcr` | 90 retratos de herói, de `Portrait00.bmp` a `Portrait89.bmp` |
+
+**`Bmsh.dat` e `Bzma.dat`**: quantidade (`u16`) em `06`, um byte por missão a partir de `08` (0 = desligada) e, a
+partir de `D0`, registros de 102 bytes:
+
+| Posição | Conteúdo |
+| --- | --- |
+| `00` `02` | prazo e descanso, em segundos |
+| `04` `09` | código do retrato e lista de nomes de quem oferece |
+| `0A` `0C` `0E` | tipo, quantidade e código da tropa, construção ou recurso |
+| `1E` a `22` | quais prêmios valem: recursos, líder, tropas, pesquisa e item |
+| `24` | ouro, metal, cristal e pedra |
+| `2C` `32` | código e experiência do líder |
+| `34` `36` `3C` `3E` | tropas: quantas, código, experiência, se têm nome e de qual lista |
+| `40` `4E` | código da pesquisa e número do item |
+
+Os tipos são trazer recursos (0), matar (1), destruir (2), converter (3), matar um herói (5), matar uma tropa (6),
+destruir uma construção (7) e ter uma construção (9). Os textos se chamam `[BMSH_nnn_NEWQ]`, com `NAME`, `NEWQ`,
+`INST`, `CONT`, `CMPL` e `REPT` no fim.
 
 O XML do jogo não é bem formado (marcas sem barra ou sem fechamento, fechamentos com espaço, como
 `</ Action >`, e texto fora de lugar), por isso há um leitor tolerante em [`LooseXml.kt`](../core/src/main/kotlin/io/github/ald3b4r4n/etheria/core/campaign/LooseXml.kt).
@@ -133,6 +155,11 @@ O aplicativo e o motor conversam por dois arquivos de texto: `match.ini`, com a 
 `result.ini`, com o que aconteceu. Na campanha os dois levam a mesma marca (`campanha:ação:semente`), e um
 resultado com outra marca é ignorado. O retrato escolhido vai em `portrait` (−1 é o da raça), no `match.ini`, no
 `hero.ini` e, como `hero.portrait`, no arquivo da campanha.
+
+Os itens vão nos três em `worn` (11 números, na ordem dos lugares), `bag` (12) e `potions` (vida e mana), com o
+prefixo `hero.` quando o herói vem no `match.ini`. O tutorial é uma batalha com a marca `tutorial`. No lugar do
+arquivo do mapa pode vir a receita de um mapa sorteado:
+`random:tamanho,terreno,templos,feras,recursos,jogadores,semente,lugares`.
 
 Na primeira abertura de cada versão o motor tira da cópia do jogador o que o aplicativo mostra e guarda no cache,
 nunca no pacote. Para a campanha são `campaign/` (mapa-múndi, itens e as folhas `walk_<raça>.png` e
@@ -152,6 +179,13 @@ vale mais.
 
 **`gametext.tsv`**: a tradução dos textos do jogo. Cada linha tem a marca do texto em inglês (um número de 64 bits,
 nunca o texto) e a versão em português e em espanhol. Assim nenhum texto do original é distribuído.
+
+## BIK: vídeos
+
+Os vídeos são Bink, revisão `i` (`BIKi`): 640 × 320 (o logotipo, 640 × 480), 15 quadros por segundo e uma
+faixa de som. O decodificador é nosso, em Kotlin puro
+([`core/.../video`](../core/src/main/kotlin/io/github/ald3b4r4n/etheria/core/video)), e lê o arquivo direto da cópia
+do jogador. A narração e o tempo das legendas vêm da cena de mesmo nome em `English/Campaign`.
 
 ## TER e FEA: terreno e enfeites
 

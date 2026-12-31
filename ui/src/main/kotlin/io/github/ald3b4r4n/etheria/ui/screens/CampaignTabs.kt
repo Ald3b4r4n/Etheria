@@ -33,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.ald3b4r4n.etheria.core.Catalog
+import io.github.ald3b4r4n.etheria.core.Pack
 import io.github.ald3b4r4n.etheria.core.campaign.Band
 import io.github.ald3b4r4n.etheria.core.campaign.Campaign
 import io.github.ald3b4r4n.etheria.core.campaign.CampaignState
@@ -109,13 +110,14 @@ fun HeroTab(host: CampaignHost, c: Campaign, catalog: Catalog, s: CampaignState,
         else ItemRow(catalog, worn) { looking = it }
         val total = bonusList(Gear.total(c.data, s))
         if (total.isNotEmpty()) Text(total.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+        Muted(potionsText(h.pack))
         c.data.sets.filter { set -> set.items.isNotEmpty() && set.items.any { c.owns(s, it) } }.forEach { set ->
             val have = set.items.count { c.owns(s, it) }
             Muted("${set.name}: $have/${set.items.size}" + if (set.items.all { it in s.worn }) " · ${powersText(set.powers)}" else "")
         }
         SectionTitle(tr("Mochila: ${s.pack.size} de ${Campaign.PACK}", "Mochila: ${s.pack.size} de ${Campaign.PACK}", "Pack: ${s.pack.size} of ${Campaign.PACK}"))
         val pack = s.pack.mapNotNull { c.data.items[it] }
-        if (pack.isEmpty()) Muted(tr("Vazia. Itens vêm de recompensas e mercadores.", "Vacía. Los objetos vienen de recompensas y mercaderes.", "Empty. Items come from rewards and merchants."))
+        if (pack.isEmpty()) Muted(tr("Vazia. Itens vêm de recompensas, mercadores e do que se acha nas batalhas.", "Vacía. Los objetos vienen de recompensas, mercaderes y de lo que se halla en las batallas.", "Empty. Items come from rewards, merchants and what you find in battle."))
         else ItemRow(catalog, pack) { looking = it }
         if (s.blessings.isNotEmpty()) {
             SectionTitle(tr("Conquistas", "Logros", "Boons"))
@@ -125,14 +127,10 @@ fun HeroTab(host: CampaignHost, c: Campaign, catalog: Catalog, s: CampaignState,
     }
     looking?.let { i ->
         val on = i.id in s.worn
-        FullDialog({ looking = null }, 460.dp) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                ItemHeader(catalog, i)
-                if (i.description.isNotEmpty()) Text(i.description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (!on) OutlineButton(tr("Largar", "Tirar", "Drop"), { host.update { r, now -> r.drop(now, i.id) }; looking = null })
-                    OutlineButton(if (on) tr("Tirar", "Quitar", "Take off") else tr("Usar", "Usar", "Wear"), { host.update { r, now -> if (on) r.unwear(now, i.id) else r.wear(now, i.id) }; looking = null }, Modifier.weight(1f))
-                }
+        ItemDialog(catalog, i, { looking = null }) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (!on) OutlineButton(tr("Largar", "Tirar", "Drop"), { host.update { r, now -> r.drop(now, i.id) }; looking = null })
+                OutlineButton(if (on) tr("Tirar", "Quitar", "Take off") else tr("Usar", "Usar", "Wear"), { host.update { r, now -> if (on) r.unwear(now, i.id) else r.wear(now, i.id) }; looking = null }, Modifier.weight(1f))
             }
         }
     }
@@ -151,9 +149,23 @@ fun ItemHeader(catalog: Catalog, i: Item) {
     }
 }
 
+/** O item por inteiro, com o que se pode fazer com ele embaixo. */
+@Composable
+fun ItemDialog(catalog: Catalog, i: Item, onDismiss: () -> Unit, actions: @Composable () -> Unit = {}) {
+    FullDialog(onDismiss, 460.dp) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            ItemHeader(catalog, i)
+            if (i.description.isNotEmpty()) Text(i.description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            actions()
+        }
+    }
+}
+
+fun potionsText(p: Pack): String = p.ready.let { (life, mana) -> tr("Poções para a próxima batalha: $life de vida e $mana de mana", "Pociones para la próxima batalla: $life de vida y $mana de maná", "Potions for the next battle: $life healing and $mana mana") }
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ItemRow(catalog: Catalog, items: List<Item>, onClick: (Item) -> Unit) {
+fun ItemRow(catalog: Catalog, items: List<Item>, onClick: (Item) -> Unit) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { items.forEach { i -> ItemArt(catalog, i, 92.dp, Modifier.clickable { onClick(i) }) } }
 }
 

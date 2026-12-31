@@ -14,6 +14,7 @@ import io.github.ald3b4r4n.etheria.core.campaign.Episode
 import io.github.ald3b4r4n.etheria.core.campaign.Outcome
 import io.github.ald3b4r4n.etheria.core.campaign.Pending
 import io.github.ald3b4r4n.etheria.core.campaign.Road
+import io.github.ald3b4r4n.etheria.core.video.Movie
 import kotlin.random.Random
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -213,7 +214,11 @@ class CampaignHost(private val app: AppState, private val scope: CoroutineScope)
         if (next != null) play(next.episode)
     }
 
+    /** A cena da história: o vídeo dela ou, se a pasta Video não veio na cópia, o texto com a narração. */
     fun play(episode: String) {
+        val game = (app.platform.dataState.value as? DataState.Ready)?.game ?: return
+        val movie = Movie.of(game, episode.substringBeforeLast('.'))
+        if (movie != null) return app.watch(listOf(movie))
         _episode.value = _rules.value?.data?.episode(episode)
         app.platform.playVoice(_episode.value?.voice)
     }

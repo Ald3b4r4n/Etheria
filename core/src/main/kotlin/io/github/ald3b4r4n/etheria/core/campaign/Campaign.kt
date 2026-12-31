@@ -6,6 +6,7 @@ import io.github.ald3b4r4n.etheria.core.IniFile
 import io.github.ald3b4r4n.etheria.core.Level
 import io.github.ald3b4r4n.etheria.core.Magic
 import io.github.ald3b4r4n.etheria.core.MapSeat
+import io.github.ald3b4r4n.etheria.core.Pack
 import java.util.zip.CRC32
 import kotlin.random.Random
 
@@ -349,14 +350,8 @@ class Campaign(val data: CampaignData, private val catalog: Catalog) {
             ini.set("$p.hero", f.heroLevel)
             ini.set("$p.heroname", f.heroName)
         }
-        val h = s.hero
-        ini.set("hero.name", h.name)
-        ini.set("hero.level", h.level)
-        ini.set("hero.xp", h.xp)
-        ini.set("hero.points", h.points)
-        h.attributes.forEachIndexed { i, v -> ini.set("hero.attr$i", v) }
-        ini.set("hero.spells", Magic.encode(h.spells))
-        ini.set("hero.bonus", Gear.total(data, s).joinToString(","))
+        s.hero.copy(pack = Pack(Gear.places(data, s.worn), potions = s.hero.pack.potions)).write(ini, "hero.")
+        ini.set("hero.bonus", Gear.blessings(data, s).joinToString(","))
         ini.save()
         return s.copy(crowns = maxOf(0, s.crowns - plan.deed.entry), pending = pending, veterans = emptyList())
     }
@@ -379,13 +374,28 @@ class Campaign(val data: CampaignData, private val catalog: Catalog) {
         val h = s.hero.copy(
             level = result.int("hero.level", s.hero.level), xp = result.string("hero.xp").toIntOrNull() ?: s.hero.xp, points = result.int("hero.points", s.hero.points),
             attributes = List(4) { result.int("hero.attr$it", s.hero.attributes[it]) },
+            // Um resultado gravado antes da 0.14 não fala de itens nem de magias: fica tudo como estava.
+            spells = if ("hero.spells" in result.values) Magic.decode(result.string("hero.spells")) else s.hero.spells,
+            pack = if ("hero.potions" in result.values) Pack(potions = Pack.read(result, "hero.").potions) else s.hero.pack,
         )
         val back = Soldier.decode(result.string("retinue")).filter { it.first > 0 }.associate { it.first - 1 to it.second }
         val alive = s.retinue.mapIndexedNotNull { i, old -> if (i !in p.party) old else back[i]?.copy(name = old.name) }
         val fallen = p.party.filter { it !in back }.mapNotNull { s.retinue.getOrNull(it) }
         val won = result.bool("won")
         val veterans = if (won) Soldier.decode(result.string("veterans")).map { it.second } else emptyList()
-        return close(s.copy(hero = h, retinue = alive, bands = emptyList(), veterans = veterans), p, won).let { it.copy(fallen = fallen, levels = it.state.hero.level - s.hero.level) }
+        val geared = s.copy(hero = h, retinue = alive, bands = emptyList(), veterans = veterans).let { if ("hero.worn" in result.values) unpack(it, Pack.read(result, "hero.")) else it }
+        return close(geared, p, won).let { it.copy(fallen = fallen, levels = it.state.hero.level - s.hero.level) }
+    }
+
+    /** O que o herói trouxe da batalha. O que não cabe na mochila, ou ele já tinha, vira coroas pela metade do valor. */
+    private fun unpack(s: CampaignState, p: Pack): CampaignState {
+        val worn = p.worn.filter { it in data.items }.distinct()
+        var now = s.copy(worn = worn, pack = s.pack - worn.toSet())
+        for (id in p.bag) {
+            val item = data.items[id] ?: continue
+            now = if (owns(now, id) || now.pack.size >= PACK) now.copy(crowns = now.crowns + item.value / 2) else now.copy(pack = now.pack + id)
+        }
+        return now
     }
 
     /** Desistir de uma batalha interrompida conta como derrota, mas o séquito volta como foi. */

@@ -343,6 +343,8 @@ void Game::drawWorld(double dt)
 		if (!demo && !world.knows(me, m.cx, m.cy)) continue;
 		items.push_back({ y + 13, 0, int(i) });
 	}
+	for (size_t i = 0; i < world.chests.size(); i++)
+		if (const Chest &c = world.chests[i]; demo || world.knows(me, c.cx, c.cy)) items.push_back({ float(c.cy * kCellH + 12), 2, int(i) });
 	if (looks_.size() < world.ents.size()) looks_.resize(world.ents.size());
 	for (int i : world.alive) {
 		const Ent &e = world.ents[size_t(i)];
@@ -360,7 +362,8 @@ void Game::drawWorld(double dt)
 	static std::unordered_map<Code, AnimSet> featAnims;
 	for (const Item &it : items) {
 		if (it.kind) {
-			drawEntity(world.ents[size_t(it.i)], alpha);
+			if (it.kind == 2) drawChest(world.chests[size_t(it.i)], alpha);
+			else drawEntity(world.ents[size_t(it.i)], alpha);
 			continue;
 		}
 		const MapObject &m = map_.features[size_t(it.i)];
@@ -492,6 +495,7 @@ void Game::drawOverlay()
 		bool sel = std::find(selection_.begin(), selection_.end(), e.id) != selection_.end();
 		bool hurt = e.hp < e.maxHp && (world.now - e.hurtAt < secs(4));
 		if (!sel && !hurt && !s_.healthBars && !e.convert && e.built) continue;
+		if (e.kind == Kind::Building && !demo && !world.knows(me, e.cx, e.cy)) continue; // só a beirada foi vista: a barra ficaria solta no escuro
 		float x = (float(e.px) + float(e.x - e.px) * alpha) / 256, y = (float(e.py) + float(e.y - e.py) * alpha) / 256;
 		float w = 26, top = 40;
 		if (e.kind == Kind::Unit) {
@@ -540,6 +544,16 @@ void Game::drawOverlay()
 		r_.ring(m.x, m.y, 18 * (1 - k * 0.6f), 13 * (1 - k * 0.6f), 2, m.c.fade(1 - k));
 	}
 
+	if (world.script.arrowX >= 0) { // a seta do tutorial, em cima do lugar aonde ir
+		const float x = float(world.script.arrowX * kCellW + kCellW / 2), y = float(world.script.arrowY * kCellH + kCellH / 2), up = 26 + 9 * float(std::sin(real_ * 4));
+		r_.ring(x, y, 26, 19, 3, rgb(0xFFE060, 200));
+		for (int pass = 0; pass < 2; pass++) {
+			const float o = pass ? 0.f : 2.f;
+			const Color c = pass ? rgb(0xFFE060) : rgb(0x201400, 200);
+			for (float k = 0; k < 24; k++) r_.rect(x - (24 - k) * 0.8f - o, y - up - 24 + k - o, (24 - k) * 1.6f + o * 2, 1 + o * 2, c);
+			r_.rect(x - 8 - o, y - up - 56 - o, 16 + o * 2, 32 + o * 2, c);
+		}
+	}
 	// Prédio a construir
 	if (mode_ == kPlace || (mode_ == kAimWall && placing_)) {
 		float wx, wy;
@@ -687,13 +701,13 @@ void Game::consumeEvents()
 			break;
 		case Ev::BuildDone:
 			if (mine) {
-				say(fmt(tr("%s pronto", "%s complete", "%s listo"), rules_.nameOf(e.code).c_str()), rgb(0xB8F090), e.x, e.y);
+				say(fmt(tr("Pronto: %s", "%s complete", "Listo: %s"), rules_.nameOf(e.code).c_str()), rgb(0xB8F090), e.x, e.y);
 				a_.play("Clank.wav", 0.6f);
 			}
 			break;
 		case Ev::UpgradeDone:
 			if (mine) {
-				say(fmt(tr("%s pronto", "%s complete", "%s listo"), rules_.nameOf(e.code).c_str()), rgb(0xB8F090), e.x, e.y);
+				say(fmt(tr("Pronto: %s", "%s complete", "Listo: %s"), rules_.nameOf(e.code).c_str()), rgb(0xB8F090), e.x, e.y);
 				if (neu) effects_.circle(x, y + 40, 90, Element::Holy, 2), effects_.rise(x, y + 40, 90, Element::Holy, 40);
 				else addFx("EZ12", e.x, e.y + (40 << 8));
 				a_.play("GainedLevel.wav", 0.7f);
@@ -771,10 +785,11 @@ void Game::consumeEvents()
 			if (mine && !resultShown_ && !ending_) ending_ = 2;
 			else if (!mine && e.player >= 0) say(fmt(tr("%s foi derrotado", "%s has been defeated", "%s ha sido derrotado"), world.players[size_t(e.player)].name.c_str()), rgb(0xFFE080));
 			break;
-		case Ev::Scene: openScene(world.script.triggers[size_t(e.arg / 4)].effects[size_t(e.arg % 4)].text); break;
+		case Ev::Scene: tell(world.script.triggers[size_t(e.arg / 4)].effects[size_t(e.arg % 4)]); break;
 		case Ev::Sound: {
 			std::string n = world.script.triggers[size_t(e.arg / 4)].effects[size_t(e.arg % 4)].text;
 			n = n.substr(n.find_last_of("\\/") + 1);
+			if (n == "QuickFanfare") n = "HeroLevelUp.wav"; // o tutorial cita um som que não veio no jogo
 			a_.play(a_.has(n) ? n : lower(n).rfind("lightning", 0) == 0 ? "LightningH1.wav" : n, 0.9f);
 			break;
 		}
@@ -800,6 +815,31 @@ void Game::consumeEvents()
 			soundAt(snd[k], e.x, e.y, 1);
 			break;
 		}
+		case Ev::Quest:
+			if (mine && !demo) questNews(e);
+			break;
+		case Ev::Shop:
+			if (mine && !demo) panel_ = kShop, slot_ = -1, setMode(kNormal), a_.play("merchant.wav", 0.7f);
+			break;
+		case Ev::Found:
+			if (mine) {
+				const ItemDef *d = rules_.loot.item(e.arg);
+				say(fmt(tr("O herói pegou: %s", "The hero got: %s", "El héroe obtuvo: %s"), d ? d->name.c_str() : e.arg == -1 - kHealing ? tr("poção de cura", "healing potion", "poción de curación") : tr("poção de mana", "mana potion", "poción de maná")), rgb(0xFFE080), e.x, e.y);
+				if (neu) effects_.rise(x, y, 26, Element::Holy, 12);
+				a_.play("Sparkles.wav", 0.6f);
+			}
+			break;
+		case Ev::Drink:
+			if (seen && neu) effects_.rise(x, y + 4, 24, e.arg == kHealing ? Element::Holy : Element::Electric, 18);
+			if (mine) a_.play("DwarvenBrew.wav", 0.7f);
+			break;
+		case Ev::Bag:
+			if (mine) say(tr("A mochila está cheia", "The bag is full", "La mochila está llena"), rgb(0xFFC060)), a_.play("Error.wav", 0.5f);
+			break;
+		case Ev::Gift:
+			if (mine) say(fmt(tr("Um aliado mandou %d de um recurso", "An ally sent %d of a resource", "Un aliado envió %d de un recurso"), e.arg), rgb(0xB8F090));
+			else if (e.player >= 0 && e.player < kMaxPlayers && world.allied(me, e.player)) say(fmt(tr("%d mandados para %s", "%d sent to %s", "%d enviados a %s"), e.arg, world.players[size_t(e.player)].name.c_str()), rgb(0xB8F090));
+			break;
 		default: break;
 		}
 	}

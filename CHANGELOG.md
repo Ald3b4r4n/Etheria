@@ -1,5 +1,51 @@
 # Mudanças
 
+## [0.14.0]
+
+**Vídeos do jogo original**
+
+- O logotipo, a abertura e os oito episódios da campanha tocam no aplicativo, com a narração e legendas nas três
+  línguas. Eles saem da pasta `Video` da sua cópia; nada vem no Etheria.
+- O logotipo e a abertura passam quando o programa abre. Um toque pula, e **Ajustes** desliga.
+- A tela História tem a lista completa, para rever quando quiser.
+
+**Tutorial**
+
+- O tutorial do jogo original está no Início: da primeira mina à vitória, com seta no mapa e os textos adaptados
+  ao teclado e ao toque. O herói é emprestado, e o seu não muda.
+
+**Itens, missões e lojas dentro da batalha**
+
+- O herói tem mochila, 11 lugares para vestir itens e poções de vida e de mana. Baús, missões, lojas e chefes de
+  covil dão itens dos 225 do jogo, e o que ele carrega fica para a próxima batalha.
+- Santuários e mausoléus oferecem as missões do original, com recompensas em recursos, tropas, itens, pesquisas e
+  magias. É o primeiro jeito de aprender as 12 magias sem trapaça.
+- Os covis soltam feras atrás de quem estiver por perto. Destruí-los chama o chefe, que leva um item.
+- Na campanha, os itens em uso vão para a batalha, e o que o herói achar volta com ele.
+
+**Batalha avulsa**
+
+- 12 condições de vitória: padrão, assassinato, fortaleza, rei do castelo, mercadores, arrasar tudo, matar todos,
+  festa da demolição, festa da pancadaria, contra a horda, batalha dos titãs e batalha campal.
+- Mapas sorteados: tamanho, dez terrenos, minas, templos, feras, lugares e torres no começo.
+- A máquina tem os seis níveis do original, de Escudeiro a Imperador.
+- Opções novas: tropas no começo, recursos por lado, herói emprestado do nível 4 ao 50, névoa, missões, baús, tempo
+  que muda, nível máximo do castelo ou nenhum castelo, torres reforçadas, rendição da máquina, proibições e o
+  desafio "Eu sou o maior!".
+
+**Comando das tropas**
+
+- Oito formações, sete atitudes, guarda e o grupo no passo do mais lento.
+- Botão direito numa tropa da grade, ou o botão da espiral no toque, faz o prédio treiná-la sem parar.
+- O herói também constrói, menos torres e muros. Prédios podem se consertar sozinhos.
+- Dá para mandar recursos a um aliado, e a gente guardada numa torre soma ao ataque dela.
+
+**Correções**
+
+- Melhorar uma construção agora conta para os objetivos do cenário.
+- Os templos destruídos voltam a ser neutros, em vez de sumir.
+- A barra de conversão de uma mina não aparece mais no escuro.
+
 ## [0.13.1]
 
 - No Windows, clicar ou arrastar no minimapa agora leva a câmera para aquela região. Antes, só o botão direito

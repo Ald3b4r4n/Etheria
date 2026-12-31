@@ -206,6 +206,38 @@ class CampaignTest {
         assertNull(c.giveUp(s).state.pending)
     }
 
+    /** Os itens em uso vão para a batalha nos espaços do motor; o que o herói achou lá volta para a campanha. */
+    @Test
+    fun gearGoesToBattleAndBack() = temp { dir ->
+        val c = game(dir)
+        val start = c.begin("Ana", 0, Level.NORMAL, 7).copy(worn = listOf(3, 2), pack = listOf(1), blessings = listOf(0), crowns = 10)
+            .let { it.copy(hero = it.hero.copy(pack = Pack(potions = listOf(2, 1)))) }
+        val ini = IniFile(File(dir, "match.ini"))
+        val s = c.fight(start, c.plan(start, c.deeds(start).first())!!, emptyList(), emptyMap(), 1, ini)
+        assertEquals("2,0,0,0,0,0,0,0,3,0,0", ini.string("hero.worn"))
+        assertEquals(listOf("", "2,1"), listOf(ini.string("hero.bag"), ini.string("hero.potions")))
+        // O motor soma os itens por conta própria: o bônus leva só as bênçãos.
+        assertEquals(Gear.blessings(c.data, s).joinToString(","), ini.string("hero.bonus"))
+        assertEquals(0, ini.string("hero.bonus").split(',')[Bonus.SPEED.ordinal].toInt())
+        val file = File(dir, "1.ini")
+        s.save(file)
+        assertEquals(s, CampaignState.load(file))
+
+        val r = IniFile(File(dir, "result.ini"))
+        r.set("campaign", ini.string("campaign"))
+        r.set("won", false)
+        assertEquals(listOf(listOf(3, 2), listOf(1)), c.finish(s, 1, r)!!.state.let { listOf(it.worn, it.pack) }) // resultado antigo, sem itens
+        // Trocou a espada pelo cajado, largou as botas e trouxe a espada, outro cajado e um item que não existe.
+        r.set("hero.worn", "1,0,0,0,0,0,0,0,0,0,0")
+        r.set("hero.bag", "0,2,1,99")
+        r.set("hero.potions", "5,3")
+        r.set("hero.spells", "8")
+        val o = c.finish(s, 1, r)!!.state
+        assertEquals(listOf(listOf(1), listOf(2)), listOf(o.worn, o.pack))
+        assertEquals(s.crowns + 5, o.crowns) // o cajado repetido vale metade dos 10 dele
+        assertEquals(listOf(listOf(5, 3), setOf(Magic.POISON)), listOf(o.hero.pack.potions, o.hero.spells))
+    }
+
     @Test
     fun ambushesAreFoughtOnTheRoad() = temp { dir ->
         val c = game(dir)
@@ -348,7 +380,7 @@ class CampaignTest {
                 if (d.kind == DeedKind.ITEM && o.index !in data.items) bad += "${d.code}: item ${o.index}"
                 if (d.kind == DeedKind.MERCENARY && data.bands[o.index]?.race != o.side && o.side >= 0) bad += "${d.code}: bando ${o.index} raça ${data.bands[o.index]?.race} e não ${o.side}"
             }
-            if (d.kind == DeedKind.BATTLE) for (level in Level.entries) {
+            if (d.kind == DeedKind.BATTLE) for (level in Level.campaign) {
                 val s = c.begin("A", 0, level, 1)
                 val plan = c.plan(s, d)
                 if (plan == null || plan.foes.isEmpty()) bad += "${d.code}: sem plano (${d.map})"

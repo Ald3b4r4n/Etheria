@@ -3,7 +3,7 @@
 #include "sim/world.h"
 
 /// Batalha da campanha: quem cuida da campanha é o aplicativo; aqui fica o que volta para ele.
-struct Quest {
+struct Mission {
 	std::string token; // devolvido no result.ini
 	std::string slot;  // começo do nome dos jogos salvos desta batalha
 	std::string title, text; // nome da batalha e arquivo com os objetivos
@@ -12,10 +12,15 @@ struct Quest {
 struct MatchConfig {
 	std::string map, load;
 	GameSetup setup;
-	Quest quest;
+	Mission quest;
 	int me = 0;
 	int portrait = -1; // retrato escolhido entre os do jogo; -1 = o da raça
+	bool guest = false; // herói só desta partida: o do jogador fica como está
+	int prize = 0;      // experiência a mais para o herói na vitória
 };
+/// Itens vestidos, mochila e poções, como vão em hero.ini, match.ini e result.ini.
+void writePack(Ini &i, const std::string &prefix, const HeroSetup &h);
+void readPack(const Ini &i, const std::string &prefix, HeroSetup &h);
 Goal goalOf(const std::string &name);
 MatchConfig readMatch(const Ini &match, const Ini &hero);
 /// Abre a pasta do jogo mais os mods de <user>/mods.

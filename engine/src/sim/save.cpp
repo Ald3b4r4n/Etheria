@@ -3,8 +3,9 @@
 
 namespace {
 constexpr u32 kMagic = 0x53485445; // "ETHS"
-// Ainda se leem a 1 (0.9.x, sem os campos da campanha), a 2 (0.10.x, sem o intervalo dos gatilhos) e a 3 (até a 0.12, com seis magias).
-constexpr u32 kVersion = 4;
+// Ainda se leem a 1 (0.9.x, sem os campos da campanha), a 2 (0.10.x, sem o intervalo dos gatilhos), a 3 (até a 0.12, com seis magias)
+// e a 4 (0.13.x, sem inventário, missões, atitudes e opções da partida).
+constexpr u32 kVersion = 5;
 
 struct Writer {
 	Bytes &out;
@@ -97,11 +98,16 @@ template <class A> void visit(A &a, Ent &e)
 	a(e.progress), a(e.work), a(e.built), a(e.items), a(e.guests), a(e.rally), a(e.convert), a(e.convertBy), a(e.bank);
 	if (a.version > 1) a(e.tag), a(e.title);
 	a(e.hero), a(e.attr), a(e.points), a(e.mana), a(e.maxMana);
-	if (a.version > 3) return a(e.ready);
-	std::array<i32, 6> first {};
-	a(first);
-	std::copy(first.begin(), first.end(), e.ready.begin());
+	if (a.version > 3) a(e.ready);
+	else {
+		std::array<i32, 6> first {};
+		a(first);
+		std::copy(first.begin(), first.end(), e.ready.begin());
+	}
+	if (a.version > 4) a(e.mood), a(e.pace), a(e.loop), a(e.mend), a(e.tough), a(e.home), a(e.carry), a(e.rest), a(e.owed), a(e.goods);
 }
+
+template <class A> void visit(A &a, Chest &c) { a(c.cx), a(c.cy), a(c.items), a(c.potions), a(c.leftBy); }
 
 template <class A> void visit(A &a, Player &p)
 {
@@ -110,6 +116,8 @@ template <class A> void visit(A &a, Player &p)
 	if (a.version > 1) a(p.heroSetup.bonus), a(p.heroFell), a(p.asleep), a(p.mind);
 	if (a.version > 3) a(p.heroSetup.spells);
 	a(p.kills), a(p.lost), a(p.made), a(p.razed), a(p.built), a(p.gathered), a(p.cheats), a(p.ai), a(p.lastAlarm);
+	if (a.version > 4) a(p.heroSetup.pack), a(p.gear), a(p.quest.house), a(p.quest.index), a(p.quest.ends), a(p.quest.count), a(p.quest.leader), a(p.markup), a(p.quests);
+	else p.gear = p.heroSetup.bonus; // os itens vinham somados às bênçãos
 }
 
 template <class A> void visit(A &a, MapTrigger &t)
@@ -125,6 +133,8 @@ template <class A> void visit(A &a, std::string &s) { a(s); }
 template <class A> void visit(A &a, Script &s)
 {
 	a(s.triggers), a(s.state), a(s.tally), a(s.flags), a(s.counter), a(s.clockEnd), a(s.clockFlag), a(s.rain), a(s.night), a(s.counterOn), a(s.goal), a(s.castles), a(s.fog), a(s.deadline);
+	if (a.version > 4) a(s.options), a(s.weatherAt), a(s.picked), a(s.arrowX), a(s.arrowY);
+	else s.options.quests = s.options.aiQuits = false;
 }
 } // namespace
 
@@ -136,8 +146,8 @@ void World::save(Bytes &out) const
 	a(magic), a(version), a(units), a(builds), a(techs);
 	a(me.w), a(me.h), a(me.now), a(me.rng), a(me.winner), a(me.passiveAi);
 	a(me.ents), a(me.alive), a(me.gen_), a(me.free_), a(me.shots);
-	for (Player &p : me.players) visit(a, p);
-	visit(a, me.script), a(me.titles);
+	for (Player &p : me.players) ::visit(a, p);
+	::visit(a, me.script), a(me.titles), a(me.chests);
 	a(me.ground), a(me.building), a(me.onGround), a(me.onAir), a(me.visible), a(me.explored);
 }
 
@@ -153,9 +163,12 @@ bool World::load(const Rules &r, const Bytes &in)
 	n.ents.reserve(kMaxEnts);
 	a(n.ents), a(n.alive), a(n.gen_), a(n.free_), a(n.shots);
 	for (Player &p : n.players)
-		if (a.version > 1 || &p != &n.players[kWild]) visit(a, p);
+		if (a.version > 1 || &p != &n.players[kWild]) ::visit(a, p);
 	n.players[kWild].defeated = true;
-	if (a.version > 1) visit(a, n.script), a(n.titles);
+	if (a.version > 1) ::visit(a, n.script), a(n.titles);
+	if (a.version > 4) a(n.chests);
+	for (const Chest &c : n.chests)
+		if (!n.in(c.cx, c.cy)) return false;
 	a(n.ground), a(n.building), a(n.onGround), a(n.onAir), a(n.visible), a(n.explored);
 	size_t cells = size_t(n.w) * size_t(n.h);
 	if (!a.ok || n.w <= 0 || n.h <= 0 || n.ents.size() > kMaxEnts || n.gen_.size() != n.ents.size() || n.script.state.size() != n.script.triggers.size()) return false;
@@ -187,6 +200,7 @@ u32 World::checksum() const
 	}
 	for (const Player &p : players)
 		for (i32 r : p.res) add(u32(r));
+	for (const Chest &x : chests) add(u32(x.cx)), add(u32(x.cy)), add(u32(x.items.size()));
 	add(script.flags), add(u32(script.counter));
 	return c;
 }

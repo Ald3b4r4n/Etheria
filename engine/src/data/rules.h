@@ -1,6 +1,7 @@
 // Regras do jogo lidas dos arquivos do jogador: unidades (.ARM), prédios (.BUI), as tabelas
 // de Army.cfg e Building.cfg e os textos de Help.cfg. Os números saem dos dados, não do código.
 #pragma once
+#include "data/items.h"
 #include "data/sprite.h"
 
 enum Res : u8 { kGold, kMetal, kCrystal, kStone, kResCount };
@@ -33,7 +34,7 @@ struct UnitDef {
 	std::string name, desc, abilitiesText, targetText;
 	int race = -1; // pela letra de raça do Army.cfg; -1 = nenhuma (fera, titã, voador)
 	char size = 'M', align = 'N';
-	bool infantry = false, cavalry = false, advanced = false, missile = false, general = false, hero = false, titan = false, mechanical = false, ghost = false; // ghost: desenhado meio transparente
+	bool infantry = false, cavalry = false, advanced = false, missile = false, general = false, hero = false, titan = false, mechanical = false, ghost = false, dragon = false; // ghost: desenhado meio transparente
 	int layer = 0; // 0 terra, 1 ar, 2 flutua (atravessa água)
 	int time = 20, combat = 1, speed = 8, resist = 0, life = 10, view = 8, armor = 0;
 	int damage = 1, damageType = 0, range = 0, targets = 3; // targets: bit0 terra, bit1 ar
@@ -62,6 +63,7 @@ struct BuildDef {
 	AnimSet anims {};
 	int mine = -1, mineLevel = 0; // recurso produzido, 0..2
 	bool keep = false, tower = false, wall = false, lair = false, garrison = false;
+	bool shop = false, shrine = false, temple = false, eyrie = false; // o templo destruído volta a ser neutro
 	bool blocks(int x, int y, bool turned = false) const { return turned ? blocks(w - 1 - x, y) : x >= 0 && y >= 0 && x < w && y < h && !(freeMask[size_t(y)] >> x & 1); }
 };
 
@@ -114,6 +116,7 @@ public:
 	std::vector<BuildDef> builds;
 	std::vector<TechDef> techs;
 	std::unordered_map<Code, int> unitIdx, buildIdx, techIdx;
+	Loot loot;
 
 	int unit(Code c) const { return find(unitIdx, c); }
 	int build(Code c) const { return find(buildIdx, c); }

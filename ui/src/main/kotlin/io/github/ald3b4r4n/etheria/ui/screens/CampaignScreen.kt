@@ -200,7 +200,7 @@ private fun NewCampaign(catalog: Catalog, wide: Boolean, onDismiss: () -> Unit, 
                         PortraitButton(catalog, raceLetter(race), portrait) { portrait = it }
                     }
                 }
-                ChoiceChips(tr("Dificuldade", "Dificultad", "Difficulty"), Level.entries.map { it to it.label }, level) { level = it }
+                ChoiceChips(tr("Dificuldade", "Dificultad", "Difficulty"), Level.campaign.map { it to it.label }, level) { level = it }
                 Text(tr("Raça: ${raceName(catalog, race)}", "Raza: ${raceName(catalog, race)}", "Race: ${raceName(catalog, race)}"), Modifier.padding(horizontal = 18.dp), style = MaterialTheme.typography.titleSmall)
                 RaceGrid(catalog, raceLetter(race), wide) { id -> race = Relations.LETTERS.indexOf(id) }
                 Muted(tr("A raça decide as suas tropas e como os outros povos recebem o herói no começo.", "La raza decide tus tropas y cómo reciben al héroe los demás pueblos al comienzo.", "Your race decides your troops and how other peoples see the hero at the start."))

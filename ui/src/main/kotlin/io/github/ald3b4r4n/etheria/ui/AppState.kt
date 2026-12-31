@@ -16,15 +16,21 @@ import io.github.ald3b4r4n.etheria.core.Catalog
 import io.github.ald3b4r4n.etheria.core.Hero
 import io.github.ald3b4r4n.etheria.core.IniFile
 import io.github.ald3b4r4n.etheria.core.Language
+import io.github.ald3b4r4n.etheria.core.RandomMap
 import io.github.ald3b4r4n.etheria.core.SavedGame
+import io.github.ald3b4r4n.etheria.core.Tutorial
 import io.github.ald3b4r4n.etheria.core.tr
+import io.github.ald3b4r4n.etheria.core.video.Movie
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 enum class Screen(private val pt: String, private val es: String, private val en: String, val icon: ImageVector) {
     HOME("Início", "Inicio", "Home", Icons.Rounded.Castle),
@@ -44,7 +50,7 @@ enum class Screen(private val pt: String, private val es: String, private val en
 }
 
 /** Como terminou a última partida (result.ini, escrito pelo motor). */
-data class LastResult(val won: Boolean, val map: String, val seconds: Int, val kills: Int, val lost: Int)
+data class LastResult(val won: Boolean, val map: String, val seconds: Int, val kills: Int, val lost: Int, val tutorial: Boolean = false)
 
 class AppState(val platform: Platform, scope: CoroutineScope) {
     val updater = Updater(platform, scope)
@@ -86,6 +92,14 @@ class AppState(val platform: Platform, scope: CoroutineScope) {
     private val _autoUpdate = MutableStateFlow(platform.settings.autoUpdate)
     val autoUpdate: StateFlow<Boolean> = _autoUpdate.asStateFlow()
 
+    private val _opening = MutableStateFlow(platform.settings.opening)
+    val opening: StateFlow<Boolean> = _opening.asStateFlow()
+
+    /** O vídeo que está na tela e os que vêm depois dele. */
+    private val _movie = MutableStateFlow<Movie?>(null)
+    val movie: StateFlow<Movie?> = _movie.asStateFlow()
+    private var next = emptyList<Movie>()
+
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
 
@@ -95,9 +109,17 @@ class AppState(val platform: Platform, scope: CoroutineScope) {
         if (platform.updatesEnabled && _autoUpdate.value) updater.check(silent = true)
         // A música da abertura acompanha os menus, mais baixa enquanto há uma narração.
         scope.launch {
-            combine(platform.dataState, _config, campaign.episode) { data, config, episode ->
-                if (data !is DataState.Ready) 0f else (config["audio.music"]?.toFloatOrNull() ?: 0.45f) * if (episode?.voice != null) 0.3f else 1f
+            combine(platform.dataState, _config, campaign.episode, _movie) { data, config, episode, movie ->
+                if (data !is DataState.Ready || movie != null) 0f else (config["audio.music"]?.toFloatOrNull() ?: 0.45f) * if (episode?.voice != null) 0.3f else 1f
             }.distinctUntilChanged().collect(platform::playTheme)
+        }
+        // Como no original: o logotipo e a abertura antes do menu, uma vez a cada vez que o programa abre.
+        if (!opened && _opening.value) scope.launch {
+            val game = (platform.dataState.first { it is DataState.Ready } as DataState.Ready).game
+            if (opened) return@launch
+            opened = true
+            val movies = withContext(Dispatchers.IO) { Movie.OPENING.mapNotNull { Movie.of(game, it) } }
+            if (_movie.value == null) watch(movies)
         }
     }
 
@@ -110,9 +132,10 @@ class AppState(val platform: Platform, scope: CoroutineScope) {
         campaign.reload()
         listSaves()
         val r = IniFile(work.result)
-        // O resultado de uma batalha da campanha é dela, não da tela inicial.
-        _result.value = if (r.string("map").isEmpty() || r.string("campaign").isNotEmpty()) null else
-            LastResult(r.bool("won"), r.string("map"), r.int("seconds"), r.int("kills"), r.int("lost"))
+        // O resultado de uma batalha da campanha é dela, não da tela inicial; o do tutorial é daqui.
+        val tutorial = r.string("campaign") == Tutorial.SLOT
+        _result.value = if (r.string("map").isEmpty() || r.string("campaign").isNotEmpty() && !tutorial) null else
+            LastResult(r.bool("won"), r.string("map"), r.int("seconds"), r.int("kills"), r.int("lost"), tutorial)
         r.string("error").takeIf { it.isNotEmpty() }?.let {
             work.result.delete()
             toast(tr("O jogo não abriu: $it", "El juego no se abrió: $it", "The game did not open: $it"))
@@ -123,6 +146,16 @@ class AppState(val platform: Platform, scope: CoroutineScope) {
         if (screen == Screen.SAVES) listSaves()
         _screen.value = screen
     }
+
+    // ---- vídeos
+
+    fun watch(movies: List<Movie>) {
+        next = movies.drop(1)
+        _movie.value = movies.firstOrNull()
+    }
+
+    /** O vídeo acabou ou foi pulado. */
+    fun movieOver() = watch(next)
 
     // ---- partida
 
@@ -135,6 +168,7 @@ class AppState(val platform: Platform, scope: CoroutineScope) {
     /** A partida guardada, ajustada ao mapa escolhido (ou a um mapa para dois, se ainda não houver). */
     fun battleFor(catalog: Catalog): Battle {
         val b = _battle.value
+        if (b.isRandom) return b.fit(RandomMap.PLAYERS)
         val map = catalog.map(b.map) ?: catalog.maps.firstOrNull { it.name.equals("The Hill", true) } ?: catalog.maps.first()
         return b.copy(map = map.file).fit(map.players)
     }
@@ -147,8 +181,11 @@ class AppState(val platform: Platform, scope: CoroutineScope) {
         }
         updateBattle { b }
         val title = catalog.map(b.map)?.takeIf { it.campaign }?.title(campaign.rules.value?.data?.battleNames.orEmpty()).orEmpty()
-        launch(_hero.value.portrait) { b.write(IniFile(work.match), catalog, title = title) }
+        launch(_hero.value.portrait) { b.write(IniFile(work.match), catalog, title = title, guest = _hero.value.name) }
     }
+
+    /** O tutorial do jogo original, com um herói emprestado que leva o nome do seu. */
+    fun startTutorial() = launch(-1, needsHero = false) { Tutorial.write(IniFile(work.match), _hero.value.name.ifBlank { tr("Herói", "Héroe", "Hero") }) }
 
     fun load(s: SavedGame) = launch(_hero.value.portrait) { work.writeLoad(s.slot) }
 
@@ -162,14 +199,14 @@ class AppState(val platform: Platform, scope: CoroutineScope) {
     }
 
     /** Abre o motor com o que [prepare] gravar no match.ini. */
-    internal fun launch(portrait: Int, prepare: () -> Unit) {
+    internal fun launch(portrait: Int, needsHero: Boolean = true, prepare: () -> Unit) {
         if (platform.dataState.value !is DataState.Ready) {
             toast(tr("Traga os arquivos do jogo primeiro, na tela Início.", "Trae primero los archivos del juego, en la pantalla Inicio.", "Bring the game files first, on the Home screen."))
             go(Screen.HOME)
             return
         }
         runCatching {
-            if (!_hero.value.exists) updateHero { it.copy(name = tr("Herói", "Héroe", "Hero"), points = if (it == Hero()) Hero.START_POINTS else it.points) }
+            if (needsHero && !_hero.value.exists) updateHero { it.copy(name = tr("Herói", "Héroe", "Hero"), points = if (it == Hero()) Hero.START_POINTS else it.points) }
             work.result.delete()
             prepare()
             IniFile(work.match).apply { set("portrait", portrait) }.save()
@@ -222,6 +259,11 @@ class AppState(val platform: Platform, scope: CoroutineScope) {
         setConfig("lang", v.code)
     }
 
+    fun setOpening(v: Boolean) {
+        _opening.value = v
+        platform.settings.opening = v
+    }
+
     fun setAutoUpdate(v: Boolean) {
         _autoUpdate.value = v
         platform.settings.autoUpdate = v
@@ -233,5 +275,10 @@ class AppState(val platform: Platform, scope: CoroutineScope) {
 
     fun messageShown() {
         _message.value = null
+    }
+
+    private companion object {
+        /** A abertura já passou desde que o programa foi aberto (a tela do Android pode ser refeita). */
+        var opened = false
     }
 }

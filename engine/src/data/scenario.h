@@ -43,16 +43,18 @@ struct Scenario {
 	int players = 0, w = 0, h = 0, tilesW = 0, tilesH = 0;
 	std::vector<MapStart> starts;
 	std::vector<MapTile> tiles;
-	std::vector<MapObject> features, buildings, armies;
+	std::vector<MapObject> features, buildings, armies, chests;
+	std::vector<MapObject> effects; // vulcões e outras animações do chão; o nome fica em code
 	std::vector<u8> cells;    // CellKind do terreno mais as decorações
 	std::vector<u8> minimap;  // 128x128 RGB
 	std::vector<MapTrigger> triggers;
 };
 
 /// Mapa montado na hora com os blocos do RandomData.xcr. O nome do arquivo guarda a receita
-/// ("random:tamanho,terreno,templos,feras,recursos,jogadores,semente"): a mesma receita dá o mesmo mapa.
+/// ("random:tamanho,terreno,templos,feras,recursos,jogadores,semente" e, se houver, ",utilidades": santuários,
+/// lojas e covis, de 0 a 3): a mesma receita dá o mesmo mapa.
 struct RandomMap {
-	int size = 1, terrain = 0, temples = 0, animals = 0, resources = 1, players = 2;
+	int size = 1, terrain = 0, temples = 0, animals = 0, resources = 1, players = 2, extras = 0;
 	u32 seed = 1;
 	std::string file() const;
 	static bool parse(const std::string &file, RandomMap &out);

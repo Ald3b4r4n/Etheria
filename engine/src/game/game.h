@@ -1,5 +1,6 @@
 // Uma partida em andamento: simulação, câmera, desenho, comandos e interface.
 #pragma once
+#include "data/items.h"
 #include "game/art.h"
 #include "game/effects.h"
 #include "game/lang.h"
@@ -43,8 +44,10 @@ struct Button {
 	bool enabled = true;
 };
 
+const char *spellTitle(int spell); // hud.cpp
+
 enum class Exit { None, Quit, Restart };
-enum Panel { kNoPanel, kMenu, kOptions, kCheats, kResult, kSpawn, kHero, kHelp, kSave, kLoad, kTrade, kScene, kGoals };
+enum Panel { kNoPanel, kMenu, kOptions, kCheats, kResult, kSpawn, kHero, kHelp, kSave, kLoad, kTrade, kScene, kGoals, kBagPanel, kShop, kQuest, kAllies };
 
 class Game {
 public:
@@ -62,15 +65,19 @@ public:
 	bool demo = false;
 	World world;
 	int me = 0; // jogador desta tela
-	Quest quest; // vazia fora da campanha
+	Mission quest; // vazia fora da campanha
+	bool guest = false; // o herói é só desta partida
+	int prize = 0;      // experiência a mais na vitória
 
 	// Usados pelos testes.
 	void select(const std::vector<EntId> &ids) { selection_ = ids; }
 	void openPanel(int p) { panel_ = p % 100, tab_ = p / 100; }
 	void hold(int mode, Code item, int turns, int from = -1) { placing_ = item, turned_ = turns & 1, wallPiece_ = turns % 3, setMode(Mode(mode)), wallFrom_ = from; }
 	void showRadius() { radius_ = true; }
+	void showBuild() { menu_ = kBuildMenu; }
 	Effects &effects() { return effects_; }
 	bool over() const { return resultShown_; }
+	bool busy() const { return panel_ != kNoPanel; }
 	void issue(Cmd c);
 	void centerOn(float px, float py);
 	void setSpeed(float s) { speed_ = s; }
@@ -80,7 +87,8 @@ public:
 
 private:
 	
-	enum Mode { kNormal, kAimMove, kAimAttack, kAimPatrol, kAimRepair, kAimConvert, kAimEnter, kAimSpell, kAimRally, kPlace, kAimSpawn, kAimWall };
+	enum Mode { kNormal, kAimMove, kAimAttack, kAimPatrol, kAimRepair, kAimConvert, kAimEnter, kAimSpell, kAimRally, kPlace, kAimSpawn, kAimWall, kAimGuard };
+	enum Menu { kNoMenu, kBuildMenu, kSpellMenu, kFormMenu, kMoodMenu }; // o que a grade de comandos mostra
 	struct Fx {
 		std::string sheet;
 		int fw, fh, hx, hy, frames, col = 0;
@@ -190,6 +198,31 @@ private:
 	void drawIcon(Code item, Rect r, bool enabled);
 	void drawHeroFace(Rect r, Color tint = {});
 	void drawActionIcon(int icon, Rect r, bool enabled);
+	void drawBelt(); // poções, bolsa e missão do herói
+
+	// Inventário, lojas e missões (bag.cpp)
+	void panelBag(Rect r);
+	void panelShop(Rect r);
+	void panelQuest(Rect r);
+	void panelAllies(Rect r);
+	void drawItem(int item, Rect r, Color tint = {});
+	void drawBagIcon(Rect r);
+	void drawPotion(int potion, Rect r, bool enabled = true);
+	void itemSlot(Rect r, int slot, int item, const std::string &label, int price = 0, const char *hollow = nullptr);
+	void itemCard(Rect r, int item);
+	int itemAt(int slot) const; // o item daquele espaço das janelas; 0 = nenhum
+	void pressBag(const Button &b);
+	bool hasAllies() const;
+	void packOrder(int act, int x, int y = -1);
+	void drink(int potion);
+	void questNews(const Event &e);
+	void openQuest();
+	std::string questSummary(const QuestDef &q) const;
+	std::string payText(const QuestDef &q) const;
+	std::string questWords(const std::string &text, const QuestDef &q, const std::string &leader) const;
+	std::string itemText(int item) const;
+	void drawChest(const Chest &c, float alpha);
+	const Chest *chestNear(float wx, float wy) const;
 	void resIcon(int res, float x, float y, float size);
 	std::string whyText(Why w, Code missing) const;
 	void describe(Button &b, Code item, Why why, Code missing);
@@ -207,6 +240,7 @@ private:
 	};
 	struct Scene {
 		std::vector<Line> lines;
+		int flag = -1; // marca do cenário que vale quando a cena acaba
 	};
 	void openScene(const std::string &file);
 	void nextLine(bool skip);
@@ -214,6 +248,9 @@ private:
 	void panelGoals(Rect r);
 	void drawWeather(double dt);
 	void drawClock();
+	void drawLesson();
+	void tell(const MapEffect &e); // uma instrução do tutorial, ou uma cena
+	void tellLesson(); // conta à simulação o que está selecionado e aberto
 	std::string goalText() const;
 	std::string titleName(const Ent &e) const;
 
@@ -249,7 +286,21 @@ private:
 	Code placing_, spawnCode_;
 	int wallFrom_ = -1, wallPiece_ = 0; // peça: 0 canto, 1 deitada, 2 em pé
 	bool turned_ = false, radius_ = false; // construção virada; raio de comando à mostra
-	bool buildMenu_ = false, spellMenu_ = false, addMode_ = false, boxMode_ = false;
+	Menu menu_ = kNoMenu;
+	bool addMode_ = false, boxMode_ = false, loopPick_ = false; // loopPick_: a próxima tropa escolhida se repete sem parar
+	Form form_ = Form::Block;
+	u8 formTurn_ = 0; // em oitavos de volta
+	bool together_ = true;
+	int slot_ = -1; // espaço escolhido no inventário ou na loja (kSlot*, em bag.cpp)
+	struct Talk { // o que a janela da missão mostra
+		int quest = -1, news = 0;
+		EntId house = 0;
+		std::string leader;
+	} talk_;
+	std::string lesson_; // a instrução do tutorial que está na tela
+	u32 told_ = 0;       // o que tellLesson contou por último
+	float lessonEnd_ = 0; // até onde vai a caixa da instrução
+	Rect belt_;
 	int panel_ = kNoPanel, tab_ = 0, page_ = 0, spawnCount_ = 1, spawnRace_ = 0;
 	int dropAsk_ = -1; // posição salva à espera da confirmação para apagar
 	bool resultShown_ = false, won_ = false, heroSaved_ = false;

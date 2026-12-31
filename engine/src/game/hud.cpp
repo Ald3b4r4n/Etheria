@@ -83,7 +83,39 @@ const char *spellText(int s)
 }
 const int kSpellIcons[kSpellCount] = { 23, 7, 46, 2, 30, 53, 49, 86, 87, 22, 8, 20, 26, 28, 47, 6, 78, 93 };
 std::string clockOf(int seconds) { return seconds >= 3600 ? fmt("%d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60) : fmt("%02d:%02d", seconds / 60, seconds % 60); }
+
+struct Choice {
+	int icon;
+	const char *name, *text;
+};
+Choice formInfo(Form f)
+{
+	switch (f) {
+	case Form::Block: return { 33, tr("Bloco", "Block", "Bloque"), tr("Fileiras fechadas.", "Close ranks.", "Filas cerradas.") };
+	case Form::Circle: return { 34, tr("Círculo", "Circle", "Círculo"), tr("Em volta do ponto escolhido; quem atira e o herói ficam no meio.", "Around the chosen spot; shooters and the hero stay in the middle.", "Alrededor del punto elegido; los tiradores y el héroe quedan en el centro.") };
+	case Form::Wedge: return { 35, tr("Cunha", "Wedge", "Cuña"), tr("Uma ponta virada para o inimigo.", "A point facing the enemy.", "Una punta hacia el enemigo.") };
+	case Form::Skirmish: return { 36, tr("Espalhada", "Skirmish", "Dispersa"), tr("Todos longe uns dos outros: bom contra magias e catapultas.", "Everyone spread out: good against spells and catapults.", "Todos separados: bueno contra hechizos y catapultas.") };
+	case Form::Line: return { 37, tr("Linha", "Line", "Línea"), tr("Duas fileiras largas, quem atira atrás.", "Two wide ranks, shooters behind.", "Dos filas anchas, los tiradores detrás.") };
+	case Form::SingleFile: return { 38, tr("Fila", "Single file", "Fila"), tr("Um atrás do outro.", "One behind the other.", "Uno detrás de otro.") };
+	case Form::WideLine: return { 39, tr("Linha única", "Wide line", "Línea única"), tr("Uma fileira só, a mais larga.", "A single rank, the widest one.", "Una sola fila, la más ancha.") };
+	default: return { 40, tr("Coluna", "Column", "Columna"), tr("Dois a dois: passa em lugar estreito.", "Two by two: fits through narrow places.", "De dos en dos: pasa por lugares estrechos.") };
+	}
+}
+Choice moodInfo(Mood m)
+{
+	switch (m) {
+	case Mood::Standard: return { 95, tr("Normal", "Standard", "Normal"), tr("Ataca quem chega perto e persegue um pouco.", "Attacks whoever comes close and chases a little.", "Ataca a quien se acerca y persigue un poco.") };
+	case Mood::Coward: return { 43, tr("Medrosa", "Coward", "Cobarde"), tr("Foge do inimigo em vez de lutar.", "Runs from the enemy instead of fighting.", "Huye del enemigo en vez de luchar.") };
+	case Mood::Stand: return { 32, tr("Firme", "Stand ground", "Firme"), tr("Luta sem sair do lugar.", "Fights without leaving the spot.", "Lucha sin moverse.") };
+	case Mood::Defensive: return { 6, tr("Defensiva", "Defensive", "Defensiva"), tr("Ataca quem chega perto e volta para o lugar.", "Attacks whoever comes close, then returns to its place.", "Ataca a quien se acerca y vuelve a su lugar.") };
+	case Mood::Aggressive: return { 2, tr("Agressiva", "Aggressive", "Agresiva"), tr("Enxerga o inimigo de mais longe e persegue.", "Goes for enemies from farther away and chases them.", "Va por enemigos más lejanos y los persigue.") };
+	case Mood::Rampant: return { 46, tr("Feroz", "Rampant", "Feroz"), tr("Procura o inimigo mais perto e não para de lutar.", "Looks for the nearest enemy and never stops fighting.", "Busca al enemigo más cercano y no deja de luchar.") };
+	default: return { 29, tr("Batedora", "Scout", "Exploradora"), tr("Anda pelo mapa abrindo a névoa e evita lutar.", "Roams the map clearing the fog and avoids fights.", "Recorre el mapa despejando la niebla y evita luchar.") };
+	}
+}
 } // namespace
+
+const char *spellTitle(int spell) { return spellName(spell); }
 
 // ---------------------------------------------------------------- peças
 
@@ -96,6 +128,8 @@ void Game::layout()
 	float maxW = (T ? 350 : 300) * S, maxH = (T ? 262 : 225) * S, aspect = world.w ? float(world.w * kCellW) / float(world.h * kCellH) : 1.33f;
 	float mw = std::min(maxW, maxH * aspect), mh = mw / aspect;
 	mini_ = { side + 6 * S, H - mh - 16 * S, mw, mh };
+	const float belt = (T ? 80 : 54) * S; // acima do minimapa: poções, bolsa e missão do herói
+	belt_ = { side, mini_.y - 6 * S - belt - 9 * S, belt * 4, belt };
 	worldView_ = { 0, 0, W, H };
 }
 
@@ -254,6 +288,7 @@ std::string Game::whyText(Why w, Code missing) const
 	case Why::Done: return tr("Já feito", "Already done", "Ya hecho");
 	case Why::Busy: return tr("Em andamento", "In progress", "En curso");
 	case Why::NoPlace: return tr("Sem espaço", "No room", "Sin espacio");
+	case Why::Banned: return tr("As opções desta partida não deixam", "Not allowed by this match's options", "Las opciones de esta partida no lo permiten");
 	default: return "";
 	}
 }
@@ -327,7 +362,7 @@ void Game::drawTop()
 		Rect c = small3(bCheatPanel, "", panel_ == kCheats, bs, tr("Trapaças (F10)", "Cheats (F10)", "Trucos (F10)"));
 		drawActionIcon(53, c, true);
 	}
-	if (quest.on()) small3(bGoals, "!", panel_ == kGoals, bs, tr("Objetivos (F4)", "Objectives (F4)", "Objetivos (F4)"));
+	small3(bGoals, "!", panel_ == kGoals, bs, tr("Objetivos (F4)", "Objectives (F4)", "Objetivos (F4)"));
 	Rect q = small3(bPause, "", paused_, bs, tr("Pausar (P)", "Pause (P)", "Pausar (P)"));
 	if (paused_) {
 		for (int i = 0; i < 9; i++) r_.rect(q.x + q.w * (0.36f + 0.035f * float(i)), q.y + q.h * (0.27f + 0.0255f * float(i)), q.w * 0.04f, q.h * (0.46f - 0.051f * float(i)), kPale);
@@ -358,15 +393,25 @@ void Game::drawMinimap()
 			bool house = e.kind == Kind::Building;
 			if (house != (pass == 0) || e.hidden) continue;
 			if (!demo && !world.sees(me, e) && !(house && size_t(i) < looks_.size() && looks_[size_t(i)].id == e.id && looks_[size_t(i)].seen)) continue;
-			Color c = e.owner == kWild ? rgb(0xC87850) : e.owner == kNeutral ? (house && world.build(e).mine >= 0 ? rgb(0xFFE9A0) : rgb(0xB0A890)) : rgb(kTeamRgb[world.players[e.owner].color]);
+			const bool calls = house && (world.build(e).shrine || world.build(e).shop); // como no original, em branco
+			Color c = e.owner == kWild ? rgb(0xC87850) : e.owner == kNeutral ? (calls ? rgb(0xFFFFFF) : house && world.build(e).mine >= 0 ? rgb(0xFFE9A0) : rgb(0xB0A890)) : rgb(kTeamRgb[world.players[e.owner].color]);
 			float d = (house ? world.build(e).keep ? 9.f : world.build(e).wall ? 2.5f : 6.f : e.hero ? 7.f : 4.f) * S * (s_.touch ? 1.15f : 1.f);
 			float x = mini_.x + float(e.x) / 256 * kx, y = mini_.y + float(e.y) / 256 * ky;
 			if (house || e.hero) r_.rect(x - d / 2 - S, y - d / 2 - S, d + 2 * S, d + 2 * S, rgb(0, 200));
 			r_.rect(x - d / 2, y - d / 2, d, d, e.hero ? rgb(0xFFFFFF) : c);
 			if (e.hero) r_.rect(x - d / 2 + S, y - d / 2 + S, d - 2 * S, d - 2 * S, c);
 		}
+	for (const Chest &c : world.chests)
+		if (demo || world.knows(me, c.cx, c.cy)) {
+			const float d = 5 * S, cx = mini_.x + float(c.cx * kCellW) * kx, cy = mini_.y + float(c.cy * kCellH) * ky;
+			r_.disc(cx, cy, d + S, d + S, rgb(0, 200)), r_.disc(cx, cy, d, d, rgb(0xFFD23C));
+		}
 	// A parte do mapa que está na tela.
 	r_.clip(mini_.x, mini_.y, mini_.w, mini_.h);
+	if (world.script.arrowX >= 0) {
+		const float k = float(std::fmod(real_, 1.2) / 1.2);
+		r_.ring(mini_.x + float(world.script.arrowX * kCellW) * kx, mini_.y + float(world.script.arrowY * kCellH) * ky, 30 * S * (1 - k) + 4 * S, 30 * S * (1 - k) + 4 * S, 2.5f * S, rgb(0xFFE060));
+	}
 	float x = mini_.x + camX_ * kx, y = mini_.y + camY_ * ky, w = float(r_.width()) / zoom() * kx, h = float(r_.height()) / zoom() * ky, e = std::max(1.f, 1.6f * S);
 	r_.rect(x, y, w, e, rgb(0xFFFFFF, 220)), r_.rect(x, y + h - e, w, e, rgb(0xFFFFFF, 220)), r_.rect(x, y, e, h, rgb(0xFFFFFF, 220)), r_.rect(x + w - e, y, e, h, rgb(0xFFFFFF, 220));
 	for (const Message &m : messages_)
@@ -499,11 +544,23 @@ void Game::drawSelection()
 		if (world.has(e, stFury)) flags += tr("furioso ", "furious ", "furioso ");
 		if (!flags.empty()) t_.draw(Font::Bold, mid, x + w, y - S, flags, kBad, Align::Right);
 		else if (spend) {
-			button({ x + w - 190 * S, y - 10 * S, 190 * S, (T ? 46 : 36) * S }, bHeroPanel, fmt(tr("Atributos +%d", "Attributes +%d", "Atributos +%d"), e.points), true);
+			button({ x + w - 190 * S, y - 3 * S, 190 * S, (T ? 46 : 36) * S }, bHeroPanel, fmt(tr("Atributos +%d", "Attributes +%d", "Atributos +%d"), e.points), true);
 		}
 		return;
 	}
 	const BuildDef &b = world.build(e);
+	if (b.shrine || b.shop) {
+		const bool near = b.shop && world.shopOf(me) == &e;
+		std::string s;
+		if (b.shop) s = near ? tr("O herói está na porta: a loja está aberta.", "Your hero is at the door: the shop is open.", "Tu héroe está en la puerta: la tienda está abierta.") : tr("Mande o herói até aqui para comprar e vender itens e poções.", "Send your hero here to buy and sell items and potions.", "Envía aquí a tu héroe para comprar y vender objetos y pociones.");
+		else if (!world.options().quests) s = tr("Nesta partida os santuários não dão missões.", "Shrines give no quests in this match.", "En esta partida los santuarios no dan misiones.");
+		else if (world.players[size_t(me)].quest.house == e.id && world.questOf(me)) s = tr("Foi daqui que veio a missão do seu herói. Volte com ela cumprida para receber a recompensa.", "Your hero's quest came from here. Return once it is fulfilled to get the reward.", "De aquí salió la misión de tu héroe. Vuelve con ella cumplida para recibir la recompensa.");
+		else if (e.rest > world.now) s = fmt(tr("Ninguém aqui por enquanto: abre de novo em %s.", "Nobody here for now: opens again in %s.", "Nadie aquí por ahora: abre de nuevo en %s."), clockOf((e.rest - world.now) / kTicksPerSecond).c_str());
+		else s = tr("Mande o herói até aqui: alguém pode ter uma missão, com recompensa.", "Send your hero here: someone may have a quest, with a reward.", "Envía aquí a tu héroe: alguien puede tener una misión, con recompensa.");
+		for (const std::string &l : t_.wrap(Font::Body, mid, s, w)) t_.draw(Font::Body, mid, x, y, l, kPale), y += mid * 1.25f;
+		if (near) button({ x, y + 6 * S, 220 * S, (T ? 52 : 40) * S }, bShopOpen, tr("Abrir a loja", "Open the shop", "Abrir la tienda"), true);
+		return;
+	}
 	if (!e.built) {
 		t_.draw(Font::Body, mid, x, y, fmt(tr("Em construção: %d%%", "Under construction: %d%%", "En construcción: %d%%"), int(i64(e.progress) * 100 / std::max(1, e.work))), kPale);
 		bar({ x, y + mid * 1.4f, std::min(w, 420 * S), 14 * S }, float(e.progress) / float(std::max(1, e.work)), rgb(0xE8C060));
@@ -555,7 +612,7 @@ void Game::drawCommands()
 		Button b;
 		int icon = -1;
 		Code item;
-		bool on = false;
+		bool on = false, again = false; // again: o prédio repete esta tropa
 		float wait = 0;
 	};
 	std::vector<Cell> cells;
@@ -567,11 +624,29 @@ void Game::drawCommands()
 	};
 	const Player &p = world.players[size_t(me)];
 	if (e->kind == Kind::Unit) {
-		bool builder = false, converter = false;
+		bool builder = false, raiser = false, converter = false; // o herói constrói, menos torre e muro
 		for (EntId id : selection_)
-			if (const Ent *u = world.get(id); u && u->owner == me && u->kind == Kind::Unit) builder |= (world.unit(*u).abilities & kBuilder) != 0, converter |= (world.unit(*u).abilities & kConverter) != 0;
-		if (buildMenu_ && builder) {
+			if (const Ent *u = world.get(id); u && u->owner == me && u->kind == Kind::Unit) builder |= (world.unit(*u).abilities & kBuilder) != 0, raiser |= world.raises(*u), converter |= (world.unit(*u).abilities & kConverter) != 0;
+		raiser &= world.script.goal != Goal::Pitched; // na batalha campal ninguém constrói
+		if (menu_ == kFormMenu) {
+			for (int i = 0; i < int(Form::kCount); i++) {
+				const Choice f = formInfo(Form(i));
+				act(bForm, f.icon, f.name, f.text, form_ == Form(i), i);
+			}
+			act(bFormTurn, 41, tr("Girar para a esquerda", "Turn left", "Girar a la izquierda"), tr("Muda para onde o grupo fica virado ao chegar.", "Changes which way the group faces on arrival.", "Cambia hacia dónde mira el grupo al llegar."), formTurn_ >= 4, -1);
+			act(bFormTurn, 42, tr("Girar para a direita", "Turn right", "Girar a la derecha"), tr("Muda para onde o grupo fica virado ao chegar.", "Changes which way the group faces on arrival.", "Cambia hacia dónde mira el grupo al llegar."), formTurn_ > 0 && formTurn_ < 5, 1);
+			act(bTogether, 3, tr("Andar juntos", "Stay together", "Ir juntos"), tr("O grupo anda no passo do mais lento.", "The group moves at the pace of its slowest member.", "El grupo va al paso del más lento."), together_);
+			act(bBack, 15, tr("Voltar", "Back", "Volver"), "");
+		} else if (menu_ == kMoodMenu) {
+			for (int i = 0; i < int(Mood::kCount); i++) {
+				const Choice m = moodInfo(Mood(i));
+				act(bMood, m.icon, m.name, m.text, e->mood == Mood(i), i);
+			}
+			act(bGuard, 4, tr("Guardar", "Guard", "Proteger"), tr("Escolha uma tropa ou um prédio seu: o grupo acompanha e luta por ele.\nTecla G", "Pick one of your troops or buildings: the group follows it and fights for it.\nG key", "Elige una tropa o un edificio tuyo: el grupo lo acompaña y lucha por él.\nTecla G"), mode_ == kAimGuard);
+			act(bBack, 15, tr("Voltar", "Back", "Volver"), "");
+		} else if (menu_ == kBuildMenu && raiser) {
 			for (const BuildOption &o : world.buildMenu(me)) {
+				if (!builder && (o.tower || o.wall)) continue;
 				Cell c;
 				Code missing;
 				Why why = world.canBuild(me, o.code, &missing);
@@ -582,7 +657,7 @@ void Game::drawCommands()
 				cells.push_back(c);
 			}
 			act(bBack, 15, tr("Voltar", "Back", "Volver"), "");
-		} else if (spellMenu_ && e->hero) {
+		} else if (menu_ == kSpellMenu && e->hero) {
 			for (int i = 0; i < kSpellCount; i++) {
 				if (!world.learned(*e, i)) continue;
 				const SpellInfo &s = kSpellInfo[i];
@@ -602,9 +677,9 @@ void Game::drawCommands()
 			act(bAttack, 2, tr("Atacar", "Attack", "Atacar"), tr("Ataca o alvo, ou avança até o ponto lutando com quem aparecer.", "Attacks the target, or advances fighting anyone in the way.", "Ataca al objetivo, o avanza luchando con quien aparezca."), mode_ == kAimAttack);
 			act(bPatrol, 3, tr("Patrulhar", "Patrol", "Patrullar"), tr("Anda entre dois pontos e ataca invasores.", "Walks between two points and attacks intruders.", "Camina entre dos puntos y ataca intrusos."), mode_ == kAimPatrol);
 			act(bHold, 0, tr("Manter posição", "Hold position", "Mantener posición"), tr("Luta sem sair do lugar.", "Fights without leaving the spot.", "Lucha sin moverse."));
-			if (builder) {
+			if (raiser) {
 				act(bBuildMenu, 16, tr("Construir", "Build", "Construir"), tr("Abre a lista de prédios da raça.", "Opens the race's buildings.", "Abre los edificios de la raza."));
-				act(bRepair, 24, tr("Reparar", "Repair", "Reparar"), tr("Conserta um prédio ou ajuda numa obra.", "Repairs a building or helps with construction.", "Repara un edificio o ayuda en una obra."), mode_ == kAimRepair);
+				if (builder) act(bRepair, 24, tr("Reparar", "Repair", "Reparar"), tr("Conserta um prédio ou ajuda numa obra.", "Repairs a building or helps with construction.", "Repara un edificio o ayuda en una obra."), mode_ == kAimRepair);
 			}
 			if (converter) act(bConvertCmd, 5, tr("Converter", "Convert", "Convertir"), tr("Converte tudo o que estiver no raio de comando; sem nada no raio, escolha um alvo. Torres e muros não se convertem.\nCtrl+C", "Converts everything inside the command radius; with nothing in it, pick a target. Towers and walls can't be converted.\nCtrl+C", "Convierte todo lo que esté en el radio de mando; si no hay nada, elige un objetivo. Torres y muros no se convierten.\nCtrl+C"), mode_ == kAimConvert);
 			if (converter) act(bRadius, -1, tr("Raio de comando", "Command radius", "Radio de mando"), tr("Mostra até onde vai o comando: as tropas dentro dele lutam melhor.\nTecla R", "Shows how far the command reaches: troops inside it fight better.\nR key", "Muestra hasta dónde llega el mando: las tropas dentro luchan mejor.\nTecla R"), radius_);
@@ -612,10 +687,17 @@ void Game::drawCommands()
 			if (e->hero) {
 				act(bSpellMenu, 7, tr("Magias", "Spells", "Hechizos"), tr("Abre as magias do herói.", "Opens the hero's spells.", "Abre los hechizos del héroe."));
 				act(bHeroPanel, 46, tr("Herói", "Hero", "Héroe"), tr("Atributos e progresso do herói.", "Hero attributes and progress.", "Atributos y progreso del héroe."), e->points > 0);
-			} else act(bDemolish, 53, tr("Dispensar", "Dismiss", "Despedir"), tr("Remove as tropas selecionadas.", "Removes the selected troops.", "Elimina las tropas seleccionadas."));
+				act(bBag, 19, tr("Inventário", "Inventory", "Inventario"), tr("Itens vestidos, mochila e poções do herói.\nTecla I", "Worn items, bag and potions of the hero.\nI key", "Objetos puestos, mochila y pociones del héroe.\nTecla I"));
+			}
+			const Choice f = formInfo(form_), m = moodInfo(e->mood);
+			act(bFormMenu, f.icon, tr("Formação", "Formation", "Formación"), "");
+			cells.back().b.tipText = fmt(tr("Como o grupo se arruma ao chegar. Agora: %s.", "How the group lines up on arrival. Now: %s.", "Cómo se ordena el grupo al llegar. Ahora: %s."), f.name);
+			act(bMoodMenu, e->mood == Mood::Standard ? 10 : m.icon, tr("Atitude", "Attitude", "Actitud"), "");
+			cells.back().b.tipText = fmt(tr("Como a tropa parada reage ao inimigo, e a guarda. Agora: %s.", "How idle troops react to the enemy, and guarding. Now: %s.", "Cómo reacciona la tropa parada ante el enemigo, y la guardia. Ahora: %s."), m.name);
+			if (!e->hero) act(bDemolish, 53, tr("Dispensar", "Dismiss", "Despedir"), tr("Remove as tropas selecionadas.", "Removes the selected troops.", "Elimina las tropas seleccionadas."));
 		}
 	} else {
-		bool trades = false;
+		bool trades = false, trains = false;
 		if (e->built) {
 			for (const ProductItem &it : world.menuOf(*e)) {
 				Code missing;
@@ -629,11 +711,22 @@ void Game::drawCommands()
 				if (why == Why::NeedsResources || why == Why::NeedsArmy) c.wait = -1;
 				for (const QueueItem &q : e->items)
 					if (q.code == it.code) c.on = true;
+				c.again = e->loop && e->loop == it.code;
+				trains |= it.kind == kItemUnit;
 				cells.push_back(c);
+			}
+			if (trains) {
+				act(bLoop, 22, tr("Produção contínua", "Continuous production", "Producción continua"), "", e->loop || loopPick_);
+				cells.back().b.tipText = e->loop ? fmt(tr("Repetindo: %s. Toque para parar.", "Repeating: %s. Press to stop.", "Repitiendo: %s. Pulsa para parar."), rules_.nameOf(e->loop).c_str())
+					: std::string(tr("Escolha a tropa que este prédio vai treinar sem parar, enquanto houver recursos. Com o mouse, o botão direito na tropa faz o mesmo.", "Pick the troop this building will train nonstop while resources last. With the mouse, right-click the troop to do the same.", "Elige la tropa que este edificio entrenará sin parar mientras haya recursos. Con el ratón, el botón derecho en la tropa hace lo mismo."));
 			}
 			act(bRally, 5, tr("Ponto de reunião", "Rally point", "Punto de reunión"), tr("Para onde vão as tropas novas.", "Where new troops go.", "Adónde van las tropas nuevas."), mode_ == kAimRally);
 			if (!e->guests.empty()) act(bEject, 15, tr("Esvaziar", "Unload", "Vaciar"), tr("Quem está dentro sai.", "Everyone inside comes out.", "Todos los de dentro salen."));
-			if (trades) act(bPanel, 22, tr("Comércio", "Trade", "Comercio"), tr("Troca um recurso por outro.", "Trades one resource for another.", "Cambia un recurso por otro."), false, kTrade);
+			if (trades) act(bPanel, 28, tr("Comércio", "Trade", "Comercio"), tr("Troca um recurso por outro.", "Trades one resource for another.", "Cambia un recurso por otro."), false, kTrade);
+			if (world.build(*e).mine < 0 && (e->hp < e->maxHp || e->mend)) {
+				act(bMend, 24, tr("Consertar depressa", "Repair quickly", "Reparar rápido"), tr("O próprio prédio se conserta, gastando mais recursos.", "The building repairs itself, spending more resources.", "El propio edificio se repara, gastando más recursos."), e->mend == 2, 2);
+				act(bMend, 16, tr("Consertar devagar", "Repair slowly", "Reparar despacio"), tr("O próprio prédio se conserta aos poucos, gastando menos.", "The building repairs itself little by little, spending less.", "El propio edificio se repara poco a poco, gastando menos."), e->mend == 1, 1);
+			}
 		}
 		act(bDemolish, 53, e->built && world.build(*e).mine >= 0 ? tr("Abandonar", "Abandon", "Abandonar") : tr("Demolir", "Demolish", "Demoler"), tr("Não dá para desfazer.", "This can't be undone.", "No se puede deshacer."));
 	}
@@ -659,12 +752,14 @@ void Game::drawCommands()
 		b.code = cell.b.code, b.tipTitle = cell.b.tipTitle, b.tipText = cell.b.tipText;
 		Rect in { q.x + 3 * S, q.y + 3 * S, c - 6 * S, c - 6 * S };
 		if (cell.item) drawIcon(cell.item, in, cell.b.enabled);
+		else if (cell.b.id == bBag) drawBagIcon(in);
 		else if (cell.icon < 0) { // sem desenho no jogo original: o próprio anel
 			const float cx = in.x + in.w / 2, cy = in.y + in.h / 2;
 			r_.disc(cx, cy, in.w * 0.44f, in.h * 0.33f, rgb(0xFFD870, 50));
 			r_.ring(cx, cy, in.w * 0.44f, in.h * 0.33f, 3 * S, rgb(0xFFD870));
 			r_.disc(cx, cy, in.w * 0.1f, in.h * 0.1f, kPale);
 		} else drawActionIcon(cell.icon, in, cell.b.enabled);
+		if (cell.again) drawActionIcon(22, { in.x + in.w * 0.5f, in.y + in.h * 0.5f, in.w * 0.5f, in.h * 0.5f }, true);
 		if (cell.wait > 0) r_.rect(in.x, in.y + in.h * (1 - cell.wait), in.w, in.h * cell.wait, rgb(0x000000, 150));
 		if (cell.wait < 0) r_.rect(in.x, in.y, in.w, in.h, rgb(0x600000, 90));
 		if (cell.item && cell.b.id == bProduce && (rules_.build(cell.item) >= 0)) { // seta: melhoria de nível
@@ -717,7 +812,7 @@ void Game::drawTouchKeys()
 		r_.rect(q.x + m + d, q.y + m, l, e, kPale), r_.rect(q.x + m + d, q.y + q.h - m, l, e, kPale), r_.rect(q.x + m, q.y + m + d, e, l, kPale), r_.rect(q.x + q.w - m, q.y + m + d, e, l, kPale);
 	}
 	// Só cabe se houver altura entre a barra e o minimapa.
-	if (y + c < mini_.y - 10 * S) {
+	if (y + c < belt_.y - 10 * S) {
 		q = one(bAdd, -1, addMode_, tr("Somar à seleção", "Add to selection", "Sumar a la selección"), tr("Ligado: tocar numa tropa a junta ao grupo (ou a tira dele), e as ordens entram na fila, uma depois da outra.", "On: tapping a troop joins it to the group (or removes it), and orders are queued, one after another.", "Activado: tocar una tropa la une al grupo (o la quita), y las órdenes van a la cola, una tras otra."));
 		r_.rect(q.x + q.w * 0.25f, q.y + q.h * 0.46f, q.w * 0.5f, q.h * 0.08f, kPale), r_.rect(q.x + q.w * 0.46f, q.y + q.h * 0.25f, q.w * 0.08f, q.h * 0.5f, kPale);
 	}
@@ -758,11 +853,13 @@ void Game::drawMessages(double dt)
 		t_.draw(Font::Bold, z, W / 2, 76 * S + z * 0.24f, s, kAmber, Align::Center);
 	};
 	if (paused_ && panel_ == kNoPanel) banner(tr("Jogo pausado", "Game paused", "Juego en pausa"));
+	else if (loopPick_ && cmdBox_.w > 0) banner(tr("Escolha a tropa que se repete", "Pick the troop to repeat", "Elige la tropa que se repite"));
 	else if (mode_ != kNormal) {
 		const char *s = mode_ == kPlace && !s_.touch ? tr("Escolha onde construir (R gira)", "Choose where to build (R turns it)", "Elige dónde construir (R gira)")
 			: mode_ == kPlace ? tr("Escolha onde construir", "Choose where to build", "Elige dónde construir")
 			: mode_ == kAimWall ? (wallFrom_ < 0 ? tr("Escolha o começo do muro", "Choose where the wall starts", "Elige el inicio del muro") : tr("Escolha o fim do muro", "Choose where the wall ends", "Elige el final del muro"))
 			: mode_ == kAimSpawn ? tr("Escolha onde criar as tropas", "Choose where to create the troops", "Elige dónde crear las tropas")
+			: mode_ == kAimGuard ? tr("Escolha a tropa ou o prédio a guardar", "Choose the troop or building to guard", "Elige la tropa o el edificio a proteger")
 			: tr("Escolha o alvo", "Choose a target", "Elige el objetivo");
 		banner(s);
 	}
@@ -820,9 +917,11 @@ void Game::drawHud(double dt)
 	drawCommands();
 	drawSelection();
 	drawMinimap();
+	drawBelt();
 	drawTop();
 	drawClock();
 	drawTouchKeys();
+	drawLesson();
 	if (dragging_ || gesture_ == gBox) {
 		float x0 = gesture_ == gBox && !fingers_.empty() ? fingers_[0].x0 : downX_, y0 = gesture_ == gBox && !fingers_.empty() ? fingers_[0].y0 : downY_;
 		float x = std::min(x0, mx_), y = std::min(y0, my_), w = std::fabs(mx_ - x0), h = std::fabs(my_ - y0), e = std::max(1.f, 1.5f * S);

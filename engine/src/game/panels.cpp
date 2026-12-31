@@ -23,7 +23,14 @@ void Game::press(const Button &b)
 		}
 		return;
 	}
+	if (b.id >= bBagFirst && b.id <= bBagLast) return pressBag(b);
 	auto mode = [&](Mode m) { setMode(mode_ == m ? kNormal : m); };
+	const auto mine = [&](Kind kind) {
+		std::vector<EntId> ids;
+		for (EntId id : selection_)
+			if (const Ent *e = world.get(id); e && e->owner == me && e->kind == kind) ids.push_back(id);
+		return ids;
+	};
 	auto cheat = [&](int id, int on = 0) {
 		Cmd c;
 		c.type = CmdType::Cheat, c.arg = id, c.x = on, c.ids = selection_;
@@ -72,10 +79,47 @@ void Game::press(const Button &b)
 	case bHold:
 		if (Ent *e = lead()) unitOrder(Act::Hold, 0, e->cx, e->cy, false);
 		break;
-	case bBuildMenu: buildMenu_ = true, setMode(kNormal); break;
-	case bSpellMenu: spellMenu_ = true, setMode(kNormal); break;
-	case bBack: buildMenu_ = spellMenu_ = false, setMode(kNormal); break;
+	case bBuildMenu: menu_ = kBuildMenu, setMode(kNormal); break;
+	case bSpellMenu: menu_ = kSpellMenu, setMode(kNormal); break;
+	case bBack: menu_ = kNoMenu, setMode(kNormal); break;
 	case bHeroPanel: panel_ = kHero; break;
+	case bFormMenu: menu_ = kFormMenu, setMode(kNormal); break;
+	case bMoodMenu: menu_ = kMoodMenu, setMode(kNormal); break;
+	case bForm: form_ = Form(b.arg), menu_ = kNoMenu; break;
+	case bFormTurn: formTurn_ = u8((formTurn_ + 8 + b.arg) % 8); break;
+	case bTogether: together_ = !together_; break;
+	case bGuard: mode(kAimGuard); break;
+	case bMood: {
+		Cmd c;
+		c.type = CmdType::Mood, c.arg = b.arg, c.ids = mine(Kind::Unit);
+		issue(c);
+		menu_ = kNoMenu;
+		break;
+	}
+	case bLoop: {
+		const Ent *e = lead();
+		if (!e || !e->loop) {
+			loopPick_ = !loopPick_;
+			break;
+		}
+		Cmd c;
+		c.type = CmdType::Loop, c.code = e->loop, c.ids = { e->id };
+		issue(c);
+		break;
+	}
+	case bMend: {
+		const Ent *e = lead();
+		Cmd c;
+		c.type = CmdType::Mend, c.arg = e && e->mend == b.arg ? 0 : b.arg, c.ids = mine(Kind::Building);
+		issue(c);
+		break;
+	}
+	case bGive: {
+		Cmd c;
+		c.type = CmdType::Give, c.arg = b.arg % 4, c.x = b.arg / 4, c.y = 100;
+		issue(c);
+		break;
+	}
 	case bDemolish: {
 		Cmd c;
 		c.type = CmdType::Demolish;
@@ -96,6 +140,13 @@ void Game::press(const Button &b)
 		for (EntId id : selection_)
 			if (Ent *e = world.get(id); e && e->owner == me && e->kind == Kind::Building && e->built && world.canMake(me, *e, b.code) != Why::Busy && (!best || e->items.size() < best->items.size())) best = e;
 		if (!best) break;
+		if (loopPick_ && rules_.unit(b.code) >= 0) {
+			loopPick_ = false;
+			Cmd c;
+			c.type = CmdType::Loop, c.code = b.code, c.ids = { best->id };
+			issue(c);
+			break;
+		}
 		int times = SDL_GetModState() & KMOD_SHIFT && rules_.unit(b.code) >= 0 ? 5 : 1;
 		for (int i = 0; i < times; i++) {
 			Cmd c;
@@ -134,7 +185,7 @@ void Game::press(const Button &b)
 		if (b.code) std::erase_if(selection_, [&](EntId id) { return !world.get(id) || world.codeOf(*world.get(id)) != b.code; });
 		else if (addMode_ || (SDL_GetModState() & KMOD_SHIFT)) std::erase(selection_, EntId(b.arg));
 		else selection_ = { EntId(b.arg) };
-		buildMenu_ = spellMenu_ = false;
+		menu_ = kNoMenu;
 		break;
 	case bKeep: // mensagem: vai até onde aconteceu
 		if (size_t(b.arg) < messages_.size() && messages_[size_t(b.arg)].x >= 0) centerOn(float(messages_[size_t(b.arg)].x) / 256, float(messages_[size_t(b.arg)].y) / 256);
@@ -308,6 +359,10 @@ void Game::drawPanels()
 	case kHelp: z = { 1080, 800, tr("Atalhos", "Shortcuts", "Atajos") }; break;
 	case kSave: z = { 900, 720, tr("Salvar partida", "Save game", "Guardar partida") }; break;
 	case kGoals: z = { 900, 620, tr("Objetivos", "Objectives", "Objetivos") }; break;
+	case kBagPanel: z = { 1240, 820, tr("Inventário", "Inventory", "Inventario") }; break;
+	case kShop: z = { 1240, 840, tr("Loja", "Shop", "Tienda") }; break;
+	case kQuest: z = { 980, 560, talk_.news == qnDone ? tr("Missão cumprida", "Quest fulfilled", "Misión cumplida") : tr("Missão", "Quest", "Misión") }; break;
+	case kAllies: z = { 980, 660, tr("Aliados e inimigos", "Allies and enemies", "Aliados y enemigos") }; break;
 	case kLoad: z = { 900, 720, tr("Carregar partida", "Load game", "Cargar partida") }; break;
 	default: z = { 900, 560, tr("Comércio", "Trade", "Comercio") }; break;
 	}
@@ -324,7 +379,7 @@ void Game::drawPanels()
 	r_.gradient(r.x + 30 * S, r.y + 74 * S, r.w - 60 * S, 2 * S, rgb(0x7D6538), rgb(0x7D6538));
 	if (panel_ != kResult) {
 		Rect x { r.x + r.w - 62 * S, r.y + 14 * S, 48 * S, 48 * S };
-		bool back = panel_ != kMenu && panel_ != kCheats && panel_ != kHero && panel_ != kTrade && panel_ != kGoals;
+		bool back = panel_ != kMenu && panel_ != kCheats && panel_ != kHero && panel_ != kTrade && panel_ != kGoals && panel_ < kBagPanel;
 		button(x, back ? bPanel : bClose, "X", false, true, panel_ == kSpawn ? kCheats : kMenu);
 	}
 	Rect in { r.x + 30 * S, r.y + 90 * S, r.w - 60 * S, r.h - 112 * S };
@@ -337,10 +392,15 @@ void Game::drawPanels()
 	case kHero: panelHero(in); break;
 	case kHelp: panelKeys(in); break;
 	case kGoals: panelGoals(in); break;
+	case kBagPanel: panelBag(in); break;
+	case kShop: panelShop(in); break;
+	case kQuest: panelQuest(in); break;
+	case kAllies: panelAllies(in); break;
 	case kSave: panelSlots(in, true); break;
 	case kLoad: panelSlots(in, false); break;
 	default: panelTrade(in); break;
 	}
+	if (panel_ == kBagPanel || panel_ == kShop) drawTooltip();
 	S = keep;
 }
 
@@ -353,7 +413,8 @@ void Game::panelMenu(Rect r)
 	};
 	const Row rows[] = {
 		{ bClose, 0, tr("Voltar ao jogo", "Back to game", "Volver al juego"), true },
-		{ bPanel, kGoals, tr("Objetivos", "Objectives", "Objetivos"), quest.on() },
+		{ bPanel, kGoals, tr("Objetivos", "Objectives", "Objetivos"), true },
+		{ bPanel, kAllies, tr("Aliados", "Allies", "Aliados"), hasAllies() },
 		{ bPanel, kSave, tr("Salvar", "Save", "Guardar"), !resultShown_ && !quest.on() },
 		{ bPanel, kLoad, tr("Carregar", "Load", "Cargar"), !quest.on() },
 		{ bQuickSave, 0, tr("Salvar", "Save", "Guardar"), !resultShown_ && quest.on() },
@@ -570,7 +631,7 @@ void Game::panelResult(Rect r)
 	const float w = (r.w - 40 * S) / 3, by = r.y + r.h - 62 * S;
 	button({ r.x, by, w, 60 * S }, bClose, tr("Ver o mapa", "View the map", "Ver el mapa"));
 	button({ r.x + w + 20 * S, by, w, 60 * S }, bRestart, quest.on() ? tr("Tentar de novo", "Try again", "Intentar de nuevo") : tr("Jogar de novo", "Play again", "Jugar de nuevo"), false, canRestart && !(quest.on() && won_));
-	button({ r.x + (w + 20 * S) * 2, by, w, 60 * S }, bQuit, quest.on() ? tr("Continuar a campanha", "Continue the campaign", "Continuar la campaña") : tr("Voltar ao início", "Back to menu", "Volver al inicio"), true);
+	button({ r.x + (w + 20 * S) * 2, by, w, 60 * S }, bQuit, quest.on() && quest.slot != "tutorial" ? tr("Continuar a campanha", "Continue the campaign", "Continuar la campaña") : tr("Voltar ao início", "Back to menu", "Volver al inicio"), true);
 }
 
 void Game::panelSlots(Rect r, bool save)
@@ -629,6 +690,10 @@ void Game::panelKeys(Rect r)
 			{ tr("Tocar no chão", "Tap the ground", "Tocar el suelo"), tr("manda as tropas selecionadas para lá", "sends the selected troops there", "envía allí las tropas seleccionadas") },
 			{ tr("Tocar num inimigo", "Tap an enemy", "Tocar un enemigo"), tr("ataca", "attacks it", "lo ataca") },
 			{ tr("Tocar numa mina", "Tap a mine", "Tocar una mina"), tr("o herói converte; construtores entram e rendem mais", "the hero converts it; builders go inside and raise income", "el héroe la convierte; los constructores entran y aumentan la renta") },
+			{ tr("Tocar num baú", "Tap a chest", "Tocar un cofre"), tr("o herói abre; em santuário ou loja, ele vai até a porta", "the hero opens it; at a shrine or shop, he goes to the door", "el héroe lo abre; en un santuario o tienda, va hasta la puerta") },
+			{ tr("Poções e bolsa", "Potions and bag", "Pociones y bolsa"), tr("acima do minimapa: beber, inventário e a missão em curso", "above the minimap: drink, inventory and the current quest", "sobre el minimapa: beber, inventario y la misión en curso") },
+			{ tr("Formação e Atitude", "Formation and Attitude", "Formación y Actitud"), tr("como o grupo se arruma ao chegar, como reage e quem ele guarda", "how the group lines up, how it reacts and whom it guards", "cómo se ordena el grupo, cómo reacciona y a quién protege") },
+			{ tr("Botão da espiral", "Spiral button", "Botón de la espiral"), tr("o prédio treina a tropa escolhida sem parar", "the building trains the chosen troop nonstop", "el edificio entrena la tropa elegida sin parar") },
 			{ tr("Botão Converter", "Convert button", "Botón Convertir"), tr("o herói converte tudo o que está no raio de comando", "the hero converts everything inside the command radius", "el héroe convierte todo lo que está en el radio de mando") },
 			{ tr("Botão do anel", "Ring button", "Botón del anillo"), tr("mostra o raio de comando do herói", "shows the hero's command radius", "muestra el radio de mando del héroe") },
 			{ tr("Botão Girar", "Turn button", "Botón Girar"), tr("vira o prédio antes de construir; no muro, troca a peça", "turns the building before placing it; on walls, changes the piece", "gira el edificio antes de construir; en el muro, cambia la pieza") },
@@ -640,16 +705,20 @@ void Game::panelKeys(Rect r)
 		rows = {
 			{ tr("Botão esquerdo", "Left button", "Botón izquierdo"), tr("seleciona; arrastar faz a caixa; duplo pega todas do tipo", "selects; drag for a box; double-click takes every one of its kind", "selecciona; arrastrar hace la caja; doble toma todas las del tipo") },
 			{ tr("Botão direito", "Right button", "Botón derecho"), tr("move, ataca, converte, repara ou entra, conforme o alvo", "moves, attacks, converts, repairs or enters, depending on the target", "mueve, ataca, convierte, repara o entra, según el objetivo") },
+			{ tr("Direito na grade", "Right-click the grid", "Derecho en la cuadrícula"), tr("numa tropa, o prédio a treina sem parar; de novo, para", "on a troop, the building trains it nonstop; again, it stops", "en una tropa, el edificio la entrena sin parar; otra vez, se detiene") },
 			{ "Shift", tr("enfileira ordens, soma à seleção, treina de 5 em 5", "queues orders, adds to selection, trains five at a time", "encola órdenes, suma a la selección, entrena de 5 en 5") },
 			{ tr("Setas, bordas, meio", "Arrows, edges, middle", "Flechas, bordes, centro"), tr("movem a câmera; a roda aproxima", "move the camera; the wheel zooms", "mueven la cámara; la rueda acerca") },
 			{ tr("Minimapa", "Minimap", "Minimapa"), tr("clicar ou arrastar nele leva a câmera até lá; o botão direito manda as tropas", "click or drag on it to move the camera there; right-click sends the troops", "clic o arrastrar en él lleva la cámara hasta allí; el botón derecho envía las tropas") },
 			{ "R", tr("mostra o raio de comando do herói; construindo, gira o prédio", "shows the hero's command radius; while building, turns the building", "muestra el radio de mando del héroe; al construir, gira el edificio") },
 			{ "Ctrl+C", tr("o herói converte tudo o que está no raio de comando", "the hero converts everything inside the command radius", "el héroe convierte todo lo que está en el radio de mando") },
 			{ "QWETYUI ASDFGHJ ZXCVBNM", tr("botões da grade de comandos, na ordem em que aparecem", "command grid buttons, in the order they appear", "botones de la cuadrícula, en el orden en que aparecen") },
+			{ "I  J", tr("inventário do herói e a missão em curso", "the hero's inventory and the current quest", "inventario del héroe y la misión en curso") },
+			{ "H  M", tr("bebe a poção de vida e a de mana", "drinks the life and the mana potion", "bebe la poción de vida y la de maná") },
+			{ "G", tr("guarda: o grupo acompanha a tropa ou o prédio escolhido", "guard: the group follows the chosen troop or building", "proteger: el grupo acompaña a la tropa o edificio elegido") },
 			{ "Ctrl+A", tr("seleciona o exército inteiro", "selects the whole army", "selecciona todo el ejército") },
 			{ "Ctrl+0..9", tr("cria um grupo; o número chama; duas vezes centraliza", "makes a group; the number recalls it; twice centers it", "crea un grupo; el número lo llama; dos veces lo centra") },
 			{ "F1  F2  F3", tr("herói, construtor livre, exército inteiro", "hero, idle builder, whole army", "héroe, constructor libre, todo el ejército") },
-			{ "F4", tr("objetivos, nas batalhas da campanha", "objectives, in campaign battles", "objetivos, en las batallas de la campaña") },
+			{ "F4", tr("objetivos da batalha", "battle objectives", "objetivos de la batalla") },
 			{ "F5  F9", tr("salvar e carregar rápido", "quick save and quick load", "guardado y carga rápida") },
 			{ "P  +  -", tr("pausa e velocidade do jogo", "pause and game speed", "pausa y velocidad del juego") },
 			{ tr("Espaço", "Space", "Espacio"), tr("vai até o último ataque sofrido; nas cenas, passa a fala", "jumps to the last attack on you; in scenes, next line", "va al último ataque sufrido; en las escenas, pasa el texto") },

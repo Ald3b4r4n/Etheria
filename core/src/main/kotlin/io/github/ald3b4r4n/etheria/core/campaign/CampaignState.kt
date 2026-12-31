@@ -4,6 +4,7 @@ import io.github.ald3b4r4n.etheria.core.Hero
 import io.github.ald3b4r4n.etheria.core.IniFile
 import io.github.ald3b4r4n.etheria.core.Level
 import io.github.ald3b4r4n.etheria.core.Magic
+import io.github.ald3b4r4n.etheria.core.Pack
 import java.io.File
 
 /** Alguém do séquito: vai às batalhas, ganha experiência e, se morrer, não volta. */
@@ -80,6 +81,7 @@ data class CampaignState(
         i.set("hero.losses", hero.losses)
         i.set("hero.portrait", hero.portrait)
         i.set("hero.spells", Magic.encode(hero.spells))
+        i.set("hero.potions", hero.pack.potions.joinToString(","))
         i.set("race", race)
         i.set("level", level.ordinal)
         i.set("seed", seed)
@@ -113,8 +115,8 @@ data class CampaignState(
             fun list(key: String) = i.string(key).split(',').filter { it.isNotEmpty() }
             fun numbers(key: String) = list(key).mapNotNull { it.toIntOrNull() }
             return CampaignState(
-                hero = Hero(i.string("hero.name"), i.int("hero.level", 1).coerceIn(1, 50), i.long("hero.xp"), i.int("hero.points"), List(4) { i.int("hero.attr$it", 3) }, i.int("hero.wins"), i.int("hero.losses"), i.int("hero.portrait", -1), Magic.decode(i.string("hero.spells"))),
-                race = race, level = Level.entries[i.int("level", 1).coerceIn(0, 3)], seed = i.long("seed"), place = i.string("place"), time = i.int("time"), crowns = i.int("crowns"), rolls = i.int("rolls"),
+                hero = Hero(i.string("hero.name"), i.int("hero.level", 1).coerceIn(1, 50), i.long("hero.xp"), i.int("hero.points"), List(4) { i.int("hero.attr$it", 3) }, i.int("hero.wins"), i.int("hero.losses"), i.int("hero.portrait", -1), Magic.decode(i.string("hero.spells")), Pack(potions = numbers("hero.potions").take(2))),
+                race = race, level = Level.campaign[i.int("level", 1).coerceIn(0, 3)], seed = i.long("seed"), place = i.string("place"), time = i.int("time"), crowns = i.int("crowns"), rolls = i.int("rolls"),
                 vars = list("vars").associate { it.substringBefore('=') to (it.substringAfter('=').toIntOrNull() ?: 0) },
                 known = list("known").toSet(), visited = list("visited").toSet(),
                 relations = numbers("relations").takeIf { it.size == 16 } ?: Relations.START[race],

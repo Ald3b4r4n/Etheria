@@ -173,4 +173,8 @@ void localize(Rules &r)
 	for (UnitDef &u : r.units) u.name = gameName(u.name), u.desc = gameText(u.desc), u.abilitiesText = gameText(u.abilitiesText), u.targetText = gameText(u.targetText);
 	for (BuildDef &b : r.builds) b.name = gameName(b.name), b.desc = gameText(b.desc), b.info = gameText(b.info), b.targetText = gameText(b.targetText);
 	for (TechDef &t : r.techs) t.name = gameName(t.name), t.desc = gameText(t.desc);
+	for (ItemDef &i : r.loot.items) i.name = gameName(i.name), i.desc = gameText(i.desc);
+	for (ItemSet &s : r.loot.sets) s.name = gameName(s.name);
+	for (QuestDef &q : r.loot.quests)
+		for (std::string *s : { &q.name, &q.offer, &q.now, &q.waiting, &q.done, &q.summary }) *s = gameText(*s);
 }

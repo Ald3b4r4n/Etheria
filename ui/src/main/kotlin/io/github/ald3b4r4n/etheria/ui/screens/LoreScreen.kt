@@ -50,7 +50,7 @@ import io.github.ald3b4r4n.etheria.ui.components.rememberImage
 import io.github.ald3b4r4n.etheria.ui.components.rememberPainting
 import io.github.ald3b4r4n.etheria.ui.theme.Brand
 
-/** A história de Etheria: um texto para cada povo e, com os arquivos do jogo, a linha do tempo original. */
+/** A história de Etheria: um texto para cada povo e, com os arquivos do jogo, os vídeos e a linha do tempo originais. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LoreScreen(state: AppState, wide: Boolean) {
@@ -60,6 +60,7 @@ fun LoreScreen(state: AppState, wide: Boolean) {
     var race by remember { mutableStateOf(Lore.tales.first().race) }
     val tale = Lore.of(race) ?: Lore.tales.first()
     Page(1000.dp) {
+        MovieShelf(state)
         SectionTitle(tr("Os povos de Etheria", "Los pueblos de Etheria", "The peoples of Etheria"))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Lore.tales.forEach { t ->

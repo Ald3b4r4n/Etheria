@@ -114,6 +114,21 @@ int main(int argc, char **argv)
 	check("continua virada depois de carregar", v.get(site) && World::turned(*v.get(site)) && base(v));
 	run(120);
 	check("a obra termina", w.get(site) && w.get(site)->built);
+	{ // o herói também constrói, menos torres e muros
+		const EntId hero = w.players[0].hero;
+		int x = 0, y = 0;
+		check("ha lugar para a obra do heroi", spot(w, house, w.get(hero)->cx + 10, w.get(hero)->cy + 8, x, y, false));
+		w.command(order(hero, Act::Build, house, x, y, 0));
+		const Ent *b = nullptr;
+		for (int i = 0; i < 200 * kTicksPerSecond && !(b && b->built); i++) {
+			w.tick();
+			if (const int at = w.building[size_t(w.at(x, y + def.h / 2))]; at && !b) b = w.get(EntId(at));
+		}
+		check("o heroi constroi", b && b->built && !w.get(hero)->hidden);
+		const Code tower = rules.towerOf(w.players[0].race);
+		w.command(order(hero, Act::Build, tower, x + 12, y, 0));
+		check("o heroi nao ergue torre", tower && w.get(hero)->order.act != Act::Build);
+	}
 
 	// Magias: só as aprendidas; cada uma faz o que diz.
 	GameSetup m = g;
