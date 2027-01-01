@@ -8,8 +8,6 @@
 
 namespace {
 constexpr Color kAmber = rgb(0xD9B45B), kPale = rgb(0xF0E4C8), kDim = rgb(0xB0A286), kEdge = rgb(0x7D6538), kBad = rgb(0xFF7A5A), kGood = rgb(0xA8EE8A);
-/// Os espaços das janelas, num número só: vestido, mochila, vitrine da loja e poções.
-enum Slots { kSlotWorn = 0, kSlotBag = 100, kSlotGood = 200, kSlotPotion = 300 };
 
 Color qualityColor(int quality)
 {
@@ -108,6 +106,10 @@ std::string clockOf(int ticks) { return fmt("%d:%02d", ticks / kTicksPerSecond /
 int Game::itemAt(int slot) const
 {
 	const Pack &k = world.players[size_t(me)].heroSetup.pack;
+	if (slot >= kSlotChest) {
+		const Chest *c = box();
+		return c && size_t(slot - kSlotChest) < c->items.size() ? c->items[size_t(slot - kSlotChest)] : 0;
+	}
 	if (slot >= kSlotPotion || slot < 0) return 0;
 	if (slot >= kSlotGood) {
 		const Ent *shop = world.shopOf(me);
@@ -177,7 +179,7 @@ void Game::itemSlot(Rect r, int slot, int item, const std::string &label, int pr
 	const ItemDef *d = rules_.loot.item(item);
 	const float text = 19 * S, foot = price || !label.empty() ? text * 1.35f : 0;
 	Rect box { r.x, r.y, r.w, r.h - foot };
-	const int potion = slot >= kSlotPotion ? slot - kSlotPotion : -1;
+	const int potion = slot >= kSlotPotion && slot < kSlotChest ? slot - kSlotPotion : -1;
 	iconButton(box, bSlot, slot, true, slot_ == slot);
 	const float e = 3 * S;
 	if (d) r_.rect(box.x + e, box.y + box.h - e * 2, box.w - e * 2, e, qualityColor(d->quality));
@@ -191,6 +193,13 @@ void Game::itemSlot(Rect r, int slot, int item, const std::string &label, int pr
 	} else if (hollow) {
 		const float z = std::min(18 * S, 18 * S * (in.w - 4 * S) / std::max(1.f, t_.width(Font::Body, 18 * S, hollow)));
 		t_.draw(Font::Body, z, box.x + box.w / 2, box.y + box.h / 2 - z * 0.7f, hollow, rgb(0x6E6450), Align::Center);
+	}
+	if (goesTo(slot_, slot)) { // em verde, onde o item escolhido pode ficar
+		const float w = 3 * S;
+		const Color green = rgb(0x6CF06C, u8(190 + 60 * std::sin(real_ * 5)));
+		r_.rect(box.x, box.y, box.w, box.h, rgb(0x50E050, 46));
+		r_.rect(box.x, box.y, box.w, w, green), r_.rect(box.x, box.y + box.h - w, box.w, w, green);
+		r_.rect(box.x, box.y + w, w, box.h - w * 2, green), r_.rect(box.x + box.w - w, box.y + w, w, box.h - w * 2, green);
 	}
 	if (price) {
 		const std::string s = std::to_string(price);
@@ -232,7 +241,77 @@ void Game::packOrder(int act, int x, int y)
 {
 	Cmd c;
 	c.type = CmdType::Pack, c.arg = act, c.x = x, c.y = y;
+	if (const Chest *b = act == paMove ? box() : nullptr) c.order.x = b->cx, c.order.y = b->cy;
 	issue(c);
+}
+
+// ---------------------------------------------------------------- baús
+
+const Chest *Game::box() const
+{
+	const Chest *other = nullptr;
+	for (const Chest &c : world.chests) {
+		if (!world.reaches(me, c)) continue;
+		if (c.cy * world.w + c.cx == box_) return &c;
+		if (!other || (other->empty() && !c.empty())) other = &c;
+	}
+	return other;
+}
+
+void Game::openBox(const Chest &c)
+{
+	panel_ = kBagPanel, slot_ = -1, box_ = c.cy * world.w + c.cx;
+	if (std::find(met_.begin(), met_.end(), box_) == met_.end()) met_.push_back(box_);
+	setMode(kNormal);
+	a_.play("Garrison.wav", 0.5f);
+}
+
+/// Como no original: o inventário se abre quando o herói encosta num baú que tem alguma coisa.
+void Game::watchChests()
+{
+	const auto cell = [&](const Chest &c) { return c.cy * world.w + c.cx; };
+	const auto near = [&](int at) { return std::any_of(world.chests.begin(), world.chests.end(), [&](const Chest &c) { return cell(c) == at && world.reaches(me, c); }); };
+	std::erase_if(met_, [&](int at) { return !near(at); });
+	if (demo || ending_ || resultShown_) return;
+	if (panel_ == kBagPanel) {
+		if (const Chest *c = box(); c && std::find(met_.begin(), met_.end(), cell(*c)) == met_.end()) met_.push_back(cell(*c));
+		return;
+	}
+	if (panel_ != kNoPanel || mode_ != kNormal) return;
+	for (const Chest &c : world.chests)
+		if (!c.empty() && world.reaches(me, c) && std::find(met_.begin(), met_.end(), cell(c)) == met_.end()) return openBox(c);
+}
+
+/// Um clique em [to] leva para lá o item de [from]? É o que fica verde.
+bool Game::goesTo(int from, int to) const
+{
+	if (panel_ != kBagPanel || from < 0 || from / 100 == to / 100) return false;
+	const int item = itemAt(from), other = itemAt(to);
+	if (!item || !world.fitsSlot(item, to) || (other && !world.fitsSlot(other, from))) return false;
+	// O lugar ocupado de uma mochila ou de um baú só serve de troca quando não há outro livre ali.
+	if (!other || to < kSlotBag) return true;
+	const int base = to / 100 * 100, room = base == kSlotBag ? kBag : int(Chest().items.size());
+	for (int i = 0; i < room; i++)
+		if (!itemAt(base + i)) return false;
+	return true;
+}
+
+void Game::moveItem(int from, int to)
+{
+	packOrder(paMove, from, to);
+	slot_ = -1, lastClick_ = -10;
+	a_.play("Garrison.wav", 0.4f);
+}
+
+/// Onde o item do baú vai parar sem que se escolha: no corpo ou na mochila; -1 = não há lugar.
+int Game::placeFor(int item, bool worn) const
+{
+	const ItemDef *d = rules_.loot.item(item);
+	if (!d) return -1;
+	const int at = worn ? kSlotWorn + Loot::placeOf(*d) : kSlotBag, room = worn ? Loot::roomOf(Loot::placeOf(*d)) : kBag;
+	for (int i = 0; i < room; i++)
+		if (!itemAt(at + i)) return at + i;
+	return -1;
 }
 
 void Game::drink(int potion)
@@ -252,17 +331,23 @@ void Game::pressBag(const Button &b)
 	const int item = itemAt(slot_);
 	switch (b.id) {
 	case bBag:
-		panel_ = panel_ == kBagPanel ? kNoPanel : kBagPanel, slot_ = -1;
+		panel_ = panel_ == kBagPanel ? kNoPanel : kBagPanel, slot_ = box_ = -1;
 		break;
 	case bShopOpen: panel_ = kShop, slot_ = -1; break;
 	case bQuestOpen: openQuest(); break;
 	case bDrink: drink(b.arg); break;
 	case bSlot: {
+		if (goesTo(slot_, b.arg)) return moveItem(slot_, b.arg);
 		const bool twice = slot_ == b.arg && real_ - lastClick_ < 0.4;
 		slot_ = b.arg, lastClick_ = real_;
 		if (!twice) break;
 		lastClick_ = -10;
-		if (slot_ >= kSlotPotion) panel_ == kShop ? packOrder(paBuyPotion, slot_ - kSlotPotion) : drink(slot_ - kSlotPotion);
+		if (slot_ >= kSlotChest) { // do baú: veste se o lugar está vago, senão guarda
+			int to = placeFor(item, true);
+			if (to < 0) to = placeFor(item, false);
+			if (item && to >= 0) moveItem(slot_, to);
+			else if (item) a_.play("Error.wav", 0.5f);
+		} else if (slot_ >= kSlotPotion) panel_ == kShop ? packOrder(paBuyPotion, slot_ - kSlotPotion) : drink(slot_ - kSlotPotion);
 		else if (slot_ >= kSlotGood) packOrder(paBuy, slot_ - kSlotGood);
 		else if (slot_ >= kSlotBag) packOrder(panel_ == kShop ? paSell : paWear, slot_ - kSlotBag);
 		else packOrder(paTakeOff, slot_);
@@ -270,9 +355,16 @@ void Game::pressBag(const Button &b)
 	}
 	case bWear:
 		if (!item) break;
+		if (slot_ >= kSlotChest) {
+			const int to = placeFor(item, true);
+			return moveItem(slot_, to >= 0 ? to : kSlotWorn + Loot::placeOf(*rules_.loot.item(item))); // o que estava vestido fica no baú
+		}
 		if (slot_ < kSlotBag) packOrder(paTakeOff, slot_);
 		else packOrder(paWear, slot_ - kSlotBag);
 		a_.play("Garrison.wav", 0.4f);
+		break;
+	case bTake:
+		if (const int to = placeFor(item, false); to >= 0) moveItem(slot_, to);
 		break;
 	case bDrop:
 		if (slot_ >= kSlotBag && slot_ < kSlotGood) packOrder(paDrop, slot_ - kSlotBag);
@@ -319,26 +411,46 @@ void Game::panelBag(Rect r)
 		const ItemDef *d = rules_.loot.item(k.bag[size_t(i)]);
 		itemSlot({ bx + float(i % 4) * (cw + g), top + float(i / 4) * (ch + g), cw, ch }, kSlotBag + i, k.bag[size_t(i)], d ? placeName(Loot::placeOf(*d)) : " ");
 	}
-	// No meio: o herói e as poções.
+	// No meio: o baú em que o herói encostou ou, longe deles, o herói e as poções.
+	const Chest *chest = box();
 	const float mx = r.x + side, mw = r.w - side * 2, face = std::min(mw - 30 * S, 150 * S), fx = mx + (mw - face) / 2;
-	r_.rect(fx - 2 * S, top - 2 * S, face + 4 * S, face + 4 * S, kEdge);
-	r_.gradient(fx, top, face, face, rgb(0x3A3228), rgb(0x14100C));
-	r_.clip(fx, top, face, face);
-	drawHeroFace({ fx, top, face, face }, h ? Color {} : rgb(0x707070));
-	r_.noClip();
-	const float ph = 134 * S, pw = std::min(mw - 24 * S, 128 * S), px = mx + (mw - pw) / 2;
-	for (int i = 0; i < kPotions; i++) {
-		const Rect q { px, top + face + 22 * S + float(i) * (ph + 16 * S), pw, ph };
-		iconButton(q, bDrink, i, true);
-		buttons_.back().tipTitle = potionName(i), buttons_.back().tipText = potionText(i);
-		drawPotion(i, { q.x, q.y, q.w, q.h - 12 * S }, k.potions[size_t(i)] > 0);
-		t_.draw(Font::Bold, 26 * S, q.x + q.w - 9 * S, q.y + q.h - 36 * S, fmt("x%d", int(k.potions[size_t(i)])), kPale, Align::Right);
+	if (chest) {
+		const float pw = std::min((mw - 30 * S - g) / 2, cw), px = mx + (mw - pw * 2 - g) / 2, pic = 150 * S;
+		t_.draw(Font::Bold, 24 * S, mx + mw / 2, r.y - 2 * S, tr("Baú", "Chest", "Cofre"), kAmber, Align::Center);
+		r_.glow(mx + mw / 2, top + pic * 0.55f, pw, pic * 0.5f, rgb(0xFFC850, chest->empty() ? 30 : 90));
+		art_->chestIn(mx + 12 * S, top, mw - 24 * S, pic, chest->empty());
+		for (int i = 0; i < int(chest->items.size()); i++) {
+			const int id = chest->items[size_t(i)];
+			const ItemDef *d = rules_.loot.item(id);
+			itemSlot({ px + float(i % 2) * (pw + g), top + ch + g + float(i / 2) * (ch + g), pw, ch }, kSlotChest + i, id, d ? placeName(Loot::placeOf(*d)) : " ");
+		}
+	} else {
+		r_.rect(fx - 2 * S, top - 2 * S, face + 4 * S, face + 4 * S, kEdge);
+		r_.gradient(fx, top, face, face, rgb(0x3A3228), rgb(0x14100C));
+		r_.clip(fx, top, face, face);
+		drawHeroFace({ fx, top, face, face }, h ? Color {} : rgb(0x707070));
+		r_.noClip();
+		const float ph = 134 * S, pw = std::min(mw - 24 * S, 128 * S), px = mx + (mw - pw) / 2;
+		for (int i = 0; i < kPotions; i++) {
+			const Rect q { px, top + face + 22 * S + float(i) * (ph + 16 * S), pw, ph };
+			iconButton(q, bDrink, i, true);
+			buttons_.back().tipTitle = potionName(i), buttons_.back().tipText = potionText(i);
+			drawPotion(i, { q.x, q.y, q.w, q.h - 12 * S }, k.potions[size_t(i)] > 0);
+			t_.draw(Font::Bold, 26 * S, q.x + q.w - 9 * S, q.y + q.h - 36 * S, fmt("x%d", int(k.potions[size_t(i)])), kPale, Align::Right);
+		}
 	}
 	// Embaixo: o item escolhido, ou a soma do que está vestido.
 	const float by = top + 3 * (ch + g) + 6 * S, bw = 230 * S, bh = 56 * S;
 	r_.rect(r.x, by, r.w, S, rgb(0x7D6538, 140));
 	const int item = itemAt(slot_);
 	const Rect card { r.x, by + 12 * S, r.w - bw - 30 * S, r.y + r.h - by - 12 * S };
+	if (!item && chest && !chest->empty()) {
+		t_.draw(Font::Bold, 23 * S, card.x, card.y, tr("O herói encontrou um baú", "The hero found a chest", "El héroe encontró un cofre"), kAmber);
+		float y = card.y + 34 * S;
+		for (const std::string &l : t_.wrap(Font::Body, 22 * S, tr("Escolha um item do baú e depois um dos espaços que ficam verdes: no corpo, ele é vestido; na mochila, fica guardado. Também dá para deixar no baú o que não quer mais.", "Pick an item in the chest, then one of the squares that turn green: on the body it is worn, in the bag it is kept. You can also leave in the chest what you no longer want.", "Elige un objeto del cofre y luego uno de los espacios que se ponen verdes: en el cuerpo, se lo pone; en la mochila, queda guardado. También puedes dejar en el cofre lo que ya no quieras."), r.w))
+			t_.draw(Font::Body, 22 * S, card.x, y, l, kDim), y += 28 * S;
+		return;
+	}
 	if (!item) {
 		t_.draw(Font::Bold, 23 * S, card.x, card.y, tr("O que os itens e as bênçãos somam ao herói", "What items and blessings add to the hero", "Lo que los objetos y las bendiciones suman al héroe"), kAmber);
 		float y = card.y + 34 * S;
@@ -350,7 +462,8 @@ void Game::panelBag(Rect r)
 	itemCard(card, item);
 	const float x = r.x + r.w - bw;
 	button({ x, by + 16 * S, bw, bh }, bWear, slot_ < kSlotBag ? tr("Tirar", "Take off", "Quitar") : tr("Vestir", "Wear", "Ponerse"), true);
-	if (slot_ >= kSlotBag) button({ x, by + 26 * S + bh, bw, bh }, bDrop, tr("Largar no chão", "Drop", "Soltar"), false, h && !h->hidden);
+	if (slot_ >= kSlotChest) button({ x, by + 26 * S + bh, bw, bh }, bTake, tr("Guardar na mochila", "Put in the bag", "Guardar en la mochila"), false, placeFor(item, false) >= 0);
+	else if (slot_ >= kSlotBag) button({ x, by + 26 * S + bh, bw, bh }, bDrop, chest ? tr("Deixar no baú", "Leave in the chest", "Dejar en el cofre") : tr("Largar no chão", "Drop", "Soltar"), false, h && !h->hidden);
 }
 
 void Game::panelShop(Rect r)
@@ -533,27 +646,19 @@ const Chest *Game::chestNear(float wx, float wy) const
 	const Chest *best = nullptr;
 	float far = s_.touch ? 40.f : 28.f;
 	for (const Chest &c : world.chests) {
-		if (!demo && !world.knows(me, c.cx, c.cy)) continue;
+		if (c.empty() || (!demo && !world.knows(me, c.cx, c.cy))) continue;
 		const float d = std::hypot(wx - float(c.cx * kCellW + 16), wy - float(c.cy * kCellH + 8));
 		if (d < far) far = d, best = &c;
 	}
 	return best;
 }
 
-void Game::drawChest(const Chest &c, float)
+void Game::drawChest(const Chest &c)
 {
-	static AnimSet a = [&] {
-		AnimSet s {};
-		decodeAni(vfs_.read("IMAP.ANI"), s);
-		return s;
-	}();
-	const AnimInfo &i = a[kStand];
 	const float x = float(c.cx * kCellW + kCellW / 2), y = float(c.cy * kCellH + kCellH / 2), beat = float(std::sin(clock_ * 2.6 + c.cx) * 0.5 + 0.5);
+	if (c.empty()) return art_->chest(x, y, true);
 	r_.glow(x, y - 4, 34 + 6 * beat, 24 + 4 * beat, rgb(0xFFD860, u8(50 + 45 * beat)));
-	if (const SpriteSheet *s = i.present ? art_->sheet("IMAP", i.fw, i.fh) : nullptr) {
-		const int n = std::max(1, std::min(i.frames, s->cols));
-		art_->draw(*s, n > 1 ? int(clock_ * 8 + c.cx) % n : 0, 0, x - float(i.hotX), y - float(i.hotY), 8);
-	} else r_.rect(x - 9, y - 9, 18, 12, rgb(0x8A5A28));
+	art_->chest(x, y, false);
 	// Uma centelha que corre pela tampa de tempos em tempos.
 	const float t = float(std::fmod(clock_ * 0.5 + c.cy * 0.37, 1.0));
 	if (t < 0.3f) {

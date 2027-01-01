@@ -167,7 +167,7 @@ void Game::panelScene()
 		r_.clip(face.x, face.y, ps, ps);
 		drawHeroFace(face);
 		r_.noClip();
-	} else if (Art::Pic p = art_->picture(fmt("Portrait%02d.bmp", l.portrait), true, false); p.tex) r_.image(p.tex, face.x, face.y, ps, ps);
+	} else if (Art::Pic p = art_->face(l.portrait); p.tex) r_.image(p.tex, face.x, face.y, ps, ps);
 	const float x = own ? r.x + pad : face.x + ps + pad, tw = w - ps - pad * 3;
 	t_.draw(Font::Title, 33 * k, x, r.y + pad * 0.7f, l.name, kAmber);
 	float size = 27 * k;

@@ -414,10 +414,10 @@ int main(int argc, char **argv)
 			else if (k == "level") f.level(x, y);
 			else if (k == "meteor") f.meteor(x, y, 46, 0);
 			else if (k == "missile")
-				for (int i = 0; i < 8; i++) {
+				for (int i = 0; i < 16; i++) { // uma por direção; shot= escolhe a folha
 					Shot sh;
-					const float ang = float(i) * 0.785398f;
-					sh.art = Code(n % 2 ? "EMF0" : "EMM0"), sh.type = n / 2, sh.speed = 1;
+					const float ang = float(i) * 0.3926991f;
+					sh.art = Code(a.str("shot", n % 2 ? "EMF0" : "EMM0")), sh.type = n / 2, sh.speed = 1;
 					sh.x = sh.px = i32((x + std::cos(ang) * 60) * 256), sh.y = sh.py = i32((y + std::sin(ang) * 60) * 256);
 					sh.tx = sh.x + i32(std::cos(ang) * 60000), sh.ty = sh.y + i32(std::sin(ang) * 60000);
 					w.shots.push_back(sh);

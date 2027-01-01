@@ -28,6 +28,8 @@ using AnimSet = std::array<AnimInfo, kAnims>;
 bool decodeAni(const Bytes &d, AnimSet &out);
 /// Nome da folha de cada animação, sem extensão: "AHKX", "AHKXw", ...
 std::string sheetName(Code c, Anim a);
+/// A linha de uma folha de projétil para quem voa em (dx, dy), com y para baixo.
+int missileRow(float dx, float dy, int rows);
 
 /// Imagem RGBA. Os BMPs do jogo usam magenta puro como transparência.
 struct Image {

@@ -49,8 +49,9 @@ void put32(Bytes &b, size_t at, i64 v)
 void putCode(Bytes &b, size_t at, Code c) { put32(b, at, c.v); }
 void putText(Bytes &b, size_t at, size_t room, const std::string &s)
 {
-	const std::string t = utf8ToLatin1(s);
-	for (size_t i = 0; i < t.size() && i + 1 < room; i++) b[at + i] = u8(t[i]);
+	const std::string all = utf8ToLatin1(s);
+	const auto t = trim(trim(all).substr(0, room - 1)); // quem lê também tira os espaços das pontas
+	for (size_t i = 0; i < t.size(); i++) b[at + i] = u8(t[i]);
 }
 void putChunk(Bytes &out, const char *tag, const Bytes &body)
 {

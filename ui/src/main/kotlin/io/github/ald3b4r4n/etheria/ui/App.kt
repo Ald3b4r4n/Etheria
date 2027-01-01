@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.sp
 import io.github.ald3b4r4n.etheria.ui.components.CutShape
 import io.github.ald3b4r4n.etheria.ui.components.Emblem
 import io.github.ald3b4r4n.etheria.ui.components.LocalPlatform
+import io.github.ald3b4r4n.etheria.ui.components.LocalFaces
 import io.github.ald3b4r4n.etheria.ui.components.LocalRemade
 import io.github.ald3b4r4n.etheria.ui.screens.AboutScreen
 import io.github.ald3b4r4n.etheria.ui.screens.BattleScreen
@@ -80,7 +81,7 @@ fun EtheriaApp(state: AppState) {
     // Trocar o idioma recompõe tudo: os textos vêm de tr(), lido na composição.
     val language by state.language.collectAsState()
     val config by state.config.collectAsState()
-    CompositionLocalProvider(LocalPlatform provides state.platform, LocalRemade provides (config["video.heroes"] != "original")) {
+    CompositionLocalProvider(LocalPlatform provides state.platform, LocalRemade provides (config["video.heroes"] != "original"), LocalFaces provides (config["video.portraits"] != "original")) {
         key(language) {
             EtheriaTheme(dark, state.platform.titleFont, state.platform.bodyFont) {
                 val movie by state.movie.collectAsState()

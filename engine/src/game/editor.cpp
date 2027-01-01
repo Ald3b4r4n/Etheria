@@ -81,7 +81,7 @@ bool Editor::open(const EditOrder &o)
 void Editor::wake()
 {
 	art_ = std::make_unique<Art>(vfs_, r_);
-	art_->remade = s_.remade;
+	art_->remade = s_.remade, art_->faces = s_.faces;
 	tiles_.clear(), thumbs_.clear(), waterTex_ = miniTex_ = 0, waterSide_ = 0;
 	buttons_.clear(), live_.clear(), fingers_.clear();
 	gesture_ = gNone, leftDown_ = middle_ = miniDrag_ = rightDown_ = listDrag_ = false, stroking_ = grabbed_ = false, sliderId_ = 0;

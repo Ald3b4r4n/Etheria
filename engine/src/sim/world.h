@@ -125,12 +125,12 @@ struct Bones {
 	i32 xp = 0, until = 0;
 };
 
-/// Um baú no chão: quem o abre é o herói que encosta nele.
+/// Um baú no chão, como no original: até quatro itens, que o herói encostado nele troca com o que veste e com a mochila.
+/// Vazio, continua ali, aberto.
 struct Chest {
 	i16 cx = 0, cy = 0;
-	std::vector<i16> items;
-	std::array<u8, 2> potions {};
-	EntId leftBy = 0; // o herói que o largou: só volta a pegar depois de se afastar
+	std::array<i16, 4> items {};
+	bool empty() const { return !items[0] && !items[1] && !items[2] && !items[3]; }
 };
 
 struct Shot {
@@ -318,7 +318,9 @@ enum class CmdType : u8 { Order, Produce, CancelItem, Rally, Demolish, Spend, Ch
 	Mood, Loop, Mend, Give, Pack, Quest, Note,
 	Seat }; // da sala, em rede: arg 1 passa o lado à máquina, 0 devolve à pessoa
 /// O que o Cmd de Pack faz, em arg; x e y dizem com qual item.
-enum PackAct : u8 { paWear, paTakeOff, paDrop, paDrink, paBuy, paSell, paBuyPotion };
+enum PackAct : u8 { paWear, paTakeOff, paDrop, paDrink, paBuy, paSell, paBuyPotion, paMove }; // paMove: do espaço x para o y; o baú é o da célula da ordem
+/// Os espaços dos itens, num número só: vestido, mochila, vitrine da loja, poções e baú.
+enum PackSlot { kSlotWorn = 0, kSlotBag = 100, kSlotGood = 200, kSlotPotion = 300, kSlotChest = 400 };
 enum CheatId : u8 { chResources, chInstant, chGod, chOneHit, chReveal, chFreeArmy, chFreeCost, chAllTech, chMana, chHeroLevel, chSpawn, chHeal, chKill,
 	chConvert, chWin, chLose, chPassiveAi, chSpells, chPoints, chCount };
 struct Cmd {
@@ -449,6 +451,10 @@ public:
 	static constexpr int kPotionPrice = 75;
 	/// O herói está encostado nesta loja?
 	const Ent *shopOf(int player) const;
+	/// O herói está encostado neste baú?
+	bool reaches(int player, const Chest &c) const;
+	/// O item pode ficar neste espaço (vestido, na mochila ou no baú)?
+	bool fitsSlot(int item, int slot) const;
 	/// O que a gente guardada numa torre soma a ela.
 	struct Crew { int combat = 0, speed = 0, damage = 0, range = 0; };
 	Crew crewOf(const Ent &tower) const;
@@ -544,7 +550,8 @@ private:
 	void dress(int player);
 	bool take(int player, int item, bool wear); // guarda o item no corpo ou na mochila
 	void pickUp(Ent &hero);
-	void dropChest(int cx, int cy, std::vector<i16> items, std::array<u8, 2> potions = {});
+	void dropChest(int cx, int cy, std::vector<i16> items);
+	i16 treasure(int low, int high, int luck);
 	void pack(const Cmd &c);
 	void visit(Ent &hero, Ent &house);
 	bool questFits(int player, const QuestDef &q) const;

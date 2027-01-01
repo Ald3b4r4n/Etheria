@@ -25,7 +25,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -33,10 +32,10 @@ import io.github.ald3b4r4n.etheria.core.Catalog
 import io.github.ald3b4r4n.etheria.core.campaign.Relations
 import io.github.ald3b4r4n.etheria.core.raceTitle
 import io.github.ald3b4r4n.etheria.core.tr
-import io.github.ald3b4r4n.etheria.ui.components.Framed
 import io.github.ald3b4r4n.etheria.ui.components.FullDialog
 import io.github.ald3b4r4n.etheria.ui.components.OutlineButton
 import io.github.ald3b4r4n.etheria.ui.components.RaceImage
+import io.github.ald3b4r4n.etheria.ui.components.StoryFace
 import io.github.ald3b4r4n.etheria.ui.theme.Brand
 
 private val CampaignRaces = Relations.LETTERS.map { it.toString() to "" }
@@ -47,8 +46,7 @@ fun heroRaces(catalog: Catalog?): List<Pair<String, String>> = catalog?.races?.m
 /** O rosto do herói do jogador: o retrato que ele escolheu ou, sem escolha, o da raça. */
 @Composable
 fun HeroFace(catalog: Catalog?, race: String, portrait: Int, size: Dp, modifier: Modifier = Modifier, border: Color = Brand.GoldDark) {
-    val file = if (portrait >= 0) catalog?.portrait(portrait)?.takeIf { portrait in catalog.portraits } else null
-    if (file != null) Framed(file, size, modifier, border, ContentScale.Crop) else RaceImage(catalog, race, size, modifier, border)
+    if (catalog != null && portrait in catalog.portraits) StoryFace(catalog, portrait, size, modifier, border) else RaceImage(catalog, race, size, modifier, border)
 }
 
 private fun Modifier.picked(on: Boolean) = if (on) border(3.dp, Brand.gold, CutCornerShape(5.dp)) else this

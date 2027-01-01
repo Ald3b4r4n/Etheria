@@ -514,7 +514,7 @@ void Editor::paneEvent(Rect r)
 		row(tr("Quem fala", "Who speaks", "Quién habla"), at + efP1, e.p1 ? fmt(tr("Retrato %d", "Portrait %d", "Retrato %d"), e.p1) : std::string(tr("O herói de quem joga", "The player's hero", "El héroe de quien juega")));
 		aimed();
 		if (e.p1)
-			if (const Art::Pic p = art_->picture(fmt("Portrait%02d.bmp", e.p1 - 1), true, false); p.tex) r_.image(p.tex, x + w - 130 * S, y, 130 * S, 130 * S);
+			if (const Art::Pic p = art_->face(e.p1 - 1); p.tex) r_.image(p.tex, x + w - 130 * S, y, 130 * S, 130 * S);
 		break;
 	case eUnits:
 	case eNamed:

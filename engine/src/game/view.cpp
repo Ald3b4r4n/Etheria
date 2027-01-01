@@ -124,7 +124,7 @@ void Game::addFx(const std::string &code, i32 x, i32 y, bool ground, int mode, i
 
 void Game::preload(const std::function<void(float)> &progress)
 {
-	art_->remade = s_.remade;
+	art_->remade = s_.remade, art_->faces = s_.faces;
 	std::vector<std::tuple<std::string, int, int>> now;
 	auto unit = [&](Code c, bool all) {
 		int d = rules_.unit(c);
@@ -133,6 +133,7 @@ void Game::preload(const std::function<void(float)> &progress)
 		for (int a = 0; a < kAnims; a++) {
 			if (!u.anims[size_t(a)].present || a == kIcon) continue;
 			if (!all && a != kStand && a != kWalk) continue;
+			if (art_->pose(u.art, Anim(a)) != a) continue;
 			now.emplace_back(sheetName(u.art, Anim(a)), u.anims[size_t(a)].fw, u.anims[size_t(a)].fh);
 		}
 		now.emplace_back(u.art.str() + "I", 144, 144);
@@ -190,7 +191,8 @@ void Game::drawEntity(const Ent &e, float alpha)
 	double t = (world.now - e.animStart + alpha) / double(kTicksPerSecond);
 	if (e.kind == Kind::Unit) {
 		const UnitDef &u = world.unit(e);
-		Anim an = e.anim;
+		const bool converting = e.order.act == Act::Convert && (e.anim == kConvert || e.anim == kStand);
+		Anim an = art_->pose(u.art, converting ? kConvert : e.anim);
 		if (!u.anims[an].present) an = kStand;
 		const AnimInfo *a = &u.anims[an];
 		const SpriteSheet *s = art_->sheet(sheetName(u.art, an), a->fw, a->fh);
@@ -209,9 +211,10 @@ void Game::drawEntity(const Ent &e, float alpha)
 		} else if (an == kFight || an == kSpell) {
 			float rate = 10;
 			if (u.abilities & kFastAttack) rate = 15;
-			at = float(t * rate), f = int(at);
-			if (e.order.act == Act::Repair) at = float(std::fmod(at, n));
-			f = e.order.act == Act::Repair ? f % n : std::min(f, n - 1);
+			at = float(t * rate);
+			if (converting) at = float(n) - std::abs(float(std::fmod(at, n * 2)) - float(n)); // o gesto vai e volta enquanto dura
+			else if (e.order.act == Act::Repair) at = float(std::fmod(at, n));
+			f = std::min(int(at), n - 1);
 		} else at = float(std::fmod(t * 10, n)), f = int(at);
 		if (hd) f = an == kStand ? int(clock_ * 5 + e.id * 0.7) % s->cols : s->col(at, an == kWalk);
 		int state = world.has(e, stFrozen) ? 2 : 0;
@@ -279,7 +282,7 @@ void Game::drawWorld(double dt)
 	const float z = zoom();
 	const int vw = int(std::ceil(float(r_.width()) / z)), vh = int(std::ceil(float(r_.height()) / z));
 	const float alpha = paused_ ? 1.f : std::clamp(float(acc_ * kTicksPerSecond), 0.f, 1.f);
-	art_->remade = s_.remade;
+	art_->remade = s_.remade, art_->faces = s_.faces;
 	r_.beginWorld(camX_, camY_, vw, vh, world.w * kCellW, world.h * kCellH, float(std::fmod(clock_, 3600.0)), waterTex_, s_.video);
 	const float x0 = camX_ - 2, y0 = camY_ - 2, x1 = camX_ + float(vw) + 2, y1 = camY_ + float(vh) + 2;
 
@@ -365,7 +368,7 @@ void Game::drawWorld(double dt)
 	static std::unordered_map<Code, AnimSet> featAnims;
 	for (const Item &it : items) {
 		if (it.kind) {
-			if (it.kind == 2) drawChest(world.chests[size_t(it.i)], alpha);
+			if (it.kind == 2) drawChest(world.chests[size_t(it.i)]);
 			else drawEntity(world.ents[size_t(it.i)], alpha);
 			continue;
 		}
@@ -406,11 +409,7 @@ void Game::drawWorld(double dt)
 			r_.disc(x, y, 3, 3, rgb(0xFFE8B0));
 			continue;
 		}
-		int row = 0;
-		if (sh->rows >= 8) {
-			double ang = std::atan2(double(s.tx - s.px), -double(s.ty - s.py)); // 0 = norte, horário
-			row = int(std::floor(ang / 6.283185307 * sh->rows + 0.5 + sh->rows)) % sh->rows;
-		}
+		const int row = missileRow(float(s.tx - s.px), float(s.ty - s.py), sh->rows);
 		int n = std::max(1, std::min(a.frames, sh->cols));
 		art_->draw(*sh, int(clock_ * 14) % n, row, std::floor(x) - float(a.hotX), std::floor(y) - float(a.hotY), 8);
 		if (fire) r_.glow(x, y, 46, 40, s.type == 3 ? rgb(0xFF8020, 90) : s.type == 2 ? rgb(0x5080FF, 90) : rgb(0x60D0FF, 80));

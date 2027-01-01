@@ -218,6 +218,17 @@ int main(int argc, char **argv)
 		::remove(file.c_str());
 		check(b.loadSlot(slot) && b.world.checksum() == a.world.checksum(), "carregar a partida sem o mapa");
 		check(b.saveSlot(slot) && a.loadSlot(slot), "salvar outra vez o que foi carregado");
+		// Uma partida de outra sessão abre de dentro do jogo, e a que estava em curso fica guardada na posição dela.
+		MatchConfig d;
+		d.map = "THE HILL.SCN", d.setup = c.setup, d.quest.token = "1:ACT:5", d.quest.slot = "ensaio";
+		Game e(again, rules, r, text, audio, set, user);
+		check(e.startMatch(d), "outra partida");
+		e.openSlot(slot);
+		check(e.exit == Exit::Load && e.next == slot && !readFile(user + "/saves/ensaio-auto.sav").empty(), "abrir a de outra sessao");
+		check(a.loadSlot("ensaio-auto") && a.world.checksum() == e.world.checksum(), "voltar a que estava em curso");
+		a.openSlot("ensaio-auto");
+		check(a.exit == Exit::None, "a da mesma sessao abre no lugar");
+		for (const char *tail : { ".sav", ".ini" }) ::remove((user + "/saves/ensaio-auto" + tail).c_str());
 		for (const char *tail : { ".sav", ".ini", ".scn" }) check(::remove((user + "/saves/" + slot + tail).c_str()) == 0, std::string("o salvo tem ") + tail);
 	}
 	r.shutdown();

@@ -112,10 +112,11 @@ void Editor::refreshMini()
 void Editor::drawObject(Kind k, const MapObject &m, Color c)
 {
 	const float x = float(m.cx * kCellW + kCellW / 2), y = float(m.cy * kCellH + kCellH / 2);
+	if (k == kBox) return art_->chest(x, y, false, c);
 	AnimInfo a;
 	Code art = m.code;
 	int row = 0;
-	if (k == kFeature || k == kBox) a = anims(k == kBox ? Code("IMAP") : m.code)[kStand], art = k == kBox ? Code("IMAP") : m.code;
+	if (k == kFeature) a = anims(m.code)[kStand];
 	else if (k == kBuilding) {
 		const int d = rules_.build(m.code);
 		if (d >= 0) a = rules_.builds[size_t(d)].anims[kStand], art = rules_.builds[size_t(d)].art;
@@ -123,7 +124,7 @@ void Editor::drawObject(Kind k, const MapObject &m, Color c)
 		const int d = rules_.unit(m.code);
 		if (d >= 0) a = rules_.units[size_t(d)].anims[kStand], art = rules_.units[size_t(d)].art, row = 4;
 	}
-	const SpriteSheet *s = a.present ? art_->sheet(k == kFeature || k == kBox ? art.str() : sheetName(art, kStand), a.fw, a.fh) : nullptr;
+	const SpriteSheet *s = a.present ? art_->sheet(k == kFeature ? art.str() : sheetName(art, kStand), a.fw, a.fh) : nullptr;
 	if (!s) {
 		if (!a.present) r_.rect(x - 14, y - 14, 28, 28, rgb(0x803020, 200)); // de um mod que não está aqui
 		return;
@@ -346,7 +347,8 @@ void Editor::drawTop()
 void Editor::drawPicture(Kind k, Code c, Rect r, Color tint)
 {
 	r_.clip(r.x, r.y, r.w, r.h);
-	if (k == kFeature || k == kBox) {
+	if (k == kBox) art_->chestIn(r.x + 3 * S, r.y + 3 * S, r.w - 6 * S, r.h - 6 * S, false, tint);
+	else if (k == kFeature) {
 		const AnimInfo &a = anims(c)[kStand];
 		if (const SpriteSheet *s = a.present ? art_->sheet(c.str(), a.fw, a.fh) : nullptr) art_->small(*s, r.x + 3 * S, r.y + 3 * S, r.w - 6 * S, r.h - 6 * S, 8, tint);
 	} else {

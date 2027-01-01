@@ -15,6 +15,7 @@ struct Settings {
 	bool dragSelects = false; // no toque: arrastar com um dedo seleciona em vez de rolar
 	bool edgeScroll = true, healthBars = false, cheatsAllowed = true, showFps = false;
 	bool remade = true; // heróis recriados; desligado = os originais
+	bool faces = true;  // retratos da história recriados; desligado = os originais
 	bool newEffects = true; // fogo, raios e explosões por fórmula; desligado = os desenhos do jogo
 	int scrollSpeed = 100;
 	int inset = 0; // furo da câmera: pixels livres nas laterais

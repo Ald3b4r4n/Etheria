@@ -31,9 +31,12 @@ int main(int argc, char **argv)
 		printf("%s inicio %08x\n", argv[a], w.checksum());
 		Rng dice;
 		dice.seed(g.seed * 31);
-		int sent = 0, refused = 0;
+		int sent = 0, refused = 0, moved = 0;
 		const int total = secs(atoi(argv[2]) * 60);
 		for (int t = 1; t <= total && w.winner < 0; t++) {
+			if (t % secs(10) == 0) // um baú ao lado de cada herói, para as ordens terem o que trocar
+				for (int who = 0; who < 2; who++)
+					if (const Ent *h = w.get(w.players[size_t(who)].hero)) w.chests.push_back({ i16(h->cx + 1), h->cy, { i16(dice.range(1, 40)), i16(dice.range(1, 40)) } });
 			if (t % 6 == 0)
 				for (int who = 0; who < 2; who++) {
 					if (w.players[size_t(who)].defeated) continue;
@@ -46,8 +49,10 @@ int main(int argc, char **argv)
 					wire::get(b.data(), b.size(), back);
 					back.player = u8(who);
 					sent++;
+					const auto was = w.chests;
 					if (wire::fair(w, back)) w.command(back);
 					else refused++;
+					for (size_t i = 0; i < was.size() && i < w.chests.size(); i++) moved += was[i].items != w.chests[i].items;
 				}
 			w.tick();
 			if (t == total / 2) {
@@ -67,7 +72,7 @@ int main(int argc, char **argv)
 			}
 			if (t % secs(15) == 0) printf("%s %d s %08x\n", argv[a], t / kTicksPerSecond, w.checksum());
 		}
-		printf("%s ordens %d, recusadas %d, vencedor %d\n", argv[a], sent, refused, w.winner);
+		printf("%s ordens %d, recusadas %d, baus mexidos %d, vencedor %d\n", argv[a], sent, refused, moved, w.winner);
 	}
 	return bad != 0;
 }

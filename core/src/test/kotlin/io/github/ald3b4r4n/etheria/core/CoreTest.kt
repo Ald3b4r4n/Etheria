@@ -328,6 +328,29 @@ class CoreTest {
         assertTrue(w.saves.list().isEmpty())
     }
 
+    /** As partidas de todas as sessões aparecem, cada uma com o nome que a distingue. */
+    @Test
+    fun savesOfEverySession() = temp { dir ->
+        val before = I18n.language
+        try {
+            I18n.language = Language.PT_BR
+            val w = Workspace(dir)
+            File(dir, "saves").mkdirs()
+            for ((i, slot) in listOf("auto", "auto~2", "3", "tutorial-rapido", "camp2-auto", "camp2-5", "camp1-rapido~3").withIndex()) {
+                File(dir, "saves/$slot.sav").writeText("x")
+                IniFile(File(dir, "saves/$slot.ini")).apply { set("map", "Vale"); set("stamp", 10 + i); save() }
+            }
+            assertEquals(listOf("Tutorial · Rápido", "Posição 3", "Automático 2", "Automático"), w.saves.list().map { it.title })
+            assertEquals(listOf(1 to "Campanha 1 · Rápido 3", 2 to "Campanha 2 · Posição 5", 2 to "Campanha 2 · Automático"), w.saves.campaign().map { it.first to it.second.title })
+            assertEquals("camp2-5", w.saves.latest("camp2")?.slot)
+            w.saves.clear("camp2")
+            assertEquals(listOf(1), w.saves.campaign().map { it.first })
+            assertEquals(4, w.saves.list().size)
+        } finally {
+            I18n.language = before
+        }
+    }
+
     @Test
     fun catalogIsRead() = temp { dir ->
         File(dir, "catalog.json").writeText("""{"version": 1, "races": [{"id": "H", "name": "Knights", "hero": "Lord", "units": ["Knight", "Archer \"x\""]}], "army": [{"code": "AHKX", "name": "SWORDSMAN", "races": "0,12", "points": 1}, {"code": "AADR", "name": "FIRE DRAGON", "races": "", "points": 12}], "maps": [{"file": "B.SCN", "name": "B", "players": 4, "w": 10, "h": 20}, {"file": "A.SCN", "name": "A", "players": 2, "w": 1, "h": 2}]}""")

@@ -54,7 +54,7 @@ dependencies {
 
 // Arte e fontes compartilhadas com o Android, uma cópia só no repositório.
 val sharedResources = tasks.register<Sync>("sharedResources") {
-    from(rootProject.file("art")) { include("emblem.png", "about_photo.jpg", "heroes/*.jpg") }
+    from(rootProject.file("art")) { include("emblem.png", "about_photo.jpg", "heroes/*.jpg", "story/*.jpg") }
     from(rootProject.file("engine/assets/fonts")) { include("*.ttf") }
     into(layout.buildDirectory.dir("generated/sharedResources"))
 }

@@ -84,11 +84,14 @@ força (ou inteligência, se ele tem escola de magia), e os de habilidade se con
 - A poção de vida cura 20% (no mínimo 50) e a de mana devolve 20% (no mínimo 30). Todo herói entra na batalha com
   pelo menos 4 de vida, mais as de mana da habilidade Mestre das poções; as que sobram ficam para a próxima.
 - **Baús.** Na batalha avulsa são de 3 a 14, conforme o mapa, longe dos castelos. Os cenários usam os lugares que
-  eles mesmos marcam. Três em cada quatro têm um item, sorteado pela raridade.
+  eles mesmos marcam. Cada um desses tem um item, sorteado pela raridade; o do chefe de um covil tem um melhor.
+- **Abrir um baú.** O herói encosta nele e o inventário abre com os quatro espaços do baú. Cada item vai para o corpo,
+  para a mochila ou fica; pôr um item sobre outro troca os dois, e o que sobra volta ao baú. O baú vazio continua no
+  mapa, aberto. O que se larga no chão vai para o baú ao lado ou para um novo. No máximo são 200 por mapa.
 - **Lojas.** Até 6 itens, por 4× o valor do arquivo em ouro, e poções por 75. Compram pela metade do preço. Quem
   ataca uma loja paga 25% a mais em todas; quem a destrói, mais 50%.
-- **Morte.** O que está vestido fica com o herói; a mochila e as poções caem num baú onde ele morreu.
-- O herói da máquina também pega baús, bebe poções e cumpre missões, do segundo nível em diante.
+- **Morte.** O que está vestido e as poções ficam com o herói; a mochila cai em baús onde ele morreu.
+- O herói da máquina também pega o que há nos baús, bebe poções e cumpre missões, do segundo nível em diante.
 - Na campanha, o que não couber na mochila dela, ou for repetido, vira coroas pela metade do valor.
 
 ### Missões

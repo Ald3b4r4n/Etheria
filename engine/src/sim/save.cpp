@@ -4,8 +4,9 @@
 namespace {
 constexpr u32 kMagic = 0x53485445; // "ETHS"
 // Ainda se leem a 1 (0.9.x, sem os campos da campanha), a 2 (0.10.x, sem o intervalo dos gatilhos), a 3 (até a 0.12, com seis magias)
-// a 4 (0.13.x, sem inventário, missões, atitudes e opções da partida) e a 5 (0.14.x, sem classes, habilidades e as magias de hoje).
-constexpr u32 kVersion = 6;
+// a 4 (0.13.x, sem inventário, missões, atitudes e opções da partida), a 5 (0.14.x, sem classes, habilidades e as magias de hoje)
+// e a 6 (até a 0.17, com os baús que se abriam sozinhos).
+constexpr u32 kVersion = 7;
 
 struct Writer {
 	Bytes &out;
@@ -113,7 +114,13 @@ template <class A> void visit(A &a, Ent &e)
 	if (a.version > 4) a(e.mood), a(e.pace), a(e.loop), a(e.mend), a(e.tough), a(e.home), a(e.carry), a(e.rest), a(e.owed), a(e.goods);
 }
 
-template <class A> void visit(A &a, Chest &c) { a(c.cx), a(c.cy), a(c.items), a(c.potions), a(c.leftBy); }
+struct OldChest { // até a 0.17: quantos itens fossem, e poções
+	i16 cx = 0, cy = 0;
+	std::vector<i16> items;
+	std::array<u8, 2> potions {};
+	EntId leftBy = 0;
+};
+template <class A> void visit(A &a, OldChest &c) { a(c.cx), a(c.cy), a(c.items), a(c.potions), a(c.leftBy); }
 
 template <class A> void visit(A &a, Player &p)
 {
@@ -183,7 +190,9 @@ bool World::load(const Rules &r, const Bytes &in)
 		if (a.version > 1 || &p != &n.players[kWild]) ::visit(a, p);
 	n.players[kWild].defeated = true;
 	if (a.version > 1) ::visit(a, n.script), a(n.titles);
-	if (a.version > 4) a(n.chests);
+	std::vector<OldChest> old;
+	if (a.version > 6) a(n.chests);
+	else if (a.version > 4) a(old);
 	if (a.version > 5) a(n.bones), a(n.manaStill);
 	for (const Chest &c : n.chests)
 		if (!n.in(c.cx, c.cy)) return false;
@@ -199,6 +208,8 @@ bool World::load(const Rules &r, const Bytes &in)
 		size_t limit = e.kind == Kind::Unit ? r.units.size() : r.builds.size();
 		if (e.def < 0 || size_t(e.def) >= limit || e.owner >= kOwners || !n.in(e.cx, e.cy)) return false;
 	}
+	for (const OldChest &c : old) n.dropChest(c.cx, c.cy, c.items.empty() ? std::vector<i16> { n.treasure(1, 2, 1) } : c.items);
+	n.events.clear();
 	n.started_ = true;
 	*this = std::move(n);
 	ents.reserve(kMaxEnts);
@@ -278,7 +289,10 @@ u32 World::checksum() const
 	}
 	for (const Player &p : players)
 		for (i32 r : p.res) add(u32(r));
-	for (const Chest &x : chests) add(u32(x.cx)), add(u32(x.cy)), add(u32(x.items.size()));
+	for (const Chest &x : chests) {
+		add(u32(x.cx)), add(u32(x.cy));
+		for (i16 id : x.items) add(u32(id));
+	}
 	add(script.flags), add(u32(script.counter));
 	return c;
 }

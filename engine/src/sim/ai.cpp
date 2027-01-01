@@ -305,8 +305,10 @@ bool Ai::errand(Ent &hero, int army)
 	Player &p = w.players[size_t(me)];
 	if (p.level < 1) return false;
 	const auto far = [&](int x, int y) { return std::max(std::abs(x - hero.cx), std::abs(y - hero.cy)); };
+	const auto &bag = p.heroSetup.pack.bag;
+	const bool full = std::find(bag.begin(), bag.end(), i16(0)) == bag.end();
 	for (const Chest &c : w.chests)
-		if (c.leftBy != hero.id && far(c.cx, c.cy) < 28 && w.knows(me, c.cx, c.cy)) {
+		if (!full && !c.empty() && far(c.cx, c.cy) < 28 && w.knows(me, c.cx, c.cy)) {
 			order(hero, { Act::Move, 0, c.cx, c.cy, {}, 0 });
 			return true;
 		}

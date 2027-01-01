@@ -274,6 +274,13 @@ const SpriteSheet *Art::sheet(const std::string &nameIn, int fw, int fh, bool wa
 	return nullptr;
 }
 
+Anim Art::pose(Code c, Anim a) const
+{
+	const PackArt *p = remade ? packArt(c) : nullptr;
+	if (!p || p->find(a)) return a;
+	return a == kConvert && p->find(kSpell) ? kSpell : kStand;
+}
+
 size_t Art::pending()
 {
 	std::lock_guard g(lock_);
@@ -341,9 +348,9 @@ bool Art::portrait(Code c, float x, float y, float size, int team, Color tint)
 	return true;
 }
 
-void Art::small(const SpriteSheet &s, float x, float y, float w, float h, int team, Color tint)
+void Art::small(const SpriteSheet &s, float x, float y, float w, float h, int team, Color tint, size_t frame)
 {
-	const FrameRect &f = s.frames[0];
+	const FrameRect &f = s.frames[std::min(frame, s.frames.size() - 1)];
 	if (!f.w || !f.h) return;
 	const float k = std::min({ w / float(f.w), h / float(f.h), 1.6f }), fw = float(f.w) * k, fh = float(f.h) * k;
 	x += (w - fw) / 2, y += (h - fh) / 2;
@@ -355,6 +362,29 @@ void Art::small(const SpriteSheet &s, float x, float y, float w, float h, int te
 	r_.quad(s.tex, x, y, fw, fh, f.x, f.y, f.x + f.w, f.y + f.h, tint, 5, s.row[size_t(s.team ? std::clamp(team, 0, kTeamColors - 1) : 0)][0]);
 }
 
+// Na folha IMAP do original as quatro primeiras linhas são carroças de recursos, que nenhum mapa usa; a quinta é o baú.
+namespace {
+constexpr int kChestRow = 4, kChestW = 75, kChestH = 60, kChestX = 44, kChestY = 40;
+// O baú recriado, em pixels do mapa: o quadro e o pé dele.
+constexpr float kBoxW = 104, kBoxH = 88, kBoxX = 58, kBoxY = 60;
+const char *chestFile(bool open) { return open ? "ChestOpen.png" : "Chest.png"; }
+} // namespace
+
+void Art::chest(float x, float y, bool open, Color tint)
+{
+	if (const Pic p = remade ? picture(chestFile(open), true, false) : Pic {}; p.tex) return r_.image(p.tex, x - kBoxX, y - kBoxY, kBoxW, kBoxH, tint);
+	if (const SpriteSheet *s = sheet("IMAP", kChestW, kChestH)) draw(*s, open, kChestRow, x - kChestX, y - kChestY, 8, tint);
+}
+
+void Art::chestIn(float x, float y, float w, float h, bool open, Color tint)
+{
+	if (const Pic p = remade ? picture(chestFile(open), true, false) : Pic {}; p.tex) {
+		const float k = std::min(w / kBoxW, h / kBoxH) * (open ? 1.05f : 1.4f); // fechado, sobra muito em volta
+		return r_.image(p.tex, x + w / 2 - (kBoxX - 4) * k, y + h * 0.5f - (open ? 44 : 50) * k, kBoxW * k, kBoxH * k, tint);
+	}
+	if (const SpriteSheet *s = sheet("IMAP", kChestW, kChestH)) small(*s, x, y, w, h, 8, tint, size_t(kChestRow * s->cols + open));
+}
+
 Art::Pic Art::picture(const std::string &name, bool lasting, bool key)
 {
 	auto it = pics_.find(upper(name));
@@ -363,6 +393,13 @@ Art::Pic Art::picture(const std::string &name, bool lasting, bool key)
 	Pic p;
 	if (im) p = { r_.texture(im.w, im.h, Renderer::RGBA8, im.rgba.data(), true, lasting), im.w, im.h };
 	return pics_[upper(name)] = p;
+}
+
+Art::Pic Art::face(int n)
+{
+	if (const std::string own = fmt("Portrait%02d.jpg", n); faces && vfs.has(own))
+		if (const Pic p = picture(own, true, false); p.tex) return p;
+	return picture(fmt("Portrait%02d.bmp", n), true, false);
 }
 
 // Os ícones dos recursos são desenhados aqui, com polígonos: os do jogo são miniaturas das minas.

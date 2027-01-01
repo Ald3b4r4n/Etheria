@@ -1,4 +1,5 @@
-"""Junta engine/assets/race (regras e sons da raça que vem com o Etheria) em engine/assets/pack/files.pack.
+"""Junta engine/assets/race (regras e sons da raça que vem com o Etheria) e engine/assets/art (o baú), mais os retratos
+da história, de art/story, em engine/assets/pack/files.pack.
 
 Formato: "ETPF", quantos arquivos, e para cada um: nome (24 bytes), início e tamanho (u32).
 Uso: python scripts/pack_files.py
@@ -6,11 +7,12 @@ Uso: python scripts/pack_files.py
 import pathlib
 import struct
 
-ASSETS = pathlib.Path(__file__).resolve().parent.parent / "engine" / "assets"
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+ASSETS = ROOT / "engine" / "assets"
 
 
 def main() -> None:
-    files = sorted(p for p in (ASSETS / "race").rglob("*") if p.is_file())
+    files = sorted(p for d in (ASSETS / "race", ASSETS / "art", ROOT / "art" / "story") for p in d.rglob("*") if p.is_file())
     at = 8 + 32 * len(files)
     head, body = b"ETPF" + struct.pack("<I", len(files)), b""
     for p in files:

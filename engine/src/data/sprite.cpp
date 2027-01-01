@@ -102,6 +102,14 @@ std::string sheetName(Code c, Anim a)
 	return c.str() + suffix[a];
 }
 
+int missileRow(float dx, float dy, int rows)
+{
+	if (rows < 8) return 0;
+	const int n = rows >= 16 ? 16 : 8, turn = int(std::floor(std::atan2(dx, -dy) / 6.2831853f * float(n) + 0.5f) + float(n)) % n; // 0 = norte, no sentido horário
+	// Com 16 direções, as oito principais vêm primeiro e as do meio (nor-nordeste, és-nordeste...) depois.
+	return n == 8 ? turn : turn % 2 * 8 + turn / 2;
+}
+
 Image decodeImage(const Bytes &d, bool key)
 {
 	Image im;
@@ -114,9 +122,10 @@ Image decodeImage(const Bytes &d, bool key)
 	}
 	im.rgba.assign(px, px + size_t(im.w) * size_t(im.h) * 4);
 	stbi_image_free(px);
+	const bool clear = n == 4 && d[0] == 0x89; // só no PNG a transparência vale: nos BMP o quarto byte é resto
 	for (size_t i = 0; i < im.rgba.size(); i += 4) {
 		u8 *c = &im.rgba[i];
-		c[3] = 255;
+		if (!clear) c[3] = 255;
 		if (key && c[0] > 246 && c[1] < 10 && c[2] > 246) c[0] = c[1] = c[2] = c[3] = 0;
 	}
 	return im;

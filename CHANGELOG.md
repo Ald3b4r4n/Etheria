@@ -1,5 +1,36 @@
 # Mudanças
 
+## [0.18.0]
+
+**Baús como no jogo original**
+
+- O herói encosta num baú e o inventário abre com o que há dentro: até quatro itens. Você escolhe o que vestir, o que
+  guardar na mochila e o que deixar, e pode trocar um item seu por um do baú. Antes, o herói levava tudo sem perguntar.
+- Os espaços onde o item cabe ficam verdes. Dois cliques, ou dois toques, vestem ou guardam de uma vez.
+- O baú vazio fica aberto no mapa, e dá para deixar itens nele ou num baú novo ao lado do herói.
+- Arte nova, fechado e aberto. Com os heróis originais escolhidos em **Ajustes**, aparece o baú original.
+- Quando o herói morre, as poções ficam com ele; só a mochila cai no baú.
+
+**Partidas salvas**
+
+- **Carregar**, dentro da partida, mostra todas as partidas salvas: as avulsas, as do tutorial e as de cada campanha.
+  Antes, só as da mesma partida apareciam. Ao abrir outra, a atual fica guardada no automático.
+- A campanha e o tutorial também têm **Salvar** e **Carregar** no menu, com seis posições para cada campanha.
+- O automático e o rápido de uma partida não apagam mais os de outra.
+
+**Arte**
+
+- 21 retratos dos personagens da história refeitos. Os originais continuam a um toque, em **Ajustes** ou no menu da
+  partida.
+- As flechas e os outros projéteis apontam para onde voam, nas 16 direções. Antes, muitos voavam de lado.
+- O herói recriado não volta mais ao modelo antigo quando fica parado ou converte uma construção.
+
+**Editor de mapas**
+
+- Um espaço no começo ou no fim de uma mensagem não muda mais o arquivo do mapa quando ele é reaberto.
+
+Em rede é preciso que todos tenham a 0.18.0.
+
 ## [0.17.0]
 
 **Editor de mapas**

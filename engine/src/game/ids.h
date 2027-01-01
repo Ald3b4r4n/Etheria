@@ -8,13 +8,13 @@ enum ButtonId {
 	bClose, bPanel, bSaveSlot, bLoadSlot, bDropSlot, bRestart, bResign, bQuit, bTab, bPage, bToggle, bChoice, bCheat, bSpawnUnit, bSpawnRace, bSpawnCount, bSpend, bKeep, bNext, bSkip, bGoals, bQuickSave, bQuickLoad, bTurn, bRadius, bDeselect,
 	bChat, bChatTo, bChatType, bChatSend, bPhrase,
 	bGive, bBagFirst, // daqui até bBagLast: Game::pressBag
-	bBag = bBagFirst, bShopOpen, bQuestOpen, bDrink, bSlot, bWear, bDrop, bSell, bBuy, bQuestYes, bQuestNo, bBagLast = bQuestNo,
+	bBag = bBagFirst, bShopOpen, bQuestOpen, bDrink, bSlot, bWear, bTake, bDrop, bSell, bBuy, bQuestYes, bQuestNo, bBagLast = bQuestNo,
 	bSliderBase = 1000,
 };
 enum SliderId {
 	sSharp = bSliderBase, sGlow, sVibrance, sContrast, sGamma, sBrightness, sCrt, sVignette, sWarmth, sZoom, sEffects, sVoices, sMusic, sScale, sScroll,
 };
-enum ToggleId { tSmooth, tVsync, tWater, tDeband, tFps, tHealth, tEdge, tDragSelect, tRemade, tEffects, tCheats, tCount };
+enum ToggleId { tSmooth, tVsync, tWater, tDeband, tFps, tHealth, tEdge, tDragSelect, tRemade, tFaces, tEffects, tCheats, tCount };
 /// Do editor de mapas.
 enum EditId {
 	edTool = 400, edGroup, edItem, edSize, edAmount, edSpread, edMixed, edSide, edGrid, edUndo, edRedo, edMenu, edTest, edSave, edFill, edWipe, edSides, edDelete, edBrush,

@@ -89,6 +89,9 @@ val LocalPlatform = staticCompositionLocalOf<Platform?> { null }
 /** Heróis recriados (os do aplicativo) ou os originais (os da cópia do jogador). */
 val LocalRemade = staticCompositionLocalOf { true }
 
+/** O mesmo para os retratos dos personagens da história. */
+val LocalFaces = staticCompositionLocalOf { true }
+
 /** Cantos cortados, como as molduras do jogo. */
 val CutShape = CutCornerShape(8.dp)
 val CardShape = CutCornerShape(12.dp)
@@ -432,6 +435,13 @@ fun MapImage(catalog: Catalog, map: GameMap, size: Dp, modifier: Modifier = Modi
 fun RaceImage(catalog: Catalog?, race: String, size: Dp, modifier: Modifier = Modifier, border: Color = Brand.GoldDark) {
     val art = if (LocalRemade.current && race.isNotEmpty()) rememberPainting("heroes/${race}_face.jpg") else null
     if (art != null) Framed(art, size, modifier, border, ContentScale.Crop) else Framed(catalog?.raceImage(race), size, modifier, border)
+}
+
+/** O retrato [n] da história: o recriado, se houver e a opção pedir, ou o da cópia do jogador. */
+@Composable
+fun StoryFace(catalog: Catalog, n: Int, size: Dp, modifier: Modifier = Modifier, border: Color = Brand.GoldDark) {
+    val art = if (LocalFaces.current) rememberPainting("story/Portrait${"$n".padStart(2, '0')}.jpg") else null
+    Framed(art ?: rememberImage(catalog.portrait(n)), size, modifier, border, ContentScale.Crop)
 }
 
 @Composable

@@ -188,6 +188,10 @@ struct App {
 			play(g);
 			game = nullptr;
 			g.onSettings();
+			if (g.exit == Exit::Load) { // outra partida salva, escolhida dentro do jogo
+				slot = g.next, m.kv.clear(), m.set("load", slot), m.set("portrait", g.nextPortrait);
+				continue;
+			}
 			if (g.exit != Exit::Restart) break;
 			m.set("seed", m.num("seed", 1) + 1);
 			remove((user + "/result.ini").c_str()); // tentar de novo desfaz o resultado

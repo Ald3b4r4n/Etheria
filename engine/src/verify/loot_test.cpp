@@ -96,10 +96,29 @@ int main(int argc, char **argv)
 	}
 	const int combat = w.combatOf(*w.get(hero));
 	w.chests.clear();
-	w.chests.push_back({ w.get(hero)->cx, w.get(hero)->cy, { i16(helm->id), i16(helm->id), i16(ring->id), i16(ring->id), i16(ring->id) }, { 2, 1 } });
+	w.chests.push_back({ w.get(hero)->cx, w.get(hero)->cy, { i16(helm->id), i16(helm->id), i16(ring->id), i16(ring->id) } });
 	run(1);
-	check("o heroi pega o bau: veste o que cabe e guarda o resto", w.chests.empty() && k.worn[6] == helm->id && k.worn[4] == ring->id && k.worn[5] == ring->id && k.bag[0] == helm->id && k.bag[1] == ring->id);
-	check("quatro pocoes no comeco e as do bau", k.potions[kHealing] == 6 && k.potions[kEnergy] == 1);
+	check("o bau espera: o heroi de uma pessoa nao pega sozinho", w.chests.size() == 1 && !w.chests[0].empty() && !k.worn[6] && !k.bag[0]);
+	const auto move = [&](int from, int to) {
+		Cmd c = bag(paMove, from, to);
+		c.order.x = w.chests[0].cx, c.order.y = w.chests[0].cy;
+		w.command(c);
+	};
+	move(kSlotChest, kSlotWorn + 4);
+	check("um elmo nao cabe no dedo", !k.worn[4] && w.chests[0].items[0] == helm->id);
+	move(kSlotChest, kSlotWorn + 6), move(kSlotChest + 1, kSlotBag), move(kSlotChest + 2, kSlotWorn + 5), move(kSlotChest + 3, kSlotWorn + 4);
+	check("do bau para o corpo e para a mochila", k.worn[6] == helm->id && k.worn[4] == ring->id && k.worn[5] == ring->id && k.bag[0] == helm->id);
+	check("o bau vazio fica aberto no lugar", w.chests.size() == 1 && w.chests[0].empty());
+	move(kSlotBag, kSlotChest + 2);
+	check("devolver ao bau", w.chests[0].items[2] == helm->id && !k.bag[0]);
+	move(kSlotWorn + 4, kSlotChest + 2);
+	check("anel no lugar do elmo do bau: nao troca com o dedo", w.chests[0].items[2] == helm->id && k.worn[4] == ring->id);
+	move(kSlotChest + 2, kSlotBag), move(kSlotWorn + 4, kSlotBag + 1);
+	w.players[0].heroSetup.pack.bag[2] = i16(ring->id), move(kSlotBag + 2, kSlotWorn + 4);
+	w.chests[0].cx = i16(w.chests[0].cx + 3), move(kSlotBag, kSlotChest);
+	check("longe do bau nada muda", w.chests[0].empty() && k.bag[0] == helm->id);
+	w.chests.clear();
+	check("quatro pocoes no comeco", k.potions[kHealing] == 4 && !k.potions[kEnergy]);
 	check("o que esta vestido vale", w.combatOf(*w.get(hero)) == combat + helm->powers.bonus[hbCombat] + 2 * ring->powers.bonus[hbCombat]);
 	w.command(bag(paTakeOff, 6));
 	check("tirar o elmo", !k.worn[6] && w.combatOf(*w.get(hero)) < combat + helm->powers.bonus[hbCombat] + 1);
@@ -107,10 +126,16 @@ int main(int argc, char **argv)
 	check("vestir de novo", k.worn[6] == helm->id && !k.bag[0]);
 	w.get(hero)->hp = 40;
 	w.command(bag(paDrink, kHealing));
-	check("pocao de cura", w.get(hero)->hp >= 90 && k.potions[kHealing] == 5);
+	check("pocao de cura", w.get(hero)->hp >= 90 && k.potions[kHealing] == 3);
 	w.command(bag(paDrop, 1));
 	run(1);
-	check("largar um item deixa um bau e o heroi nao o pega de volta parado", w.chests.size() == 1 && !k.bag[1]);
+	check("largar um item deixa um bau", w.chests.size() == 1 && w.chests[0].items[0] == ring->id && !k.bag[1]);
+	w.players[0].ctl = Ctl::Ai;
+	w.players[0].heroSetup.pack.worn[4] = 0;
+	w.get(hero)->cx = w.chests[0].cx, w.get(hero)->cy = w.chests[0].cy;
+	run(1);
+	w.players[0].ctl = Ctl::Human;
+	check("a maquina se serve sozinha", w.chests[0].empty() && k.worn[4] == ring->id);
 
 	// Loja.
 	w.players[0].res[kGold] = 1000;
@@ -125,7 +150,7 @@ int main(int argc, char **argv)
 	w.command(bag(paBuy, 0));
 	check("comprar", w.players[0].res[kGold] == 1000 - price && !s.goods[0] && (std::count(k.bag.begin(), k.bag.end(), i16(good)) || std::count(k.worn.begin(), k.worn.end(), i16(good))));
 	w.command(bag(paBuyPotion, kEnergy));
-	check("comprar pocao", k.potions[kEnergy] == 2 && w.players[0].res[kGold] == 1000 - price - w.potionPrice(0));
+	check("comprar pocao", k.potions[kEnergy] == 1 && w.players[0].res[kGold] == 1000 - price - w.potionPrice(0));
 	k.bag[5] = i16(helm->id);
 	const int gold = w.players[0].res[kGold];
 	w.command(bag(paSell, 5));
@@ -252,11 +277,12 @@ int main(int argc, char **argv)
 	die.ids = { temple };
 	w.command(die);
 	check("templo destruido volta a ser neutro", w.get(temple) && w.get(temple)->owner == kNeutral && w.get(temple)->hp == w.get(temple)->maxHp);
-	w.players[0].heroSetup.pack.bag[0] = i16(helm->id);
+	w.players[0].heroSetup.pack.bag.fill(i16(helm->id));
 	const auto worn = w.players[0].heroSetup.pack.worn;
 	die.ids = { h2 };
 	w.command(die);
-	check("o heroi cai: a mochila fica num bau, o vestido nao", !w.players[0].heroSetup.pack.bag[0] && w.players[0].heroSetup.pack.worn == worn && w.chests.size() >= before + 1);
+	check("o heroi cai: a mochila cheia fica em tres baus, o vestido nao", !w.players[0].heroSetup.pack.bag[0] && w.players[0].heroSetup.pack.worn == worn && w.chests.size() == before + 4
+		&& std::count_if(w.chests.end() - 3, w.chests.end(), [&](const Chest &c) { return std::count(c.items.begin(), c.items.end(), i16(helm->id)) == 4; }) == 3);
 
 	// Atitudes e guarda.
 	if (!begin()) return 1;

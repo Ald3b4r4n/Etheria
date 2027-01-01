@@ -624,13 +624,29 @@ data class Pack(val worn: List<Int> = emptyList(), val bag: List<Int> = emptyLis
 }
 
 data class SavedGame(val slot: String, val map: String, val race: String, val raceName: String, val time: String, val stamp: Long, val size: Long) {
+    /** O nome da posição, como o motor o mostra: "Rápido", "Automático 2", "Campanha 1 · Posição 3". */
     val title: String
-        get() = when (slot) {
-            "auto" -> tr("Automático", "Automático", "Automatic")
-            "rapido" -> tr("Rápido", "Rápido", "Quick")
-            "${Tutorial.SLOT}-auto", "${Tutorial.SLOT}-rapido" -> Tutorial.title()
-            else -> tr("Posição $slot", "Ranura $slot", "Slot $slot")
+        get() {
+            val (from, base, copy) = SLOT.matchEntire(slot)?.destructured ?: return slot
+            val number = from.removePrefix("camp")
+            return listOf(
+                when (from) {
+                    "" -> ""
+                    Tutorial.SLOT -> Tutorial.title()
+                    else -> tr("Campanha $number", "Campaña $number", "Campaign $number")
+                },
+                when (base) {
+                    "auto" -> tr("Automático", "Automático", "Automatic")
+                    "rapido" -> tr("Rápido", "Rápido", "Quick")
+                    else -> tr("Posição $base", "Ranura $base", "Slot $base")
+                } + if (copy.isEmpty()) "" else " $copy",
+            ).filter { it.isNotEmpty() }.joinToString(" · ")
         }
+
+    private companion object {
+        /** De onde é (campanha, tutorial ou, sem nada, batalha avulsa), a posição e a cópia, quando outra partida já ocupava a mesma. */
+        val SLOT = Regex("(?:(camp\\d+|tutorial)-)?(auto|rapido|\\d+)(?:~(\\d+))?")
+    }
 }
 
 class Saves(private val dir: File) {

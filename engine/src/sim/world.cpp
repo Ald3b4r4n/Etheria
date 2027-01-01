@@ -1289,7 +1289,7 @@ void World::think(Ent &e)
 
 	const bool fighter = u.damage > 0 && !(u.abilities & kBuilder && u.buildSkill >= 8 && !e.hero && u.life < 100);
 	const bool look = (now + int(e.id & 0xFFFF)) % 8 == 0;
-	if (e.hero && !chests.empty() && now % 5 == 0 && e.owner < kNeutral) pickUp(e);
+	if (e.hero && !chests.empty() && now % 5 == 0 && e.owner < kNeutral && players[e.owner].ctl == Ctl::Ai) pickUp(e);
 	Ent *foe = get(e.foe);
 	if (foe && (foe->hidden || !hostile(e.owner, foe->owner) || !sees(e.owner, *foe) || !canAttack(e, *foe))) foe = nullptr, e.foe = 0;
 

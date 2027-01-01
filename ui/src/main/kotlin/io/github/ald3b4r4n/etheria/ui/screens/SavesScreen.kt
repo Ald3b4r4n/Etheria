@@ -64,9 +64,7 @@ fun SavesScreen(state: AppState) {
         if (campaign.isNotEmpty()) {
             SectionTitle(tr("Batalhas da campanha", "Batallas de la campaña", "Campaign battles"))
             Muted(tr("Apagar uma delas não apaga a campanha: a batalha recomeça do início.", "Borrar una no borra la campaña: la batalla empieza de nuevo.", "Deleting one does not delete the campaign: the battle starts over."))
-            campaign.forEach { (slot, s) ->
-                SaveCard(catalog, s, tr("Campanha $slot", "Campaña $slot", "Campaign $slot"), { state.campaign.resume(s) }) { deleting = s }
-            }
+            campaign.forEach { (_, s) -> SaveCard(catalog, s, s.title, { state.campaign.resume(s) }) { deleting = s } }
         }
         if (saves.size > 1) DangerButton(tr("Apagar todas as partidas salvas", "Borrar todas las partidas guardadas", "Delete every saved game"), { clearing = true })
         if (state.platform.canOpenFolders) {

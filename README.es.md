@@ -75,8 +75,8 @@ objetos, misiones e historia. La narración de la campaña sigue en inglés, com
   narración salen de tu copia del juego.
 - **Cazadores de Demonios**, la raza que nació en Etheria: 7 tropas, 7 construcciones, torre, voces en los tres
   idiomas y Antonius Ravel, del juego Mistress of Blood, como héroe.
-- **Héroes rehechos** en alta resolución para las 17 razas, en el retrato y en la partida. Los originales siguen a
-  un toque, en **Ajustes**.
+- **Héroes rehechos** en alta resolución para las 17 razas, en el retrato y en la partida, y los retratos de los
+  personajes de la historia. Los originales siguen a un toque, en **Ajustes**.
 - **Historia** de cada pueblo, en los tres idiomas, y la línea del tiempo del juego original.
 - **Videos** del juego original: el logotipo, la apertura y los ocho episodios, con subtítulos en los tres idiomas.
 - **Tutorial** del juego original, de la primera mina a la victoria, adaptado al tacto.
@@ -96,8 +96,8 @@ objetos, misiones e historia. La narración de la campaña sigue en inglés, com
 - **Los 130 hechizos** de las 13 escuelas, con libro de hechizos y efectos propios.
 - **Trucos** en la partida y fuera de ella: dinero, objetos, hechizos, puntos de ejército, amistad con los pueblos
   y el héroe. Se pueden apagar en **Ajustes**.
-- **Partidas guardadas**, guardado rápido y automático. Partidas, campañas y héroes se pueden borrar y empezar
-  de nuevo.
+- **Partidas guardadas**, guardado rápido y automático. Dentro de una batalla puedes abrir cualquier otra.
+  Partidas, campañas y héroes se pueden borrar y empezar de nuevo.
 - **Mods**: razas, tropas, edificios, mapas e imágenes en archivos de texto y PNG. Consulta
   [docs/MODS.md](docs/MODS.md) (en portugués).
 

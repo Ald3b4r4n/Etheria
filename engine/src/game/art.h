@@ -41,12 +41,19 @@ public:
 	void want(const std::string &name, int fw, int fh) { sheet(name, fw, fh); }
 	size_t pending();
 	bool remade = true; // heróis recriados no lugar dos originais
+	bool faces = true;  // e retratos da história
+	/// A pose que existe no boneco recriado no lugar de [a]; sem ela, o herói voltaria à arte original no meio da partida.
+	Anim pose(Code c, Anim a) const;
 	/// Desenha um quadro com o canto do quadro original em (x, y).
 	void draw(const SpriteSheet &s, int col, int row, float x, float y, int team, Color c = {}, int mode = 2, int state = 0, bool turned = false);
 	/// Retrato de unidade ou prédio, ampliado com suavização.
 	bool portrait(Code c, float x, float y, float size, int team, Color tint = {});
 	/// O primeiro quadro da folha, inteiro dentro do espaço dado.
-	void small(const SpriteSheet &s, float x, float y, float w, float h, int team, Color tint = {});
+	void small(const SpriteSheet &s, float x, float y, float w, float h, int team, Color tint = {}, size_t frame = 0);
+	/// Um baú, fechado ou aberto e vazio, com o pé dele em (x, y) do mapa.
+	void chest(float x, float y, bool open, Color tint = {});
+	/// O mesmo baú, inteiro dentro do espaço dado.
+	void chestIn(float x, float y, float w, float h, bool open, Color tint = {});
 	/// O boneco andando, numa grade de 8 passos por 8 direções (norte primeiro, no sentido horário): os pés ficam no
 	/// meio da célula, a 85% da altura. Não usa a placa de vídeo.
 	static Image strip(const Vfs &vfs, Code c, const AnimSet &anims, bool remade);
@@ -56,6 +63,8 @@ public:
 		int w = 0, h = 0;
 	};
 	Pic picture(const std::string &name, bool lasting = true, bool key = true);
+	/// O retrato de quem fala na história, ou o que o jogador deu ao herói.
+	Pic face(int n);
 	/// Ouro, metal, cristal e pedra.
 	TexId resourceIcon(int res);
 	const Vfs &vfs;

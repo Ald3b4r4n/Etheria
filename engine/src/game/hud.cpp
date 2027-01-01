@@ -110,7 +110,7 @@ void Game::drawActionIcon(int icon, Rect r, bool enabled)
 void Game::drawHeroFace(Rect r, Color tint)
 {
 	if (portrait >= 0)
-		if (Art::Pic p = art_->picture(fmt("Portrait%02d.bmp", portrait), true, false); p.tex) return r_.image(p.tex, r.x, r.y, r.w, r.w, tint);
+		if (Art::Pic p = art_->face(portrait); p.tex) return r_.image(p.tex, r.x, r.y, r.w, r.w, tint);
 	const Player &p = world.players[size_t(me)];
 	const int u = rules_.unit(heroCode(p));
 	if (u >= 0) art_->portrait(rules_.units[size_t(u)].art, r.x, r.y, r.w, p.color, tint);
@@ -289,7 +289,7 @@ void Game::drawMinimap()
 			if (e.hero) r_.rect(x - d / 2 + S, y - d / 2 + S, d - 2 * S, d - 2 * S, c);
 		}
 	for (const Chest &c : world.chests)
-		if (demo || world.knows(me, c.cx, c.cy)) {
+		if (!c.empty() && (demo || world.knows(me, c.cx, c.cy))) {
 			const float d = 5 * S, cx = mini_.x + float(c.cx * kCellW) * kx, cy = mini_.y + float(c.cy * kCellH) * ky;
 			r_.disc(cx, cy, d + S, d + S, rgb(0, 200)), r_.disc(cx, cy, d, d, rgb(0xFFD23C));
 		}

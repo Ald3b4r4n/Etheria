@@ -27,7 +27,9 @@ Quando o mesmo nome existe em vários contêineres, vale o do patch.
 
 ## RLE: sprites
 
-Uma folha de quadros: colunas são os quadros da animação, linhas são as direções.
+Uma folha de quadros: colunas são os quadros da animação, linhas são as direções, a partir do norte e no sentido
+horário. Nas de projétil com 16 linhas, as oito primeiras são essas e as outras oito são as direções do meio. Na folha
+`IMAP`, a linha 4 é o baú, fechado e aberto.
 
 | Posição | Conteúdo |
 | --- | --- |
@@ -94,7 +96,7 @@ Sequência de blocos: nome de 4 letras, `u32` tamanho (contando os 8 bytes do ca
 | `FTRH` | enfeite ou obstáculo: código, posição em pixels em `10` e `14` |
 | `BLDH` | construção já colocada: código, posição em `10` e `14`, lado em `64` |
 | `ARMH` | tropa já colocada: código, posição em `08` e `0C`, lado em `94` |
-| `ITMH` | baú: posição em `10` e `14` |
+| `ITMH` | baú: posição em `10` e `14`; o item é sorteado no começo da batalha |
 | `EFFH` | efeito preso ao mapa: nome nos 20 primeiros bytes, posição em `14` e `18` |
 | `EVSH` | gatilhos do cenário (abaixo) |
 
@@ -193,10 +195,10 @@ arte: código, reserva, início e tamanho. Cada arte (`ESP1`) tem a escala (`flo
 mapa), uma paleta de 256 cores RGBA e as animações, com 52 bytes de medidas cada, a posição dos quadros, uma folha
 em JPEG e a máscara. Os 16 tons da paleta a partir do 224 recebem a cor do time.
 
-**`files.pack`** (`ETPF`): a raça que vem com o aplicativo. Depois da marca e da quantidade, 32 bytes por arquivo
+**`files.pack`** (`ETPF`): a raça que vem com o aplicativo, o baú e os retratos da história. Depois da marca e da quantidade, 32 bytes por arquivo
 (nome em 24, início e tamanho) e os arquivos em seguida. É feito por
-[`pack_files.py`](../scripts/pack_files.py) a partir de `engine/assets/race`. Um mod com um arquivo de mesmo nome
-vale mais.
+[`pack_files.py`](../scripts/pack_files.py) a partir de `engine/assets/race`, `engine/assets/art` e `art/story`. Um
+mod com um arquivo de mesmo nome vale mais.
 
 **[`heroes.txt`](../shared/heroes.txt)**: o herói, em texto, igual para o motor e o aplicativo. `race` e `class` trazem os
 quatro atributos e as habilidades como `número:nível em que abre:pontos`; `class` tem ainda vida, vida por nível, mana

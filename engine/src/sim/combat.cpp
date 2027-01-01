@@ -466,10 +466,10 @@ void World::kill(Ent &t, EntId from, int owner)
 		p.hero = 0;
 		p.heroFell = true;
 		p.heroBack = now + secs(40);
-		// O que está vestido fica; a mochila e as poções caem num baú.
+		// O que está vestido fica, e as poções também; a mochila cai num baú.
 		Pack &k = p.heroSetup.pack;
-		dropChest(t.cx, t.cy, std::vector<i16>(k.bag.begin(), k.bag.end()), k.potions);
-		k.bag.fill(0), k.potions.fill(0);
+		dropChest(t.cx, t.cy, std::vector<i16>(k.bag.begin(), k.bag.end()));
+		k.bag.fill(0);
 	}
 	if (t.kind == Kind::Building) {
 		auto guests = t.guests;

@@ -16,7 +16,7 @@ class Online;
 const char *spellSheet(int spell); // o desenho original que combina com a magia
 const char *spellSound(int spell);
 
-enum class Exit { None, Quit, Restart };
+enum class Exit { None, Quit, Restart, Load }; // Load: abrir Game::next
 enum Panel { kNoPanel, kMenu, kOptions, kCheats, kResult, kSpawn, kHero, kHelp, kSave, kLoad, kTrade, kScene, kGoals, kBagPanel, kShop, kQuest, kAllies, kBook, kChat };
 
 class Game : Skin {
@@ -27,7 +27,10 @@ public:
 	bool startMap(const Scenario &map, const MatchConfig &m); // com o mapa já lido
 	bool loadSlot(const std::string &slot);
 	bool saveSlot(const std::string &slot);
-	void keep() { saveSlot(slotName("auto")); } // o aplicativo vai fechar ou sair da frente
+	void keep() { saveSlot(ownSlot("auto")); } // o aplicativo vai fechar ou sair da frente
+	void openSlot(const std::string &slot);
+	std::string next; // a partida salva que se abre em seguida, e o retrato do herói dela
+	int nextPortrait = -1;
 	void event(const SDL_Event &e);
 	void frame(double dt); // simula e desenha
 	Exit exit = Exit::None;
@@ -209,7 +212,13 @@ private:
 	std::string questWords(const std::string &text, const QuestDef &q, const std::string &leader) const;
 	std::string itemText(int item) const;
 	std::string powerList(const Powers &p) const;
-	void drawChest(const Chest &c, float alpha);
+	void drawChest(const Chest &c);
+	const Chest *box() const; // o baú que o inventário mostra
+	void watchChests();
+	void openBox(const Chest &c);
+	bool goesTo(int from, int to) const;
+	void moveItem(int from, int to);
+	int placeFor(int item, bool worn) const;
 	const Chest *chestNear(float wx, float wy) const;
 	void resIcon(int res, float x, float y, float size);
 	std::string whyText(Why w, Code missing) const;
@@ -220,6 +229,19 @@ private:
 	void quickSave();
 	void quickLoad();
 	std::string slotName(const std::string &slot) const { return quest.on() ? quest.slot + "-" + slot : slot; }
+	struct Saved { // uma partida guardada, de qualquer sessão
+		std::string slot, map, race, time, when, session;
+		i64 stamp = 0;
+		int portrait = -1;
+	};
+	struct Loaded; // o que sai do arquivo dela
+	bool readSlot(const std::string &slot, Loaded &out) const;
+	void put(Loaded &&l);
+	Saved readMeta(const std::string &slot) const;
+	std::vector<Saved> savedGames() const; // da mais nova para a mais antiga
+	std::string ownSlot(const std::string &base) const;
+	static std::string slotTitle(const std::string &slot);
+	void dropSlot(const std::string &slot);
 
 	// Partida em rede (online.cpp)
 	bool cheats() const { return s_.cheatsAllowed && !online(); }
@@ -291,7 +313,9 @@ private:
 	Form form_ = Form::Block;
 	u8 formTurn_ = 0; // em oitavos de volta
 	bool together_ = true;
-	int slot_ = -1; // espaço escolhido no inventário ou na loja (kSlot*, em bag.cpp)
+	int slot_ = -1; // espaço escolhido no inventário ou na loja (PackSlot)
+	int box_ = -1;  // a célula do baú aberto no inventário
+	std::vector<int> met_; // os baús encostados que já se mostraram: só voltam a abrir sozinhos depois de o herói se afastar
 	struct Talk { // o que a janela da missão mostra
 		int quest = -1, news = 0;
 		EntId house = 0;
@@ -303,6 +327,9 @@ private:
 	Rect belt_;
 	int panel_ = kNoPanel, tab_ = 0, page_ = 0, spawnCount_ = 1, spawnRace_ = 0;
 	int dropAsk_ = -1; // posição salva à espera da confirmação para apagar
+	std::vector<Saved> saves_; // as linhas da janela de salvar ou de carregar
+	bool savesRead_ = false;
+	std::string session_; // de que partida é cada jogo salvo: a hora em que ela começou
 	bool resultShown_ = false, won_ = false, heroSaved_ = false;
 	Rect worldView_, mini_, cmdBox_, selBox_;
 	std::vector<Rect> solid_; // partes da interface que seguram o clique

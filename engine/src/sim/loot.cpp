@@ -16,7 +16,7 @@ constexpr Den kDens[] = {
 };
 constexpr int kBrood = 6;      // bichos vivos por covil
 constexpr int kLairReach = 45; // até onde as feras vão atrás de alguém, em células
-constexpr size_t kMostChests = 80;
+constexpr size_t kMostChests = 200;
 
 /// A letra do recurso (G, M, C ou S) na ordem de Res; -1 se não for uma delas.
 int resOf(char c)
@@ -165,62 +165,75 @@ bool World::take(int player, int id, bool wear)
 	return false;
 }
 
-void World::dropChest(int cx, int cy, std::vector<i16> items, std::array<u8, 2> potions)
+/// Cada baú leva quatro coisas; o que passa disso vai para outro, ao lado.
+void World::dropChest(int cx, int cy, std::vector<i16> items)
 {
 	std::erase(items, i16(0));
-	if ((items.empty() && !potions[0] && !potions[1]) || !in(cx, cy)) return;
-	// Fora da água e das paredes: um lugar em que um herói chegue.
-	for (int r = 0, done = 0; r < 12 && !done; r++)
-		for (int y = -r; y <= r && !done; y++)
-			for (int x = -r; x <= r && !done; x++)
-				if (std::max(std::abs(x), std::abs(y)) == r && in(cx + x, cy + y) && passable(0, cx + x, cy + y)) cx += x, cy += y, done = 1;
-	for (Chest &c : chests)
-		if ((c.cx == cx && c.cy == cy) || chests.size() >= kMostChests) {
-			c.items.insert(c.items.end(), items.begin(), items.end());
-			for (size_t k = 0; k < 2; k++) c.potions[k] = u8(std::min(99, c.potions[k] + potions[k]));
-			return;
-		}
-	chests.push_back({ i16(cx), i16(cy), std::move(items), potions });
-	Event e { Ev::Chest };
-	e.x = (cx * kCellW + kCellW / 2) << 8, e.y = (cy * kCellH + kCellH / 2) << 8;
-	events.push_back(e);
+	if (items.empty() || !in(cx, cy)) return;
+	size_t n = 0;
+	for (int r = 0; r < 12 && n < items.size(); r++)
+		for (int y = -r; y <= r && n < items.size(); y++)
+			for (int x = -r; x <= r && n < items.size(); x++) {
+				const int px = cx + x, py = cy + y;
+				// Fora da água e das paredes: um lugar em que um herói chegue.
+				if (std::max(std::abs(x), std::abs(y)) != r || !in(px, py) || !passable(0, px, py)) continue;
+				auto c = std::find_if(chests.begin(), chests.end(), [&](const Chest &o) { return o.cx == px && o.cy == py; });
+				if (c == chests.end()) {
+					if (chests.size() >= kMostChests) { // sai primeiro um que já esvaziaram
+						const auto old = std::find_if(chests.begin(), chests.end(), [](const Chest &o) { return o.empty(); });
+						chests.erase(old == chests.end() ? chests.begin() : old);
+					}
+					chests.push_back({ i16(px), i16(py) }), c = chests.end() - 1;
+				}
+				for (i16 &slot : c->items)
+					if (!slot && n < items.size()) slot = items[n++];
+				Event e { Ev::Chest };
+				e.x = (px * kCellW + kCellW / 2) << 8, e.y = (py * kCellH + kCellH / 2) << 8;
+				events.push_back(e);
+			}
 }
 
+/// Um item do original: entre as duas qualidades pedidas ou, em [luck] de cada 200 vezes, um artefato ou peça de conjunto.
+i16 World::treasure(int low, int high, int luck) { return i16(rng.range(1, 200) <= luck ? loot().roll(rng, 4, 5) : loot().roll(rng, low, high)); }
+
+bool World::reaches(int player, const Chest &c) const
+{
+	const Ent *h = get(players[size_t(player)].hero);
+	return h && !h->hidden && std::max(std::abs(c.cx - h->cx), std::abs(c.cy - h->cy)) <= 1;
+}
+
+bool World::fitsSlot(int item, int slot) const
+{
+	const ItemDef *d = loot().item(item);
+	if (!d) return false;
+	if (slot >= kSlotBag) return slot < kSlotBag + kBag || (slot >= kSlotChest && slot < kSlotChest + int(Chest().items.size()));
+	const int at = Loot::placeOf(*d);
+	return slot >= at && slot < at + Loot::roomOf(at);
+}
+
+/// O herói da máquina se serve sozinho do baú em que encosta: veste o que vale mais, deixando o antigo, e guarda o resto.
 void World::pickUp(Ent &h)
 {
-	const int me = h.owner;
-	Player &p = players[size_t(me)];
-	Pack &k = p.heroSetup.pack;
-	for (size_t i = 0; i < chests.size();) {
-		Chest &c = chests[i];
-		const int far = std::max(std::abs(c.cx - h.cx), std::abs(c.cy - h.cy));
-		if (c.leftBy == h.id && far > 3) c.leftBy = 0;
-		if (far > 1 || c.leftBy == h.id) {
-			i++;
-			continue;
-		}
-		for (size_t n = 0; n < 2; n++) {
-			if (!c.potions[n]) continue;
-			k.potions[n] = u8(std::min(99, k.potions[n] + c.potions[n])), c.potions[n] = 0;
-			emit(Ev::Found, &h, me, {}, -1 - int(n));
-		}
-		std::vector<i16> left;
-		for (i16 id : c.items) {
+	Pack &k = players[h.owner].heroSetup.pack;
+	for (Chest &c : chests) {
+		if (!reaches(h.owner, c)) continue;
+		for (i16 &id : c.items) {
+			const i16 got = id;
 			const ItemDef *d = loot().item(id);
 			if (!d) continue;
-			// A máquina troca o que veste pelo que vale mais.
-			if (p.ctl == Ctl::Ai) {
-				const int at = Loot::placeOf(*d);
-				if (const ItemDef *old = loot().item(k.worn[size_t(at)]); old && old->value < d->value) k.worn[size_t(at)] = 0;
+			const int at = Loot::placeOf(*d);
+			i16 *to = nullptr;
+			int least = d->value;
+			for (int i = 0; i < Loot::roomOf(at); i++) {
+				i16 &slot = k.worn[size_t(at + i)];
+				const ItemDef *old = loot().item(slot);
+				if (const int value = old ? old->value : -1; value < least) least = value, to = &slot;
 			}
-			if (take(me, id, true)) emit(Ev::Found, &h, me, {}, id);
-			else left.push_back(id);
+			if (to) std::swap(*to, id), dress(h.owner);
+			if (id)
+				if (const auto free = std::find(k.bag.begin(), k.bag.end(), i16(0)); free != k.bag.end()) std::swap(*free, id);
+			if (id != got) emit(Ev::Found, &h, h.owner, {}, got);
 		}
-		if (!left.empty()) {
-			if (now % secs(5) < 5) emit(Ev::Bag, &h, me);
-			c.items = left;
-			i++;
-		} else chests.erase(chests.begin() + long(i));
 	}
 }
 
@@ -279,13 +292,30 @@ void World::pack(const Cmd &c)
 		return;
 	}
 	case paDrop:
-		if (i16 *b = bag(); b && h && !h->hidden) {
-			const size_t before = chests.size();
+		if (i16 *b = bag(); b && h && !h->hidden) { // no baú ao lado ou, sem ele, num novo
+			for (Chest &o : chests)
+				if (reaches(c.player, o))
+					for (i16 &slot : o.items)
+						if (!slot) return std::swap(slot, *b);
 			dropChest(h->cx, h->cy, { *b });
-			if (chests.size() > before) chests.back().leftBy = h->id;
 			*b = 0;
 		}
 		return;
+	case paMove: {
+		Chest *chest = nullptr;
+		for (Chest &o : chests)
+			if (o.cx == c.order.x && o.cy == c.order.y && reaches(c.player, o)) chest = &o;
+		const auto slot = [&](int n) -> i16 * {
+			if (n >= 0 && n < kWorn) return &k.worn[size_t(n)];
+			if (n >= kSlotBag && n < kSlotBag + kBag) return &k.bag[size_t(n - kSlotBag)];
+			return chest && n >= kSlotChest && n < kSlotChest + int(chest->items.size()) ? &chest->items[size_t(n - kSlotChest)] : nullptr;
+		};
+		i16 *from = slot(c.x), *to = slot(c.y);
+		if (!from || !to || from == to || !fitsSlot(*from, c.y) || (*to && !fitsSlot(*to, c.x))) return;
+		std::swap(*from, *to);
+		dress(c.player);
+		return;
+	}
 	case paDrink:
 		if (c.x < 0 || c.x >= kPotions || !h || !k.potions[size_t(c.x)]) return;
 		if (c.x == kHealing ? h->hp >= h->maxHp : h->mana >= h->maxMana) return;
@@ -531,13 +561,7 @@ void World::scatter(const Scenario &map, bool scripted)
 		if (build(e).shop) stockShop(e);
 		if (build(e).lair && e.owner == kWild) e.rest = secs(90 + rng.range(0, 60));
 	}
-	const auto fill = [&](int cx, int cy) {
-		std::vector<i16> items;
-		std::array<u8, 2> potions {};
-		if (rng.chance(75)) items.push_back(i16(loot().roll(rng, 1, rng.chance(12) ? 5 : 3)));
-		if (items.empty() || rng.chance(35)) potions[size_t(rng.range(0, 1))] = u8(rng.range(1, 2));
-		dropChest(cx, cy, items, potions);
-	};
+	const auto fill = [&](int cx, int cy) { dropChest(cx, cy, { treasure(1, 2, 1) }); };
 	for (const MapObject &c : map.chests) fill(c.cx, c.cy);
 	if (scripted || !options().chests || !map.chests.empty()) return;
 	// Batalha avulsa: baús em lugares alcançáveis, longe dos castelos.
@@ -590,7 +614,7 @@ void World::lairFell(const Ent &e, int owner)
 	if (!u) return;
 	u->level = i16(std::min(20, 10 + now / secs(300)));
 	u->xp = levelXp(u->level);
-	u->carry = i16(loot().roll(rng, 2, 4));
+	u->carry = treasure(1, 4, 2);
 	if (std::string n = loot().name(1, rng); !n.empty()) titles.push_back(n), u->title = i16(titles.size());
 	refresh(*u, true);
 	if (const Ent *t = owner < kNeutral ? get(players[size_t(owner)].hero) : nullptr; t && !t->hidden) u->foe = t->id;

@@ -85,8 +85,8 @@ items, quests and story. The campaign narration stays in English, as in your cop
   carries is kept for the next battle.
 - **Demon Hunters**, a race born in Etheria: 7 troops, 7 buildings, a tower, voices in three languages and
   Antonius Ravel, from the game Mistress of Blood, as their hero.
-- **Remade heroes** in high resolution for all 17 races, in portraits and in battle. The originals are one tap
-  away, in **Settings**.
+- **Remade heroes** in high resolution for all 17 races, in portraits and in battle, plus the portraits of the story
+  characters. The originals are one tap away, in **Settings**.
 - **Lore** for every people, in three languages, and the original game's timeline.
 - **Economy and base**: the four resources, mines, conversion, building, castle levels, towers, walls and each
   race's research.
@@ -97,7 +97,8 @@ items, quests and story. The campaign narration stays in English, as in your cop
 - **All 130 spells** from the 13 schools, with a spellbook and effects of their own.
 - **Cheats** in the game and outside it: money, items, spells, army points, friendship with the peoples and the
   hero. They can be turned off in **Settings**.
-- **Saved games**, quick saves and autosaves. Saves, campaigns and heroes can be deleted and started over.
+- **Saved games**, quick saves and autosaves. You can open any of them from inside a battle. Saves, campaigns and
+  heroes can be deleted and started over.
 - **Mods**: races, troops, buildings, maps and pictures in text files and PNG. See [docs/MODS.md](docs/MODS.md)
   (in Portuguese).
 

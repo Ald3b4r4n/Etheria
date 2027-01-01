@@ -9,7 +9,6 @@
 
 namespace {
 constexpr Color kAmber = rgb(0xD9B45B), kPale = rgb(0xF0E4C8), kDim = rgb(0xB0A286);
-const char *const kSlots[] = { "1", "2", "3", "4", "5", "6", "rapido", "auto" };
 } // namespace
 
 // ---------------------------------------------------------------- ações
@@ -204,11 +203,12 @@ void Game::press(const Button &b)
 		if (onSettings) onSettings();
 		break;
 	case bPanel:
-		panel_ = b.arg, page_ = 0, dropAsk_ = -1;
+		panel_ = b.arg, page_ = 0, dropAsk_ = -1, savesRead_ = false;
 		if (onSettings) onSettings();
 		break;
 	case bSaveSlot:
-		if (saveSlot(kSlots[b.arg])) say(tr("Partida salva", "Game saved", "Partida guardada"), rgb(0xB8F090)), panel_ = kNoPanel;
+		if (size_t(b.arg) >= saves_.size()) break;
+		if (saveSlot(saves_[size_t(b.arg)].slot)) say(tr("Partida salva", "Game saved", "Partida guardada"), rgb(0xB8F090)), panel_ = kNoPanel;
 		else say(tr("Não foi possível salvar", "Could not save", "No se pudo guardar"), rgb(0xFF7A5A));
 		break;
 	case bDropSlot:
@@ -217,11 +217,12 @@ void Game::press(const Button &b)
 			break;
 		}
 		dropAsk_ = -1;
-		for (const char *end : { ".sav", ".ini" }) remove((user_ + "/saves/" + kSlots[b.arg] + end).c_str());
+		if (size_t(b.arg) >= saves_.size()) break;
+		dropSlot(saves_[size_t(b.arg)].slot);
 		say(tr("Partida apagada", "Saved game deleted", "Partida borrada"), rgb(0xFFC060));
 		break;
 	case bLoadSlot:
-		if (!loadSlot(kSlots[b.arg])) say(tr("Não foi possível carregar", "Could not load", "No se pudo cargar"), rgb(0xFF7A5A));
+		if (size_t(b.arg) < saves_.size()) openSlot(std::string(saves_[size_t(b.arg)].slot));
 		break;
 	case bNext: nextLine(false); break;
 	case bSkip: nextLine(true); break;
@@ -267,6 +268,7 @@ void Game::press(const Button &b)
 		case tEdge: s_.edgeScroll = !s_.edgeScroll; break;
 		case tDragSelect: s_.dragSelects = !s_.dragSelects; break;
 		case tRemade: s_.remade = !s_.remade; break;
+		case tFaces: s_.faces = !s_.faces; break;
 		case tEffects: s_.newEffects = !s_.newEffects; break;
 		default: break;
 		}
@@ -428,11 +430,9 @@ void Game::panelMenu(Rect r)
 		{ bClose, 0, tr("Voltar ao jogo", "Back to game", "Volver al juego"), true },
 		{ bPanel, kGoals, tr("Objetivos", "Objectives", "Objetivos"), true },
 		{ bPanel, kAllies, tr("Aliados", "Allies", "Aliados"), hasAllies() },
-		{ bPanel, kSave, tr("Salvar", "Save", "Guardar"), !resultShown_ && !quest.on() && !net && !trial },
-		{ bPanel, kLoad, tr("Carregar", "Load", "Cargar"), !quest.on() && !net && !trial },
+		{ bPanel, kSave, tr("Salvar", "Save", "Guardar"), !resultShown_ && !net && !trial },
+		{ bPanel, kLoad, tr("Carregar", "Load", "Cargar"), !(resultShown_ && quest.on()) && !net && !trial },
 		{ bPanel, kChat, tr("Conversa", "Chat", "Charla"), online() },
-		{ bQuickSave, 0, tr("Salvar", "Save", "Guardar"), !resultShown_ && quest.on() },
-		{ bQuickLoad, 0, tr("Voltar ao salvo", "Load last save", "Volver a lo guardado"), !resultShown_ && quest.on() },
 		{ bPanel, kOptions, tr("Opções", "Options", "Opciones"), true },
 		{ bPanel, kCheats, tr("Trapaças", "Cheats", "Trucos"), cheats() },
 		{ bPanel, kHelp, tr("Atalhos", "Shortcuts", "Atajos"), true },
@@ -510,7 +510,8 @@ void Game::panelOptions(Rect r)
 	flip(1, 1.8f, tEdge, tr("Rolar nas bordas da tela", "Scroll at screen edges", "Desplazar en los bordes"), s_.edgeScroll);
 	flip(0, 2.8f, tDragSelect, tr("No toque, arrastar seleciona", "Touch: drag selects", "Táctil: arrastrar selecciona"), s_.dragSelects);
 	flip(1, 2.8f, tRemade, tr("Heróis recriados", "Remade heroes", "Héroes recreados"), s_.remade);
-	flip(0, 3.8f, tEffects, tr("Efeitos novos (fogo, raios, explosões)", "New effects (fire, lightning, blasts)", "Efectos nuevos (fuego, rayos, explosiones)"), s_.newEffects);
+	flip(1, 3.8f, tFaces, tr("Retratos da história recriados", "Remade story portraits", "Retratos de la historia recreados"), s_.faces);
+	flip(0, 3.8f, tEffects, tr("Efeitos novos (fogo, raios)", "New effects (fire, lightning)", "Efectos nuevos (fuego, rayos)"), s_.newEffects);
 }
 
 void Game::panelCheats(Rect r)
@@ -614,28 +615,47 @@ void Game::panelResult(Rect r)
 	button({ r.x + (w + 20 * S) * 2, by, w, 60 * S }, bQuit, trial ? tr("Voltar ao editor", "Back to the editor", "Volver al editor") : quest.on() && quest.slot != "tutorial" ? tr("Continuar a campanha", "Continue the campaign", "Continuar la campaña") : tr("Voltar ao início", "Back to menu", "Volver al inicio"), true);
 }
 
+/// Salvar: o rápido e as seis posições desta partida (cada campanha tem as dela). Carregar: tudo o que está guardado, de qualquer sessão.
 void Game::panelSlots(Rect r, bool save)
 {
-	const int first = 0, n = save ? 6 : 8;
-	const float h = (r.h - float(n - 1) * 8 * S) / float(n);
-	for (int i = first; i < n; i++) {
-		Ini meta;
-		const std::string slot = kSlots[i];
-		bool has = meta.load(user_ + "/saves/" + slot + ".ini");
-		const float cut = has ? 190 * S : 0; // o botão de apagar ao lado
-		Rect q { r.x, r.y + float(i) * (h + 8 * S), r.w - cut, h };
+	if (!savesRead_) {
+		savesRead_ = true;
+		if (!save) saves_ = savedGames();
+		else {
+			saves_.clear();
+			for (const char *base : { "rapido", "1", "2", "3", "4", "5", "6" }) {
+				const std::string slot = base[0] == 'r' ? ownSlot(base) : slotName(base);
+				Saved s = readMeta(slot);
+				s.slot = slot, saves_.push_back(s);
+			}
+		}
+	}
+	constexpr int kRows = 7;
+	const int all = int(saves_.size()), pages = std::max(1, (all + kRows - 1) / kRows);
+	page_ = std::clamp(page_, 0, pages - 1);
+	const float foot = pages > 1 ? 56 * S : 0, g = 8 * S, h = (r.h - foot - float(kRows - 1) * g) / float(kRows);
+	if (!all) t_.draw(Font::Body, 26 * S, r.x + r.w / 2, r.y + r.h * 0.42f, tr("Nenhuma partida salva ainda.", "No saved games yet.", "Todavía no hay partidas guardadas."), kDim, Align::Center);
+	for (int i = page_ * kRows; i < std::min(all, (page_ + 1) * kRows); i++) {
+		const Saved &m = saves_[size_t(i)];
+		const bool has = m.stamp != 0;
+		const float cut = has ? 170 * S : 0; // o botão de apagar ao lado
+		const Rect q { r.x, r.y + float(i % kRows) * (h + g), r.w - cut, h };
 		if (has) button({ q.x + q.w + 8 * S, q.y, cut - 8 * S, h }, bDropSlot, dropAsk_ == i ? tr("Confirmar?", "Sure?", "¿Confirmar?") : tr("Apagar", "Delete", "Borrar"), dropAsk_ == i, true, i);
-		button(q, save ? bSaveSlot : bLoadSlot, "", false, save || has, i);
-		std::string label = i == 6 ? tr("Rápido", "Quick", "Rápido") : i == 7 ? tr("Automático", "Automatic", "Automático") : fmt(tr("Posição %d", "Slot %d", "Ranura %d"), i + 1);
-		const float z = std::min(h * 0.4f, 25 * S), ty = q.y + (h - z * 1.2f) / 2;
-		t_.draw(Font::Bold, z, q.x + 18 * S, ty, label, kAmber);
+		button(q, save ? bSaveSlot : bLoadSlot, "", false, true, i);
+		const float z = std::min(h * 0.33f, 25 * S), x = q.x + 18 * S, w = q.w - 36 * S, ty = q.y + h * 0.12f, by = q.y + h * 0.52f;
+		t_.draw(Font::Bold, z, x, ty, t_.fit(Font::Bold, z, slotTitle(m.slot), w * 0.62f), kAmber);
 		if (!has) {
-			t_.draw(Font::Body, z, q.x + 200 * S, ty, tr("vazia", "empty", "vacía"), kDim);
+			t_.draw(Font::Body, z, x, by, tr("vazia", "empty", "vacía"), kDim);
 			continue;
 		}
-		t_.draw(Font::Body, z, q.x + 200 * S, ty, t_.fit(Font::Body, z, meta.str("map") + "  -  " + meta.str("raceName") + "  " + meta.str("time"), q.w - 440 * S), kPale);
-		t_.draw(Font::Body, z * 0.9f, q.x + q.w - 18 * S, ty, meta.str("when"), kDim, Align::Right);
+		t_.draw(Font::Body, z * 0.9f, q.x + q.w - 18 * S, ty, m.when, kDim, Align::Right);
+		t_.draw(Font::Body, z, x, by, t_.fit(Font::Body, z, m.map + "  ·  " + m.race + "  ·  " + m.time, w), kPale);
 	}
+	if (pages < 2) return;
+	const float bw = 190 * S, y = r.y + r.h - 46 * S;
+	button({ r.x, y, bw, 46 * S }, bPage, tr("Mais novas", "Newer", "Más nuevas"), false, page_ > 0, -1);
+	t_.draw(Font::Body, 24 * S, r.x + r.w / 2, y + 8 * S, fmt("%d / %d", page_ + 1, pages), kDim, Align::Center);
+	button({ r.x + r.w - bw, y, bw, 46 * S }, bPage, tr("Mais antigas", "Older", "Más antiguas"), false, page_ + 1 < pages, 1);
 }
 
 void Game::panelTrade(Rect r)

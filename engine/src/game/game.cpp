@@ -2,6 +2,7 @@
 #include "net/online.h"
 #include "game/ids.h"
 
+#include <filesystem>
 #include <SDL.h>
 #include <cmath>
 #include <ctime>
@@ -37,6 +38,7 @@ void Settings::load(const Ini &i)
 	edgeScroll = i.num("ui.edge", edgeScroll), healthBars = i.num("ui.health", healthBars);
 	cheatsAllowed = i.num("ui.cheats", cheatsAllowed), showFps = i.num("ui.fps", showFps);
 	remade = i.str("video.heroes", remade ? "remade" : "original") != "original";
+	faces = i.str("video.portraits", faces ? "remade" : "original") != "original";
 	newEffects = i.str("video.effects", newEffects ? "new" : "original") != "original";
 	scrollSpeed = std::clamp(i.num("ui.scroll", scrollSpeed), 20, 300);
 	inset = std::clamp(i.num("ui.inset", inset), 0, 400);
@@ -50,6 +52,7 @@ void Settings::save(Ini &i) const
 	i.set("video.upscale", up[int(video.upscale)]);
 	i.set("video.smooth", int(video.smooth));
 	i.set("video.heroes", remade ? "remade" : "original");
+	i.set("video.portraits", faces ? "remade" : "original");
 	i.set("video.effects", newEffects ? "new" : "original");
 	i.setReal("video.sharpness", video.sharpness);
 	i.setReal("video.glow", video.glow);
@@ -93,7 +96,7 @@ void Game::bindMap()
 		*t = 0;
 	}
 	scenes_.clear(), line_ = 0, ending_ = 0, flash_ = 0, rainAt_ = 0;
-	lesson_.clear(), told_ = 0, slot_ = -1, talk_ = {}, menu_ = kNoMenu, choosing_ = bookSchool_ = -1, waited_ = 1, loopPick_ = false, form_ = Form::Block, formTurn_ = 0, together_ = true;
+	lesson_.clear(), told_ = 0, slot_ = box_ = -1, met_.clear(), talk_ = {}, menu_ = kNoMenu, choosing_ = bookSchool_ = -1, waited_ = 1, loopPick_ = false, form_ = Form::Block, formTurn_ = 0, together_ = true;
 	resultShown_ = false, themeIn_ = 0, panel_ = kNoPanel, paused_ = false, acc_ = 0, autoSave_ = 0;
 	exit = Exit::None;
 	if (tileSize_.empty()) tileSize_.resize(1);
@@ -135,6 +138,7 @@ bool Game::startMap(const Scenario &map, const MatchConfig &m)
 	mapFile_ = m.map, mapBytes_ = m.map[0] == '@' ? vfs_.read(m.map) : Bytes(), me = m.me, quest = m.quest, guest = m.guest, prize = m.prize, trial = m.trial;
 	if (!quest.title.empty()) map_.name = quest.title;
 	if (!world.start(rules_, map_, setupOn(map_, m))) return false;
+	session_ = std::to_string(i64(std::time(nullptr)));
 	bindMap();
 	if (quest.on()) say(goalText(), rgb(0xFFE080));
 	return true;
@@ -178,21 +182,33 @@ bool Game::saveSlot(const std::string &slot)
 	std::strftime(when, sizeof when, "%d/%m/%Y %H:%M", std::localtime(&now));
 	meta.set("when", when);
 	meta.set("stamp", std::to_string(i64(now)));
+	meta.set("session", session_);
+	meta.set("portrait", portrait);
+	savesRead_ = false;
 	return meta.save(user_ + "/saves/" + slot + ".ini");
 }
 
-bool Game::loadSlot(const std::string &slot)
+struct Game::Loaded {
+	World world;
+	Scenario map;
+	std::string file, session;
+	Bytes own;
+	Mission quest;
+	int me = 0, prize = 0;
+	bool guest = false;
+};
+
+bool Game::readSlot(const std::string &slot, Loaded &l) const
 {
-	Bytes in = readFile(user_ + "/saves/" + slot + ".sav");
+	const Bytes in = readFile(user_ + "/saves/" + slot + ".sav");
 	if (in.size() < 16 || rd32(&in[0]) != kSlotMagic) return false;
 	const u32 version = rd32(&in[4]), who = rd32(&in[8]);
 	if (version < 1 || version > 3) return false;
 	if (who >= kMaxPlayers) return false;
 	size_t at = 12;
-	std::string file;
-	Mission q;
-	for (std::string *s : { &file, &q.token, &q.slot, &q.title, &q.text }) {
-		if (version == 1 && s != &file) break; // 0.9.x: só o mapa, ainda sem campanha
+	Mission &q = l.quest;
+	for (std::string *s : { &l.file, &q.token, &q.slot, &q.title, &q.text }) {
+		if (version == 1 && s != &l.file) break; // 0.9.x: só o mapa, ainda sem campanha
 		if (at + 4 > in.size()) return false;
 		const size_t n = rd32(&in[at]);
 		at += 4;
@@ -200,35 +216,116 @@ bool Game::loadSlot(const std::string &slot)
 		s->assign(reinterpret_cast<const char *>(in.data()) + at, n);
 		at += n;
 	}
-	u32 more[2] {};
 	if (version > 2) {
 		if (at + 8 > in.size()) return false;
-		more[0] = rd32(&in[at]), more[1] = rd32(&in[at + 4]), at += 8;
+		l.guest = rd32(&in[at]) != 0, l.prize = int(std::min(rd32(&in[at + 4]), 1000u)), at += 8;
 	}
-	Scenario map;
-	Bytes own = file[0] == '@' ? readFile(user_ + "/saves/" + slot + ".scn") : Bytes();
-	if (own.empty() ? !loadScenario(vfs_, file, map) : !readScenario(vfs_, file, own, map)) return false;
-	if (!own.empty()) packSides(map);
-	else if (file[0] == '@') own = vfs_.read(file);
-	if (!q.title.empty()) map.name = q.title;
-	World w;
-	if (!w.load(rules_, Bytes(in.begin() + long(at), in.end())) || w.w != map.w || w.h != map.h) return false;
-	w.refit(map);
-	world = std::move(w);
-	map_ = std::move(map), mapFile_ = file, mapBytes_ = std::move(own), me = int(who), quest = q, guest = more[0], prize = int(std::min(more[1], 1000u));
-	bindMap();
+	Bytes &own = l.own;
+	if (l.file[0] == '@') own = readFile(user_ + "/saves/" + slot + ".scn");
+	if (own.empty() ? !loadScenario(vfs_, l.file, l.map) : !readScenario(vfs_, l.file, own, l.map)) return false;
+	if (!own.empty()) packSides(l.map);
+	else if (l.file[0] == '@') own = vfs_.read(l.file);
+	if (!q.title.empty()) l.map.name = q.title;
+	if (!l.world.load(rules_, Bytes(in.begin() + long(at), in.end())) || l.world.w != l.map.w || l.world.h != l.map.h) return false;
+	l.world.refit(l.map);
+	l.me = int(who), l.session = readMeta(slot).session;
 	return true;
+}
+
+void Game::put(Loaded &&l)
+{
+	world = std::move(l.world);
+	map_ = std::move(l.map), mapFile_ = l.file, mapBytes_ = std::move(l.own), me = l.me, quest = l.quest, guest = l.guest, prize = l.prize;
+	session_ = l.session.empty() ? std::to_string(i64(std::time(nullptr))) : l.session;
+	bindMap();
+}
+
+bool Game::loadSlot(const std::string &slot)
+{
+	Loaded l;
+	if (!readSlot(slot, l)) return false;
+	put(std::move(l));
+	return true;
+}
+
+/// Uma partida de outra sessão abre como se viesse do aplicativo, com a arte dela carregada; a que está em curso fica guardada antes.
+void Game::openSlot(const std::string &slot)
+{
+	Loaded l;
+	panel_ = kNoPanel;
+	if (!readSlot(slot, l)) return say(tr("Não foi possível carregar", "Could not load", "No se pudo cargar"), rgb(0xFF7A5A));
+	if (l.session == session_ && l.file == mapFile_ && l.quest.token == quest.token) return put(std::move(l));
+	nextPortrait = readMeta(slot).portrait;
+	if (const std::string mine = ownSlot("auto"); mine != slot) saveSlot(mine);
+	next = slot, exit = Exit::Load;
+}
+
+Game::Saved Game::readMeta(const std::string &slot) const
+{
+	Ini m;
+	Saved s;
+	if (!m.load(user_ + "/saves/" + slot + ".ini")) return s;
+	s.slot = slot, s.map = m.str("map"), s.race = raceTitle((m.str("race") + " ")[0], m.str("raceName")), s.time = m.str("time"), s.when = m.str("when"), s.session = m.str("session");
+	s.stamp = atoll(m.str("stamp").c_str()), s.portrait = std::clamp(m.num("portrait", -1), -1, 99);
+	return s;
+}
+
+std::vector<Game::Saved> Game::savedGames() const
+{
+	namespace fs = std::filesystem;
+	std::vector<Saved> all;
+	std::error_code ec;
+	for (fs::directory_iterator it(user_ + "/saves", ec), end; !ec && it != end; it.increment(ec))
+		if (it->path().extension() == ".sav")
+			if (Saved s = readMeta(it->path().stem().string()); !s.slot.empty()) all.push_back(s);
+	std::sort(all.begin(), all.end(), [](const Saved &a, const Saved &b) { return a.stamp != b.stamp ? a.stamp > b.stamp : a.slot < b.slot; });
+	return all;
+}
+
+/// Onde esta partida guarda o rápido ou o automático dela: cada sessão tem o seu, e as três últimas ficam.
+std::string Game::ownSlot(const std::string &base) const
+{
+	std::string oldest;
+	i64 least = 0;
+	for (int i = 1; i <= 3; i++) {
+		const std::string name = slotName(base) + (i > 1 ? "~" + std::to_string(i) : "");
+		const Saved s = readMeta(name);
+		if (s.slot.empty() || s.session == session_) return name;
+		if (oldest.empty() || s.stamp < least) oldest = name, least = s.stamp;
+	}
+	return oldest;
+}
+
+std::string Game::slotTitle(const std::string &slot)
+{
+	const size_t dash = slot.find('-'), wave = slot.find('~');
+	const std::string from = dash == std::string::npos ? "" : slot.substr(0, dash), base = slot.substr(from.empty() ? 0 : dash + 1, wave == std::string::npos ? wave : wave - (from.empty() ? 0 : dash + 1));
+	std::string s = from.empty() ? "" : from == "tutorial" ? "Tutorial · " : fmt(tr("Campanha %d · ", "Campaign %d · ", "Campaña %d · "), atoi(from.c_str() + 4));
+	s += base == "rapido" ? tr("Rápido", "Quick", "Rápido") : base == "auto" ? tr("Automático", "Automatic", "Automático") : fmt(tr("Posição %d", "Slot %d", "Ranura %d"), atoi(base.c_str()));
+	return wave == std::string::npos ? s : s + " " + slot.substr(wave + 1);
+}
+
+void Game::dropSlot(const std::string &slot)
+{
+	for (const char *end : { ".sav", ".ini", ".scn" }) ::remove((user_ + "/saves/" + slot + end).c_str());
+	savesRead_ = false;
 }
 
 void Game::quickSave()
 {
-	if (saveSlot(slotName("rapido"))) say(tr("Partida salva", "Game saved", "Partida guardada"), rgb(0xB8F090));
+	if (saveSlot(ownSlot("rapido"))) say(tr("Partida salva", "Game saved", "Partida guardada"), rgb(0xB8F090));
 }
 
+/// O rápido desta partida ou, se ela ainda não tem, o mais novo das outras.
 void Game::quickLoad()
 {
-	if (net) return;
-	if (!loadSlot(slotName("rapido"))) say(tr("Não há jogo rápido salvo", "No quick save found", "No hay guardado rápido"), rgb(0xFFC060));
+	if (net || trial || (resultShown_ && quest.on())) return;
+	const Saved *best = nullptr;
+	const std::vector<Saved> all = savedGames();
+	for (const Saved &s : all)
+		if (s.slot.rfind(slotName("rapido"), 0) == 0 && (!best || (s.session == session_ && best->session != session_))) best = &s;
+	if (best) openSlot(best->slot);
+	else say(tr("Não há jogo rápido salvo", "No quick save found", "No hay guardado rápido"), rgb(0xFFC060));
 }
 
 void Game::saveHero(bool won)
@@ -316,10 +413,11 @@ void Game::frame(double dt)
 			if (!scenes_.empty() || ending_ || panel_ != kNoPanel) break;
 		}
 		autoSave_ += dt;
-		if (autoSave_ > 300 && !demo) autoSave_ = 0, saveSlot(slotName("auto"));
+		if (autoSave_ > 300 && !demo) autoSave_ = 0, keep();
 	}
 	if (panel_ == kNoPanel && !scenes_.empty()) panel_ = kScene, lineAt_ = real_;
 	if (panel_ == kNoPanel && ending_) finish(ending_ == 1);
+	watchChests();
 	if (panel_ == kNoPanel) scrollStep(dt);
 	cleanSelection();
 	tellLesson();
@@ -573,7 +671,10 @@ void Game::smart(float sx, float sy, bool queued)
 		selection_ = all;
 	};
 	if (hero && !t)
-		if (const Chest *c = chestNear(wx, wy)) return heroOnly(Act::Move, 0, c->cx, c->cy);
+		if (const Chest *c = chestNear(wx, wy)) {
+			if (world.reaches(me, *c)) return openBox(*c);
+			return heroOnly(Act::Move, 0, c->cx, c->cy);
+		}
 	if (t && std::find(selection_.begin(), selection_.end(), id) == selection_.end()) {
 		if (t->kind == Kind::Building) {
 			const BuildDef &b = world.build(*t);
@@ -1120,7 +1221,7 @@ void Game::key(int sym, int mods)
 	switch (sym) {
 	case SDLK_h: drink(kHealing); return;
 	case SDLK_m: drink(kEnergy); return;
-	case SDLK_i: panel_ = kBagPanel, slot_ = -1; return;
+	case SDLK_i: panel_ = kBagPanel, slot_ = box_ = -1; return;
 	case SDLK_j: openQuest(); return;
 	case SDLK_g:
 		if (ownUnits()) setMode(mode_ == kAimGuard ? kNormal : kAimGuard);

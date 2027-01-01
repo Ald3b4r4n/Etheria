@@ -95,7 +95,12 @@ fun SettingsScreen(state: AppState) {
                     tr("Heróis", "Héroes", "Heroes"),
                     listOf("remade" to tr("Recriados", "Recreados", "Remade"), "original" to tr("Originais", "Originales", "Original")), config["video.heroes"] ?: "remade",
                 ) { state.setConfig("video.heroes", it) }
-                Muted(tr("Vale para os retratos e para os bonecos na batalha.", "Vale para los retratos y para los personajes en la batalla.", "Applies to the portraits and to the figures in battle."), Modifier.padding(horizontal = 18.dp))
+                Muted(tr("Vale para os retratos dos heróis, para os bonecos na batalha e para os baús.", "Vale para los retratos de los héroes, para los personajes en la batalla y para los cofres.", "Applies to the hero portraits, to the figures in battle and to the chests."), Modifier.padding(horizontal = 18.dp))
+                ChoiceChips(
+                    tr("Retratos da história", "Retratos de la historia", "Story portraits"),
+                    listOf("remade" to tr("Recriados", "Recreados", "Remade"), "original" to tr("Originais", "Originales", "Original")), config["video.portraits"] ?: "remade",
+                ) { state.setConfig("video.portraits", it) }
+                Muted(tr("Os personagens das conversas da campanha.", "Los personajes de las conversaciones de la campaña.", "The characters of the campaign conversations."), Modifier.padding(horizontal = 18.dp))
                 ChoiceChips(
                     tr("Efeitos", "Efectos", "Effects"),
                     listOf("new" to tr("Novos", "Nuevos", "New"), "original" to tr("Originais", "Originales", "Original")), config["video.effects"] ?: "new",
