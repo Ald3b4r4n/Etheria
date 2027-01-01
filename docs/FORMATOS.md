@@ -195,7 +195,7 @@ arte: código, reserva, início e tamanho. Cada arte (`ESP1`) tem a escala (`flo
 mapa), uma paleta de 256 cores RGBA e as animações, com 52 bytes de medidas cada, a posição dos quadros, uma folha
 em JPEG e a máscara. Os 16 tons da paleta a partir do 224 recebem a cor do time.
 
-**`files.pack`** (`ETPF`): a raça que vem com o aplicativo, o baú e os retratos da história. Depois da marca e da quantidade, 32 bytes por arquivo
+**`files.pack`** (`ETPF`): a raça que vem com o aplicativo, o baú, os frascos das poções e os retratos da história. Depois da marca e da quantidade, 32 bytes por arquivo
 (nome em 24, início e tamanho) e os arquivos em seguida. É feito por
 [`pack_files.py`](../scripts/pack_files.py) a partir de `engine/assets/race`, `engine/assets/art` e `art/story`. Um
 mod com um arquivo de mesmo nome vale mais.

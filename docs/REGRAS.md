@@ -235,6 +235,8 @@ lugares, ações, textos, itens e condições vêm dos arquivos do jogo ([FORMAT
 - Os vizinhos de lugares já visitados aparecem no mapa quando a história anda.
 - Desistir conta como derrota, mas o séquito volta. Numa emboscada é possível voltar atrás.
 - **Reforços do cenário.** Os que vêm de tempos em tempos param enquanto o lado tiver 60 tropas ou 6 construtores.
+- **Sons do cenário.** O de um gatilho sem fim só volta a tocar depois de terminar; os longos esperam ainda um tempo
+  sorteado, até o dobro da duração.
 
 **Trapaças**
 

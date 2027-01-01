@@ -614,6 +614,18 @@ void Game::voice(Code c, const char *kind, int variants, EntId)
 			if (a_.play(base + kind + (variants > 1 ? std::to_string((start + i) % variants + 1) : "") + tail + ".wav", 1, 0, 1)) return;
 }
 
+/// Um gatilho sem fim pode pedir o mesmo som a cada segundo, como a tempestade da Fenda, e um trovão dura dez: ele só
+/// volta depois de terminar, e os compridos ainda esperam um tempo sorteado.
+bool Game::hushed(const std::string &name)
+{
+	double &until = hushed_[upper(name)];
+	if (real_ < until) return true;
+	const double long_ = a_.seconds(name);
+	pickSeed_ = pickSeed_ * 1103515245 + 12345;
+	until = real_ + long_ * (long_ > 4 ? 1 + double(pickSeed_ >> 16 & 1023) / 1023 : 1);
+	return false;
+}
+
 void Game::say(const std::string &s, Color c, i32 x, i32 y)
 {
 	if (!messages_.empty() && messages_.back().text == s && messages_.back().age < 3) return;
@@ -805,10 +817,13 @@ void Game::consumeEvents()
 			break;
 		case Ev::Scene: tell(world.script.triggers[size_t(e.arg / 4)].effects[size_t(e.arg % 4)], e.player); break;
 		case Ev::Sound: {
-			std::string n = world.script.triggers[size_t(e.arg / 4)].effects[size_t(e.arg % 4)].text;
+			const MapTrigger &t = world.script.triggers[size_t(e.arg / 4)];
+			std::string n = t.effects[size_t(e.arg % 4)].text;
 			n = n.substr(n.find_last_of("\\/") + 1);
 			if (n == "QuickFanfare") n = "HeroLevelUp.wav"; // o tutorial cita um som que não veio no jogo
-			a_.play(a_.has(n) ? n : lower(n).rfind("lightning", 0) == 0 ? "LightningH1.wav" : n, 0.9f);
+			if (!a_.has(n) && lower(n).rfind("lightning", 0) == 0) n = "LightningH1.wav";
+			if (t.repeat == 1) a_.play(n, 0.9f);
+			else if (!hushed(n)) a_.play(n, 0.5f);
 			break;
 		}
 		case Ev::Impact:
@@ -822,15 +837,19 @@ void Game::consumeEvents()
 		case Ev::Blast: {
 			static const char *const fx[] = { "EX02", "EZ60", "EZ61" };
 			static const char *const snd[] = { "Boom.wav", "IceCrit.wav", "LightningM1.wav" };
-			const int k = std::clamp(e.arg, 0, 2);
-			if (k == 2 && seen) flash_ = 0.3;
+			const int k = e.arg & 3;
+			const bool again = e.arg & 4; // de um gatilho sem fim: o raio cai sempre, o estrondo e o clarão só de vez em quando
+			float sx, sy;
+			worldToScreen(x, y, sx, sy);
+			const bool here = sx > 0 && sy > 0 && sx < float(r_.width()) && sy < float(r_.height()), loud = !again || !hushed(snd[k]);
+			if (k == 2 && seen && loud && (here || !again)) flash_ = 0.3;
 			for (int i = 0; i < 4; i++) {
 				const int ox = i * 53 % 70 - 35, oy = i * 37 % 50 - 25;
 				if (!neu) addFx(fx[k], e.x + (ox << 8), e.y + (oy << 8), false, 2, 0, float(11 + i * 2));
 				else if (k == 2) effects_.strike(x + float(ox), y + float(oy), 40, float(i) * 0.12f);
 				else effects_.explode(x + float(ox), y + float(oy), 48, k ? Element::Ice : Element::Fire, float(i) * 0.12f, i == 0);
 			}
-			soundAt(snd[k], e.x, e.y, 1);
+			if (loud) soundAt(snd[k], e.x, e.y, again && k == 2 ? 0.6f : 1);
 			break;
 		}
 		case Ev::Quest:

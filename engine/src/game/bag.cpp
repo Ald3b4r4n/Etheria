@@ -159,19 +159,11 @@ void Game::drawBagIcon(Rect r)
 
 void Game::drawPotion(int potion, Rect r, bool enabled)
 {
-	// O jogo não tem figura para as poções: um frasco com o líquido da cor do que ele devolve.
-	const float cx = r.x + r.w / 2, cy = r.y + r.h * 0.6f, d = std::min(r.w, r.h) * 0.3f;
-	const Color glass = enabled ? rgb(0xE8E0C8) : rgb(0x6A655A), liquid = !enabled ? rgb(0x4A4640) : potion == kHealing ? rgb(0xD8283C) : rgb(0x3C6CF0), shine = enabled ? rgb(0xFFFFFF, 150) : rgb(0xFFFFFF, 40);
-	r_.rect(cx - d * 0.42f, cy - d * 1.75f, d * 0.84f, d * 1.1f, glass);
-	r_.disc(cx, cy, d * 1.12f, d * 1.12f, glass);
-	r_.disc(cx, cy, d * 0.95f, d * 0.95f, rgb(0x14100C));
-	r_.rect(cx - d * 0.26f, cy - d * 1.6f, d * 0.52f, d * 0.9f, rgb(0x14100C));
-	const Color deep { u8(liquid.r / 2), u8(liquid.g / 2), u8(liquid.b / 2) };
-	r_.disc(cx, cy + d * 0.08f, d * 0.84f, d * 0.82f, deep);
-	r_.disc(cx - d * 0.05f, cy + d * 0.02f, d * 0.72f, d * 0.68f, liquid);
-	if (enabled) r_.glow(cx - d * 0.1f, cy + d * 0.25f, d * 0.7f, d * 0.55f, potion == kHealing ? rgb(0xFF9090, 110) : rgb(0x90C0FF, 110));
-	r_.disc(cx - d * 0.36f, cy - d * 0.32f, d * 0.17f, d * 0.22f, shine);
-	r_.rect(cx - d * 0.5f, cy - d * 1.98f, d, d * 0.36f, enabled ? rgb(0x9A6A38) : rgb(0x4A4036));
+	static const char *const files[][2] = { { "PotionLifeEmpty.png", "PotionLife.png" }, { "PotionManaEmpty.png", "PotionMana.png" } };
+	const Art::Pic p = art_->picture(files[potion == kEnergy][enabled], true, false);
+	const float d = std::min(r.w, r.h), cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+	if (enabled) r_.glow(cx, cy + d * 0.14f, d * 0.55f, d * 0.46f, potion == kEnergy ? rgb(0x3878FF, 90) : rgb(0xFF3828, 90));
+	r_.image(p.tex, cx - d / 2, cy - d / 2, d, d, enabled ? Color {} : rgb(0xFFFFFF, 190));
 }
 
 void Game::itemSlot(Rect r, int slot, int item, const std::string &label, int price, const char *hollow)
@@ -670,34 +662,64 @@ void Game::drawChest(const Chest &c)
 void Game::drawBelt()
 {
 	const Player &p = world.players[size_t(me)];
-	if (demo || !p.hero || !world.get(p.hero) || belt_.w <= 0) return;
+	const Ent *h = world.get(p.hero);
+	if (demo || !h) return;
+	const bool T = s_.touch;
 	const Pack &k = p.heroSetup.pack;
-	const float c = belt_.h, g = 7 * S;
-	float x = belt_.x;
-	auto one = [&](int id, int arg, const std::string &title, const std::string &text) {
-		Rect q { x, belt_.y, c, c };
+	const QuestDef *d = world.questOf(me);
+	Rect box = belt_;
+	if (T && d) box.w = std::max(box.w, 410 * S);
+	frameBox(box);
+	solid_.push_back(box);
+	// As poções são mais largas: cabem o frasco, quantas restam e a barra do que elas devolvem.
+	const float pad = 8 * S, g = 6 * S, unit = (box.w - pad * 2 - g * (d ? 3 : 2)) / (d ? 4.7f : 3.7f), ch = box.h - pad * 2;
+	float x = box.x + pad;
+	auto one = [&](float w, int id, int arg, const std::string &title, const std::string &text) {
+		const Rect q { x, box.y + pad, w, ch };
 		iconButton(q, id, arg, true);
 		buttons_.back().tipTitle = title, buttons_.back().tipText = text;
-		solid_.push_back(q);
-		x += c + g;
+		x += w + g;
 		return q;
 	};
+	auto key = [&](Rect q, const char *c) {
+		if (!T) t_.draw(Font::Bold, 15 * S, q.x + 5 * S, q.y + 2 * S, c, rgb(0xFFFFFF, 150));
+	};
+	auto pulse = [&](Rect q, int r, int gr, int b) { // chama a atenção
+		const float e = 2.5f * S;
+		const u8 a = u8(120 + 110 * std::sin(real_ * 6));
+		const Color c { u8(r), u8(gr), u8(b), a };
+		r_.rect(q.x, q.y, q.w, q.h, c.fade(0.22f));
+		r_.rect(q.x, q.y, q.w, e, c), r_.rect(q.x, q.y + q.h - e, q.w, e, c);
+		r_.rect(q.x, q.y + e, e, q.h - e * 2, c), r_.rect(q.x + q.w - e, q.y + e, e, q.h - e * 2, c);
+	};
 	for (int i = 0; i < kPotions; i++) {
-		const int n = k.potions[size_t(i)];
-		const Rect q = one(bDrink, i, potionName(i), potionText(i));
-		drawPotion(i, { q.x, q.y - 2 * S, q.w, q.h }, n > 0);
-		t_.draw(Font::Bold, c * 0.3f, q.x + q.w - 5 * S, q.y + q.h - c * 0.37f, std::to_string(n), n ? kPale : kDim, Align::Right);
+		const int n = k.potions[size_t(i)], now = i == kHealing ? h->hp : h->mana, most = std::max(1, i == kHealing ? h->maxHp : h->maxMana);
+		const bool low = i == kHealing && now * 100 < most * 35;
+		const Rect q = one(unit * 1.35f, bDrink, i, potionName(i), fmt(i == kHealing ? tr("Vida do herói: %d de %d\n", "Hero's life: %d of %d\n", "Vida del héroe: %d de %d\n") : tr("Mana do herói: %d de %d\n", "Hero's mana: %d of %d\n", "Maná del héroe: %d de %d\n"), now, most) + potionText(i));
+		if (low && n) pulse(q, 0xFF, 0x50, 0x40); // pouca vida e poção na mão
+		const float foot = 8 * S, side = (q.h - foot) * 1.03f, z = q.h * 0.42f;
+		drawPotion(i, { q.x + std::max(side * 0.06f, std::min(q.w * 0.5f, side * 0.6f) - side * 0.5f), q.y - 1.5f * S, side, side }, n > 0);
+		bar({ q.x + 4 * S, q.y + q.h - foot - 4 * S, q.w - 8 * S, foot }, float(now) / float(most), i == kEnergy ? rgb(0x4F8CFF) : low ? rgb(0xF04030) : rgb(0x3BD84A));
+		const std::string s = std::to_string(n);
+		const float tx = q.x + q.w - 7 * S, ty = q.y + q.h - foot - 5 * S - z * 1.16f, o = std::max(1.f, 1.5f * S);
+		for (int c = 0; c < 4; c++) t_.draw(Font::Bold, z, tx + (c & 1 ? o : -o), ty + (c & 2 ? o : -o), s, rgb(0x080604, 210), Align::Right, false);
+		t_.draw(Font::Bold, z, tx, ty, s, n ? rgb(0xFFF4D8) : rgb(0x8C8270), Align::Right);
+		key(q, i == kHealing ? "H" : "M");
 	}
-	Rect q = one(bBag, 0, tr("Inventário", "Inventory", "Inventario"), tr("Itens vestidos, mochila e poções do herói.\nTecla I", "Worn items, bag and potions of the hero.\nI key", "Objetos puestos, mochila y pociones del héroe.\nTecla I"));
-	drawBagIcon({ q.x + 2 * S, q.y + 2 * S, q.w - 4 * S, q.h - 4 * S });
-	const QuestDef *d = world.questOf(me);
+	Rect q = one(unit, bBag, 0, tr("Inventário", "Inventory", "Inventario"), tr("Itens vestidos, mochila e poções do herói.\nTecla I", "Worn items, bag and potions of the hero.\nI key", "Objetos puestos, mochila y pociones del héroe.\nTecla I"));
+	const float face = std::min(q.w, q.h) - 6 * S, e = 3 * S;
+	r_.rect(q.x + e, q.y + e, q.w - e * 2, q.h - e * 2, rgb(0x000000)); // o fundo da folha de itens
+	drawBagIcon({ q.x + (q.w - face) / 2, q.y + (q.h - face) / 2, face, face });
+	key(q, "I");
 	if (!d) return;
 	const int left = std::max(0, p.quest.ends - world.now);
 	const bool met = world.questMet(me, *d);
-	q = one(bQuestOpen, 0, d->name, questSummary(*d) + fmt(tr("\nPrazo: %s\nTecla J", "\nTime left: %s\nJ key", "\nPlazo: %s\nTecla J"), clockOf(left).c_str()));
-	drawActionIcon(21, { q.x + q.w * 0.14f, q.y, q.w * 0.72f, q.h * 0.72f }, true);
-	if (met) r_.ring(q.x + q.w / 2, q.y + q.h / 2, q.w * 0.56f, q.h * 0.56f, 3 * S, rgb(0x8CFF90, u8(130 + 100 * std::sin(real_ * 5))));
-	t_.draw(Font::Bold, c * 0.26f, q.x + q.w / 2, q.y + q.h - c * 0.33f, d->kind == QuestKind::Bring || met || int(real_ / 3) % 2 ? clockOf(left) : fmt("%d/%d", p.quest.count, d->amount), left < secs(60) ? kBad : met ? kGood : kPale, Align::Center);
+	q = one(unit, bQuestOpen, 0, d->name, questSummary(*d) + fmt(tr("\nPrazo: %s\nTecla J", "\nTime left: %s\nJ key", "\nPlazo: %s\nTecla J"), clockOf(left).c_str()));
+	const float ic = std::min(q.w * 0.8f, q.h * 0.68f);
+	drawActionIcon(21, { q.x + (q.w - ic) / 2, q.y + q.h * 0.04f, ic, ic }, true);
+	if (met) pulse(q, 0x8C, 0xFF, 0x90);
+	t_.draw(Font::Bold, q.h * 0.25f, q.x + q.w / 2, q.y + q.h * 0.7f, d->kind == QuestKind::Bring || met || int(real_ / 3) % 2 ? clockOf(left) : fmt("%d/%d", p.quest.count, d->amount), left < secs(60) ? kBad : met ? kGood : kPale, Align::Center);
+	key(q, "J");
 }
 
 // ---------------------------------------------------------------- aliados

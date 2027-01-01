@@ -80,8 +80,8 @@ void Game::layout()
 	float maxW = (T ? 350 : 300) * S, maxH = (T ? 262 : 225) * S, aspect = world.w ? float(world.w * kCellW) / float(world.h * kCellH) : 1.33f;
 	float mw = std::min(maxW, maxH * aspect), mh = mw / aspect;
 	mini_ = { side + 6 * S, H - mh - 16 * S, mw, mh };
-	const float belt = (T ? 80 : 54) * S; // acima do minimapa: poções, bolsa e missão do herói
-	belt_ = { side, mini_.y - 6 * S - belt - 9 * S, belt * 4, belt };
+	const float belt = (T ? 108 : 92) * S; // acima do minimapa e da largura dele: poções, bolsa e missão do herói
+	belt_ = { side, mini_.y - 6 * S - belt - 8 * S, std::max(mini_.w + 12 * S, (T ? 330 : 280) * S), belt };
 	worldView_ = { 0, 0, W, H };
 }
 

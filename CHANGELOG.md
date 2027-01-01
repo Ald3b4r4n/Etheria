@@ -1,5 +1,24 @@
 # Mudanças
 
+## [0.18.2]
+
+**Poções do herói**
+
+- O cinto acima do minimapa foi refeito: uma moldura da largura do minimapa, botões maiores e a quantidade em número
+  grande. Os frascos são novos, um de cura e um de mana, e ficam vazios quando acabam.
+- Uma barra embaixo de cada frasco mostra a vida e a mana do herói, para saber a hora de beber. Com menos de 35% da vida,
+  o botão da cura pulsa em vermelho.
+- As teclas aparecem nos botões: H, M, I e J. O inventário e a loja usam os mesmos frascos.
+
+**Som**
+
+- O tambor que não parava em **Retomar a fenda** e **Defender a fenda** era o trovão da tempestade: o mapa o pede a cada
+  segundo, ele dura dez, e as cópias se empilhavam. Agora ele só volta depois de terminar, mais baixo e com um intervalo
+  sorteado. O clarão na tela acompanha o trovão, em vez de piscar a cada segundo.
+- Nenhum efeito longo toca mais de duas vezes ao mesmo tempo, em qualquer mapa.
+
+Em rede é preciso que todos tenham a 0.18.2.
+
 ## [0.18.1]
 
 **Batalhas rejogáveis da campanha**

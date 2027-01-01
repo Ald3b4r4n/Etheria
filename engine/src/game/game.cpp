@@ -95,7 +95,7 @@ void Game::bindMap()
 		if (*t) r_.release(*t);
 		*t = 0;
 	}
-	scenes_.clear(), line_ = 0, ending_ = 0, flash_ = 0, rainAt_ = 0;
+	scenes_.clear(), line_ = 0, ending_ = 0, flash_ = 0, rainAt_ = 0, hushed_.clear();
 	lesson_.clear(), told_ = 0, slot_ = box_ = -1, met_.clear(), talk_ = {}, menu_ = kNoMenu, choosing_ = bookSchool_ = -1, waited_ = 1, loopPick_ = false, form_ = Form::Block, formTurn_ = 0, together_ = true;
 	resultShown_ = false, themeIn_ = 0, panel_ = kNoPanel, paused_ = false, acc_ = 0, autoSave_ = 0;
 	exit = Exit::None;

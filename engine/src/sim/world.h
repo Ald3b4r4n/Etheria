@@ -145,7 +145,7 @@ struct Shot {
 
 enum class Ev : u8 { Attack, Shoot, Hit, Crit, Death, BuildStart, BuildDone, BuildLost, UnitReady, ResearchDone, UpgradeDone,
 	Converted, LevelUp, Cast, UnderAttack, NoResources, NoRoom, NoArmy, Blocked, Win, Lose, Summon, Repair, CantReach, Ack,
-	Scene, Sound, Blast, // dos gatilhos do cenário; arg = gatilho * 4 + efeito (Blast: o desenho)
+	Scene, Sound, Blast, // dos gatilhos do cenário; arg = gatilho * 4 + efeito (Blast: o desenho, mais 4 se o gatilho se repete)
 	Impact, // o projétil chegou; code = o desenho dele, arg = tipo de dano, mais 16 se acerta em volta
 	Quest,  // arg = QuestNews; ent = o santuário
 	Shop,   // o herói chegou à loja ent

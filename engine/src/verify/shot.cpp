@@ -315,6 +315,17 @@ int main(int argc, char **argv)
 		n = 0;
 		for (const std::string &s : split(a.str("bag"), ",")) one.heroSetup.pack.bag[n++ % kBag] = i16(atoi(s.c_str()));
 	}
+	if (const std::string s = a.str("potions"); !s.empty()) // cura,mana
+		for (size_t i = 0; i < size_t(kPotions) && i < split(s, ",").size(); i++) one.heroSetup.pack.potions[i] = u8(atoi(split(s, ",")[i].c_str()));
+	if (Ent *h = w.get(one.hero)) { // em porcentagem
+		if (const int v = a.num("life", -1); v >= 0) h->hp = std::max(1, h->maxHp * v / 100);
+		if (const int v = a.num("mana", -1); v >= 0) h->mana = h->maxMana * v / 100;
+	}
+	if (const int q = a.num("task", -1); q >= 0) { // uma missão em curso, de uma construção qualquer
+		one.quest.index = i16(q), one.quest.ends = w.now + secs(300);
+		for (int i : w.alive)
+			if (const Ent &e = w.ents[size_t(i)]; e.kind == Kind::Building) one.quest.house = e.id;
+	}
 	if (a.num("reveal", 0)) {
 		Cmd c;
 		c.type = CmdType::Cheat, c.arg = chReveal, w.command(c);

@@ -236,6 +236,9 @@ bool Audio::play(const std::string &name, float volume, float pan, int channel)
 	std::lock_guard g(d->lock);
 	Pcm p = d->load(key);
 	if (!p || p->empty()) return false;
+	// Um som comprido empilhado sobre si mesmo vira um tambor e toma a vez dos outros.
+	const auto same = std::count_if(d->voices.begin(), d->voices.end(), [&](const Impl::Voice &v) { return v.pcm == p; });
+	if (!channel && same >= (p->size() > size_t(kRate) * 3 ? 2 : 8)) return true;
 	if (channel) std::erase_if(d->voices, [&](const Impl::Voice &v) { return v.channel == channel; });
 	if (d->voices.size() >= kVoices) d->voices.erase(d->voices.begin());
 	Impl::Voice v;
@@ -245,6 +248,14 @@ bool Audio::play(const std::string &name, float volume, float pan, int channel)
 	v.speech = channel != 0;
 	d->voices.push_back(v);
 	return true;
+}
+
+double Audio::seconds(const std::string &name)
+{
+	if (!d || !d->dev || !d->vfs->has(name)) return 0;
+	std::lock_guard g(d->lock);
+	const Pcm p = d->load(upper(name));
+	return p ? double(p->size()) / kRate : 0;
 }
 
 size_t Audio::playlist(std::vector<std::string> names)

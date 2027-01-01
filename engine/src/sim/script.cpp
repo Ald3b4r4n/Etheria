@@ -169,7 +169,7 @@ void World::apply(size_t trigger, size_t effect, int doer)
 	case eNamed:
 		if (Ent *u = give(e.code); u && !e.text.empty()) titles.push_back(e.text), u->title = i16(titles.size());
 		break;
-	case eBlast: say(Ev::Blast, e.p3); break;
+	case eBlast: say(Ev::Blast, std::clamp<int>(e.p3, 0, 2) | (script.triggers[trigger].repeat == 1 ? 0 : 4)); break;
 	case eSound: say(Ev::Sound, arg); break;
 	case eScene:
 	case eTell:

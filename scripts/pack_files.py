@@ -1,5 +1,5 @@
-"""Junta engine/assets/race (regras e sons da raça que vem com o Etheria) e engine/assets/art (o baú), mais os retratos
-da história, de art/story, em engine/assets/pack/files.pack.
+"""Junta engine/assets/race (regras e sons da raça que vem com o Etheria) e engine/assets/art (o baú e os frascos), mais
+os retratos da história, de art/story, em engine/assets/pack/files.pack.
 
 Formato: "ETPF", quantos arquivos, e para cada um: nome (24 bytes), início e tamanho (u32).
 Uso: python scripts/pack_files.py

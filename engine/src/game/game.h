@@ -108,6 +108,7 @@ private:
 	void addFx(const std::string &code, i32 x, i32 y, bool ground = false, int mode = 2, int row = 0, float fps = 14);
 	void consumeEvents();
 	void voice(Code c, const char *kind, int variants, EntId who = 0);
+	bool hushed(const std::string &name);
 	void soundAt(const std::string &name, i32 x, i32 y, float vol = 1);
 	void say(const std::string &s, Color c = {}, i32 x = -1, i32 y = -1);
 
@@ -366,6 +367,7 @@ private:
 	std::vector<Scene> scenes_; // a primeira está na tela
 	size_t line_ = 0;
 	double lineAt_ = 0, flash_ = 0, thunder_ = 4, rainAt_ = 0;
+	std::unordered_map<std::string, double> hushed_; // os sons dos gatilhos que se repetem: até quando cada um espera
 	double themeIn_ = 0; // o tema entra quando a vinheta do resultado acaba
 	int ending_ = 0; // 1 venceu, 2 perdeu: o resultado espera as cenas acabarem
 	struct Said {
