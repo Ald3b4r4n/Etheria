@@ -8,6 +8,7 @@ import io.github.ald3b4r4n.etheria.core.campaign.CampaignState
 import io.github.ald3b4r4n.etheria.core.campaign.DeedKind
 import io.github.ald3b4r4n.etheria.core.campaign.Gear
 import io.github.ald3b4r4n.etheria.core.campaign.LooseXml
+import io.github.ald3b4r4n.etheria.core.campaign.Replay
 import io.github.ald3b4r4n.etheria.core.campaign.Shift
 import io.github.ald3b4r4n.etheria.core.campaign.Soldier
 import io.github.ald3b4r4n.etheria.core.campaign.Xcr
@@ -94,7 +95,7 @@ class CampaignTest {
         file.writeBytes(b.array())
     }
 
-    private fun game(dir: File): Campaign {
+    private fun game(dir: File, files: Map<String, String> = this.files): Campaign {
         xcr(File(dir, "English/Campaign.xcr"), files)
         xcr(File(dir, "English/Items.xcr"), mapOf("Items.xml" to items))
         xcr(File(dir, "English/Mercenaries.xcr"), mapOf("Mercenaries.xml" to mercenaries))
@@ -301,6 +302,24 @@ class CampaignTest {
         assertEquals("choice1", c.choose(s, c.data.deeds.getValue("ACT_ASK"), 1).state.journal.last().kind)
     }
 
+    /** As que ficam abertas vêm marcadas no arquivo; as rodadas de um torneio voltam quando a última acaba. */
+    @Test
+    fun someBattlesComeBack() = temp { dir ->
+        fun battle(code: String, mark: Int, rules: String) = "$code.act" to
+            "<Action code=\"$code\" type=\"battle\" replayable=\"$mark\"><Name>$code</Name><Map code=\"MAP_FIGHT\"/><Conditions>$rules</Conditions></Action>"
+        fun round(n: Int, next: Int) = battle("ACT_ROUND$n", 0, "<Condition type=\"check\" id=\"round\" action=\"eq\" value=\"$n\"/><Condition type=\"victory\" id=\"round\" action=\"assign\" value=\"$next\"/>")
+        val town = files.getValue("LOC_Town.loc").replace("<Action code=\"ACT_Hire\"/>", "<Action code=\"ACT_Duel\"/>" + (0..2).joinToString("") { "<Action code=\"ACT_Round$it\"/>" })
+            .replace("<Variables>", "<Variables><Variable index=\"1\" id=\"round\" value=\"0\"/>")
+        val more = files + mapOf("LOC_Town.loc" to town, battle("ACT_DUEL", 1, ""), round(0, 1), round(1, 2), round(2, 0))
+        val c = game(dir, more)
+        val s = c.begin("Ana", 0, Level.NORMAL, 7)
+        fun kind(place: String, code: String) = c.replay(place, c.data.deeds.getValue(code))
+        assertEquals(listOf(Replay.ALWAYS, Replay.SERIES, Replay.SERIES, Replay.SERIES), listOf("ACT_DUEL", "ACT_ROUND0", "ACT_ROUND1", "ACT_ROUND2").map { kind("LOC_TOWN", it) })
+        assertEquals(Replay.ONCE, kind(CampaignData.START, "ACT_FIGHT"))
+        assertEquals(emptyList(), c.replays(s)) // a cidade ainda não foi vista
+        assertEquals(listOf("LOC_TOWN" to "ACT_DUEL", "LOC_TOWN" to "ACT_ROUND0"), c.replays(s.copy(visited = s.visited + "LOC_TOWN")).map { (p, d) -> p.code to d.code })
+    }
+
     /** As trapaças de fora da partida chegam ao save, às lojas, ao mapa e ao match.ini. */
     @Test
     fun cheats() = temp { dir ->
@@ -372,6 +391,11 @@ class CampaignTest {
             for (d in p.deeds.mapNotNull { data.deeds[it] } + (p.entering + p.leaving).mapNotNull { data.ambushes[it] })
                 d.rules.filter { it.kind != "diplomacy" && it.id !in known }.forEach { bad += "${p.code}/${d.code}: variável ${it.id}" }
         }
+        // O que o aplicativo diz sobre repetir batalhas: 26 ficam abertas, e o torneio de Bartonia recomeça.
+        val kinds = data.places.values.flatMap { p -> p.deeds.mapNotNull { data.deeds[it] }.filter { it.kind == DeedKind.BATTLE }.map { c.replay(p.code, it) to it } }.groupBy({ it.first }, { it.second })
+        assertEquals(listOf(26, 5, 78), Replay.entries.map { kinds[it]?.size })
+        assertTrue(kinds.getValue(Replay.SERIES).all { it.code.startsWith("ACT_TOURNEY") })
+        assertTrue(kinds.getValue(Replay.ALWAYS).all { d -> d.prizes.isNotEmpty() && d.prizes.all { it.kind == "crowns" || it.kind == "xp" } })
         for (d in data.deeds.values + data.ambushes.values) {
             if (d.name.isEmpty()) bad += "${d.code}: sem nome"
             d.prizes.filter { it.kind == "item" && it.amount !in data.items || it.kind == "bonus" && it.amount !in data.blessings || it.kind == "video" && data.episode(it.episode) == null }.forEach { bad += "${d.code}: prêmio $it" }
@@ -439,7 +463,10 @@ class CampaignTest {
                 r.set("won", true)
                 r.set("retinue", ini.string("p0.troops"))
                 battles++
-                return c.finish(f, 1, r)!!.state
+                val after = c.finish(f, 1, r)!!.state
+                // A etiqueta tem de ser verdade: só a que fica sempre aberta continua lá depois da vitória.
+                if (trap == null) assertEquals(c.replay(o.place, deed) == Replay.ALWAYS, c.deeds(after, o.place).any { it.code == deed.code }, deed.code)
+                return after
             }
             var steps = 0
             // Uma conversa pode ser repetida enquanto mudar a amizade de alguém.

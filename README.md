@@ -71,8 +71,8 @@ itens, missões e história. A narração da campanha continua em inglês, como 
 
 - **Campanha**: a história do jogo, com o mapa de Etheria, 42 lugares, batalhas com conversas e
   objetivos, emboscadas, séquito, mercenários, itens, bênçãos, lojas e a relação com as 16 raças. O herói
-  viaja pelo mapa à vista, a pé ou de barco. São três campanhas guardadas, em quatro dificuldades. Os textos e
-  a narração saem da sua cópia do jogo.
+  viaja pelo mapa à vista, a pé ou de barco. O mapa mostra quais batalhas dá para repetir. São três
+  campanhas guardadas, em quatro dificuldades. Os textos e a narração saem da sua cópia do jogo.
 - **Vídeos** do jogo original: o logotipo, a abertura e os oito episódios, com legendas nas três línguas.
 - **Tutorial** do jogo original, da primeira mina à vitória, adaptado ao toque.
 - **Batalha avulsa** nos mapas do jogo ou em mapas sorteados, com até 8 lados, times, 17 raças, a máquina em seis

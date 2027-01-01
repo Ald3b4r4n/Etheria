@@ -14,6 +14,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -21,9 +22,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -43,6 +46,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
@@ -52,9 +56,12 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.VectorPainter
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -71,6 +78,7 @@ import io.github.ald3b4r4n.etheria.core.campaign.Campaign
 import io.github.ald3b4r4n.etheria.core.campaign.CampaignState
 import io.github.ald3b4r4n.etheria.core.campaign.DeedKind
 import io.github.ald3b4r4n.etheria.core.campaign.Place
+import io.github.ald3b4r4n.etheria.core.campaign.Replay
 import io.github.ald3b4r4n.etheria.core.campaign.attitude
 import io.github.ald3b4r4n.etheria.core.tr
 import io.github.ald3b4r4n.etheria.ui.Trip
@@ -79,6 +87,7 @@ import io.github.ald3b4r4n.etheria.ui.components.LocalRemade
 import io.github.ald3b4r4n.etheria.ui.components.rememberImage
 import io.github.ald3b4r4n.etheria.ui.theme.Brand
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.exp
 import kotlin.math.max
@@ -98,6 +107,9 @@ fun WorldMap(catalog: Catalog, c: Campaign, s: CampaignState, selected: String, 
     val remade = LocalRemade.current
     val walker = rememberImage(remember(catalog, s.race, remade) { catalog.walk(raceLetter(s.race), remade) })
     val measurer = rememberTextMeasurer(64)
+    val again = rememberVectorPainter(Icons.Rounded.Replay)
+    // Nos lugares já vistos: se ainda há batalha de uma vez só, e se há alguma que dá para repetir.
+    val marks = remember(c, s) { s.visited.associateWith { p -> c.deeds(s, p).filter { it.kind == DeedKind.BATTLE }.map { c.replay(p, it) != Replay.ONCE }.let { (false in it) to (true in it) } } }
     val here = c.data.places.getValue(s.place)
     val label = MaterialTheme.typography.labelMedium
     val scope = rememberCoroutineScope()
@@ -141,6 +153,13 @@ fun WorldMap(catalog: Catalog, c: Campaign, s: CampaignState, selected: String, 
                 center += (between(a, b, trip.at(clock)) - center) * (1 - exp(-(clock - last) / 1e9f * 7))
                 last = clock
             }
+        }
+        // Escolhido na lista, e não no mapa: o lugar pode estar fora da vista.
+        LaunchedEffect(selected) {
+            val p = c.data.places[selected]?.takeIf { trip == null && selected != s.place } ?: return@LaunchedEffect
+            val to = Offset(p.x.toFloat(), p.y.toFloat())
+            val off = (to - fit(center)) * zoom
+            if (abs(off.x) > view.width * 0.42f || abs(off.y) > view.height * 0.4f) glide(to)
         }
 
         Canvas(
@@ -201,8 +220,9 @@ fun WorldMap(catalog: Catalog, c: Campaign, s: CampaignState, selected: String, 
                 if (p.code == (trip?.road?.to ?: selected)) drawCircle(Color.White, r * 1.75f, spot, style = Stroke(2.dp.toPx()))
                 drawCircle(Color(0xFF1A1108), r * 1.2f, spot)
                 drawCircle(mark, r, spot, style = if (p.code in s.visited) Fill else Stroke(3.dp.toPx()))
-                // Um losango para os lugares já vistos onde ainda há uma batalha da história.
-                if (p.code in s.visited && c.deeds(s, p.code).any { it.kind == DeedKind.BATTLE && !it.replayable }) diamond(spot + Offset(r * 1.3f, -r * 1.3f), 5.dp.toPx())
+                val (once, often) = marks[p.code] ?: (false to false)
+                if (once) diamond(spot + Offset(r * 1.3f, -r * 1.3f), 5.dp.toPx())
+                if (often) loop(spot + Offset(r * 1.4f, r * 1.2f), 6.5.dp.toPx(), again)
                 name(measurer, p.name, label, spot, r, p.textY > p.y, p.code == s.place || p.code == selected)
             }
             if (trip != null && traveller != null) {
@@ -216,12 +236,22 @@ fun WorldMap(catalog: Catalog, c: Campaign, s: CampaignState, selected: String, 
                 else drawCircle(Brand.GoldLight, 9.dp.toPx(), traveller)
             }
         }
+        val legend = listOfNotNull(Replay.ONCE.takeIf { marks.values.any { it.first } }, Replay.ALWAYS.takeIf { marks.values.any { it.second } })
+        if (trip == null && legend.isNotEmpty()) Column(Modifier.align(Alignment.BottomStart).padding(8.dp).clip(CutShape).background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 8.dp, vertical = 5.dp)) {
+            legend.forEach { Legend(it) }
+        }
         Column(Modifier.align(Alignment.TopEnd).padding(8.dp)) {
             MapButton(Icons.Rounded.MyLocation, tr("Onde estou", "Dónde estoy", "Where I am")) { scope.launch { glide(Offset(here.x.toFloat(), here.y.toFloat())) } }
             MapButton(Icons.Rounded.Add, tr("Aproximar", "Acercar", "Zoom in")) { scaleBy(1.3f) }
             MapButton(Icons.Rounded.Remove, tr("Afastar", "Alejar", "Zoom out")) { scaleBy(1 / 1.3f) }
         }
     }
+}
+
+@Composable
+private fun Legend(r: Replay) = Row(verticalAlignment = Alignment.CenterVertically) {
+    ReplayMark(r)
+    Text(r.label(), Modifier.padding(start = 6.dp), style = MaterialTheme.typography.labelSmall, color = Color.White)
 }
 
 @Composable
@@ -294,6 +324,12 @@ private fun DrawScope.diamond(at: Offset, r: Float) {
     val p = Path().apply { moveTo(at.x, at.y - r); lineTo(at.x + r, at.y); lineTo(at.x, at.y + r); lineTo(at.x - r, at.y); close() }
     drawPath(p, Brand.gold)
     drawPath(p, Color(0xFF2A1A05), style = Stroke(1.2.dp.toPx()))
+}
+
+private fun DrawScope.loop(at: Offset, r: Float, icon: VectorPainter) {
+    drawCircle(Brand.Ether, r, at)
+    drawCircle(Color(0xFF05202F), r, at, style = Stroke(1.2.dp.toPx()))
+    translate(at.x - r * 0.8f, at.y - r * 0.8f) { with(icon) { draw(Size(r * 1.6f, r * 1.6f), colorFilter = ColorFilter.tint(Color(0xFF05202F))) } }
 }
 
 private fun DrawScope.name(measurer: TextMeasurer, text: String, style: TextStyle, spot: Offset, r: Float, below: Boolean, strong: Boolean) {

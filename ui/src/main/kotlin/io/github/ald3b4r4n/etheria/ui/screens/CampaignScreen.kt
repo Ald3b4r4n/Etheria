@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -35,6 +36,8 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DirectionsBoat
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Handshake
@@ -42,6 +45,7 @@ import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.Paid
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -49,6 +53,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -61,6 +66,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
@@ -76,6 +82,7 @@ import io.github.ald3b4r4n.etheria.core.campaign.Deed
 import io.github.ald3b4r4n.etheria.core.campaign.DeedKind
 import io.github.ald3b4r4n.etheria.core.campaign.Place
 import io.github.ald3b4r4n.etheria.core.campaign.Relations
+import io.github.ald3b4r4n.etheria.core.campaign.Replay
 import io.github.ald3b4r4n.etheria.core.campaign.attitude
 import io.github.ald3b4r4n.etheria.core.tr
 import io.github.ald3b4r4n.etheria.ui.AppState
@@ -297,17 +304,19 @@ private fun MapTab(host: CampaignHost, c: Campaign, catalog: Catalog, s: Campaig
     val away by animateFloatAsState(if (trip != null) 1f else 0f, tween(320))
     val pick: (String) -> Unit = { if (trip == null) chosen = it else host.hurry() }
     val density = LocalDensity.current
+    val scroll = rememberScrollState()
+    LaunchedEffect(chosen) { scroll.scrollTo(0) }
     var card by remember { mutableStateOf(0.dp) } // a altura do cartão da viagem, que fica embaixo do mapa
     BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = if (wide) 10.dp else 0.dp).clipToBounds()) {
         val gone = away > 0.999f
         if (wide) {
             val side = maxWidth * 0.4f
             WorldMap(catalog, c, s, place.code, trip, Modifier.height(maxHeight - card * away).width(maxWidth - side * (1 - away)), pick)
-            if (!gone) Column(Modifier.align(Alignment.TopEnd).offset(x = side * away).width(side).fillMaxHeight().padding(start = 12.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) { PlacePanel(host, c, catalog, s, place) }
+            if (!gone) Column(Modifier.align(Alignment.TopEnd).offset(x = side * away).width(side).fillMaxHeight().padding(start = 12.dp).verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(10.dp)) { PlacePanel(host, c, catalog, s, place, pick) }
         } else {
             val low = maxHeight * 0.54f
             WorldMap(catalog, c, s, place.code, trip, Modifier.fillMaxWidth().height(maxHeight - low * (1 - away) - card * away), pick)
-            if (!gone) Column(Modifier.align(Alignment.BottomCenter).offset(y = low * away).fillMaxWidth().height(low).verticalScroll(rememberScrollState()).padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { PlacePanel(host, c, catalog, s, place) }
+            if (!gone) Column(Modifier.align(Alignment.BottomCenter).offset(y = low * away).fillMaxWidth().height(low).verticalScroll(scroll).padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { PlacePanel(host, c, catalog, s, place, pick) }
         }
         TripCard(c, trip, Modifier.align(Alignment.BottomCenter).onSizeChanged { if (it.height > 0) card = with(density) { it.height.toDp() } }.padding(vertical = 10.dp).widthIn(max = 460.dp))
     }
@@ -350,7 +359,7 @@ private fun TripCard(c: Campaign, trip: Trip?, modifier: Modifier) {
 }
 
 @Composable
-private fun ColumnScope.PlacePanel(host: CampaignHost, c: Campaign, catalog: Catalog, s: CampaignState, place: Place) {
+private fun ColumnScope.PlacePanel(host: CampaignHost, c: Campaign, catalog: Catalog, s: CampaignState, place: Place, pick: (String) -> Unit) {
     val here = place.code == s.place
     s.pending?.let { p ->
         Interrupted(host, c, c.data.deed(p.code))
@@ -377,10 +386,74 @@ private fun ColumnScope.PlacePanel(host: CampaignHost, c: Campaign, catalog: Cat
         ) else Muted(tr("Longe demais para ir direto: viaje de lugar em lugar.", "Demasiado lejos para ir directo: viaja de lugar en lugar.", "Too far to go directly: travel from place to place."))
     }
     place.description.forEach { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-    if (!here) return
+    if (here) Around(host, c, s) else if (place.code in s.visited) Battles(c, s, place)
+    Replays(host, c, s, pick)
+    if (here) Hints(c, s)
+}
+
+/** As batalhas que ainda há num lugar por onde já se passou, para saber se vale a pena voltar. */
+@Composable
+private fun Battles(c: Campaign, s: CampaignState, place: Place) {
+    val battles = remember(c, s, place) { c.deeds(s, place.code).filter { it.kind == DeedKind.BATTLE } }
+    if (battles.isEmpty()) return Muted(tr("Nenhuma batalha aberta aqui.", "Ninguna batalla abierta aquí.", "No open battle here."))
+    SectionTitle(tr("Batalhas aqui", "Batallas aquí", "Battles here"))
+    battles.forEach { d ->
+        Column(Modifier.padding(horizontal = 8.dp)) {
+            Text(d.name, style = MaterialTheme.typography.titleSmall)
+            ReplayTag(c.replay(place.code, d), gainsText(d))
+        }
+    }
+}
+
+/** Se a batalha volta ou é uma vez só, com a mesma marca do mapa. */
+@Composable
+internal fun ReplayTag(r: Replay, more: String = "") {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        ReplayMark(r)
+        Spacer(Modifier.width(6.dp))
+        Text(r.label(), style = MaterialTheme.typography.labelMedium, color = r.color())
+        if (more.isNotEmpty()) Muted(" · $more")
+    }
+}
+
+@Composable
+internal fun ReplayMark(r: Replay) = Box(Modifier.size(16.dp), contentAlignment = Alignment.Center) {
+    if (r == Replay.ONCE) Box(Modifier.size(8.dp).rotate(45f).background(Brand.gold)) else Icon(Icons.Rounded.Replay, null, tint = r.color())
+}
+
+/** Todas as batalhas que dá para repetir. Tocar mostra o lugar no mapa ou, se o herói já está lá, abre a batalha. */
+@Composable
+private fun Replays(host: CampaignHost, c: Campaign, s: CampaignState, pick: (String) -> Unit) {
+    val all = remember(c, s) { c.replays(s).sortedBy { (p, _) -> if (p.code == s.place) "" else p.name } }
+    var open by remember { mutableStateOf(false) }
+    if (all.isEmpty()) return
+    EtheriaCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.clickable { open = !open }.padding(14.dp)) {
+            CardHeader(
+                Icons.Rounded.Replay, tr("Batalhas rejogáveis: ${all.size}", "Batallas repetibles: ${all.size}", "Replayable battles: ${all.size}"),
+                tr("Para juntar coroas e experiência, nos lugares por onde você passou", "Para reunir coronas y experiencia, en los lugares por los que pasaste", "To gather crowns and experience, in the places you have been to"), Brand.Ether,
+            ) { Icon(if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null, tint = MaterialTheme.colorScheme.primary) }
+        }
+        if (open) Column(Modifier.padding(start = 6.dp, end = 6.dp, bottom = 10.dp)) {
+            all.forEach { (p, d) ->
+                val here = p.code == s.place
+                Row(Modifier.fillMaxWidth().clip(CutShape).clickable { if (here) { host.announce(d); DeedChoice.open(d) } else pick(p.code) }.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(d.name, style = MaterialTheme.typography.titleSmall)
+                        Muted(p.name + " · " + gainsText(d))
+                    }
+                    if (here) Text(tr("aqui", "aquí", "here"), style = MaterialTheme.typography.labelMedium, color = Brand.Ether)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Around(host: CampaignHost, c: Campaign, s: CampaignState) {
     val deeds = c.deeds(s)
     if (deeds.isEmpty()) Muted(tr("Não há nada a fazer aqui por enquanto.", "No hay nada que hacer aquí por ahora.", "There is nothing to do here for now."))
-    deeds.forEach { d -> DeedCard(d) { host.announce(d); DeedChoice.open(d) } }
+    deeds.forEach { d -> DeedCard(d, if (d.kind == DeedKind.BATTLE) c.replay(s.place, d) else null) { host.announce(d); DeedChoice.open(d) } }
     val roads = c.roads(s)
     if (roads.isNotEmpty()) {
         SectionTitle(tr("Caminhos", "Caminos", "Roads"))
@@ -401,7 +474,6 @@ private fun ColumnScope.PlacePanel(host: CampaignHost, c: Campaign, catalog: Cat
             }
         }
     }
-    Hints(c, s)
 }
 
 private fun travelText(days: Int, sea: Boolean) = (if (sea) tr("Pelo mar", "Por mar", "By sea") else tr("Por terra", "Por tierra", "By land")) + " · " + days(days)
@@ -417,8 +489,8 @@ internal object DeedChoice {
 }
 
 @Composable
-private fun DeedCard(d: Deed, onClick: () -> Unit) {
-    EtheriaCard(Modifier.fillMaxWidth().clickable(onClick = onClick), highlight = d.kind == DeedKind.BATTLE && !d.replayable) {
+private fun DeedCard(d: Deed, replay: Replay?, onClick: () -> Unit) {
+    EtheriaCard(Modifier.fillMaxWidth().clickable(onClick = onClick), highlight = replay == Replay.ONCE) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             IconBadge(d.kind.icon(), d.kind.color())
             Spacer(Modifier.width(12.dp))
@@ -427,6 +499,7 @@ private fun DeedCard(d: Deed, onClick: () -> Unit) {
                 if (d.help.isNotEmpty()) Muted(d.help)
                 val gains = d.prizes.mapNotNull { it.short.ifEmpty { null } }
                 if (gains.isNotEmpty()) Text(gains.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                if (replay != null) ReplayTag(replay)
             }
         }
     }

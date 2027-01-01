@@ -208,6 +208,9 @@ lugares, ações, textos, itens e condições vêm dos arquivos do jogo ([FORMAT
   `ambush.wav` e só então ela aparece.
 - Uma mudança de relação é somada e, se não chegou ao limite dela, somada mais uma vez até ele.
 - Treinar dá 10 pontos de experiência por pagamento.
+- **Batalhas rejogáveis.** O arquivo de cada ação traz `replayable`. As 26 marcadas não têm condição que as feche:
+  ficam abertas, e coroas e experiência são pagas a cada vitória. As outras saem do mapa depois da vitória, menos as
+  cinco rodadas do torneio de Bartonia, em que a última devolve a conta à primeira.
 
 **Escolhas do Etheria**
 

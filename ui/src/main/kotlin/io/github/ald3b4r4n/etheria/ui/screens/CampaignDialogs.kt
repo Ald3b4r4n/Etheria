@@ -256,13 +256,18 @@ private fun BattleDialog(host: CampaignHost, c: Campaign, catalog: Catalog, s: C
     }) {
         CardHeader(if (trap != null) Icons.Rounded.Warning else d.kind.icon(), d.name, if (trap != null) tr("Emboscada no caminho", "Emboscada en el camino", "Ambush on the road") else d.help, Brand.Ember)
         if (d.text.isNotEmpty()) Text(d.text, style = MaterialTheme.typography.bodyLarge)
+        if (trap == null) Column {
+            val again = c.replay(s.place, d)
+            ReplayTag(again)
+            Muted(again.help())
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(goalText(plan.map), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
             Stars(plan.stars)
         }
         Foes(catalog, plan)
-        val gains = d.prizes.filter { it.short.isNotEmpty() || it.amount > 0 }
-        if (gains.isNotEmpty()) Muted(tr("Recompensa: ", "Recompensa: ", "Reward: ") + gains.joinToString(" · ") { it.short.ifEmpty { if (it.kind == "xp") "${it.amount} xp" else crowns(it.amount) } })
+        val gains = gainsText(d)
+        if (gains.isNotEmpty()) Muted(tr("Recompensa: ", "Recompensa: ", "Reward: ") + gains)
         ArmyBuilder(c, catalog, s, plan, party, { party = it }, troops, left)
     }
 }

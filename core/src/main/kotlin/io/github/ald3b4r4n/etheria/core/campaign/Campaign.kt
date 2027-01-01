@@ -37,6 +37,9 @@ data class BattlePlan(
     val mine: MapSide?, val myTeam: Int, val myResources: Int, val foes: List<Foe>, val stars: Int,
 )
 
+/** Se uma batalha volta depois da vitória: fica sempre aberta, recomeça com a série de que faz parte, ou é uma vez só. */
+enum class Replay { ALWAYS, SERIES, ONCE }
+
 /** As regras da campanha (docs/REGRAS.md). Não guarda nada: cada jogada recebe um estado e devolve o próximo. */
 class Campaign(val data: CampaignData, private val catalog: Catalog) {
 
@@ -108,6 +111,24 @@ class Campaign(val data: CampaignData, private val catalog: Catalog) {
     fun roads(s: CampaignState): List<Road> = data.roads(s.place).filter { it.to in s.known && open(s, it.to) }
 
     fun deeds(s: CampaignState, place: String = s.place): List<Deed> = data.places[place]?.deeds.orEmpty().mapNotNull { data.deeds[it] }.filter { holds(s, it.rules, place) }
+
+    /** O arquivo marca as que ficam abertas. As rodadas do torneio não têm a marca, mas a última devolve a conta à primeira. */
+    fun replay(place: String, d: Deed): Replay {
+        if (d.replayable) return Replay.ALWAYS
+        fun goal(x: Deed, id: String) = x.rules.lastOrNull { it.kind == "victory" && it.op == "assign" && it.id == id }?.value
+        val first = d.rules.firstOrNull { it.kind == "check" && it.op == "eq" && goal(d, it.id) != null } ?: return Replay.ONCE
+        val rounds = data.places[place]?.deeds.orEmpty().mapNotNull { data.deeds[it] }.filter { it.kind == DeedKind.BATTLE }
+        var at = goal(d, first.id)
+        repeat(rounds.size) {
+            if (at == first.value) return Replay.SERIES
+            at = rounds.firstOrNull { x -> x.rules.any { it.kind == "check" && it.op == "eq" && it.id == first.id && it.value == at } }?.let { goal(it, first.id) }
+        }
+        return Replay.ONCE
+    }
+
+    /** As batalhas que dá para repetir agora, nos lugares por onde o herói já passou. */
+    fun replays(s: CampaignState): List<Pair<Place, Deed>> = data.places.values.filter { it.code in s.visited }
+        .flatMap { p -> deeds(s, p.code).filter { it.kind == DeedKind.BATTLE && replay(p.code, it) != Replay.ONCE }.map { p to it } }
 
     /** A dica do momento, da mais vaga à mais direta. */
     fun hint(s: CampaignState): List<String> = data.hints.firstOrNull { holds(s, it.rules) }?.texts.orEmpty()

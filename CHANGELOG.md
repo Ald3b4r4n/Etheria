@@ -1,5 +1,20 @@
 # Mudanças
 
+## [0.18.1]
+
+**Batalhas rejogáveis da campanha**
+
+- Cada batalha diz se é **Rejogável** ou **Só uma vez**, na lista do lugar e na janela antes da luta. A rejogável fica
+  aberta, e cada vitória paga a recompensa de novo. A outra não volta depois da vitória.
+- No mapa, a seta azul marca os lugares com batalhas rejogáveis, e o losango dourado, os que ainda têm uma de uma vez
+  só. A legenda fica no canto. As marcas só aparecem nos lugares por onde você já passou.
+- O cartão **Batalhas rejogáveis** junta todas, com o lugar e a recompensa. Tocar numa mostra o lugar no mapa ou, se
+  você já está lá, abre a batalha.
+- Ao escolher um lugar visitado, o painel mostra as batalhas de lá sem precisar viajar.
+- São 26 em toda a campanha, mais o torneio de Bartonia, que recomeça depois da última rodada.
+
+Em rede é preciso que todos tenham a 0.18.1.
+
 ## [0.18.0]
 
 **Baús como no jogo original**

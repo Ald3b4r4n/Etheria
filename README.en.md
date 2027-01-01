@@ -71,8 +71,8 @@ items, quests and story. The campaign narration stays in English, as in your cop
 
 - **Campaign**: the game's story, with the map of Etheria, 42 places, battles with dialogue and objectives,
   ambushes, a retinue, mercenaries, items, blessings, shops and your standing with the 16 races. You watch your
-  hero travel the map, on foot or by ship. Three campaigns can be kept, at four difficulty levels. Text and
-  narration come from your copy of the game.
+  hero travel the map, on foot or by ship. The map shows which battles can be replayed. Three campaigns
+  can be kept, at four difficulty levels. Text and narration come from your copy of the game.
 - **Videos** from the original game: the logo, the opening and the eight episodes, with subtitles in three
   languages.
 - **Tutorial** from the original game, from the first mine to victory, adapted to touch.

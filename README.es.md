@@ -71,8 +71,8 @@ objetos, misiones e historia. La narración de la campaña sigue en inglés, com
 
 - **Campaña**: la historia del juego, con el mapa de Etheria, 42 lugares, batallas con diálogos y objetivos,
   emboscadas, séquito, mercenarios, objetos, bendiciones, tiendas y la relación con las 16 razas. El héroe viaja
-  por el mapa a la vista, a pie o en barco. Se guardan tres campañas, en cuatro dificultades. Los textos y la
-  narración salen de tu copia del juego.
+  por el mapa a la vista, a pie o en barco. El mapa muestra qué batallas se pueden repetir. Se guardan tres
+  campañas, en cuatro dificultades. Los textos y la narración salen de tu copia del juego.
 - **Cazadores de Demonios**, la raza que nació en Etheria: 7 tropas, 7 construcciones, torre, voces en los tres
   idiomas y Antonius Ravel, del juego Mistress of Blood, como héroe.
 - **Héroes rehechos** en alta resolución para las 17 razas, en el retrato y en la partida, y los retratos de los

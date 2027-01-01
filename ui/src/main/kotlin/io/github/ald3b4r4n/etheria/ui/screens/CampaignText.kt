@@ -15,12 +15,14 @@ import io.github.ald3b4r4n.etheria.core.campaign.Attitude
 import io.github.ald3b4r4n.etheria.core.campaign.BattleMap
 import io.github.ald3b4r4n.etheria.core.campaign.Bonus
 import io.github.ald3b4r4n.etheria.core.campaign.CampaignState
+import io.github.ald3b4r4n.etheria.core.campaign.Deed
 import io.github.ald3b4r4n.etheria.core.campaign.DeedKind
 import io.github.ald3b4r4n.etheria.core.campaign.Gear
 import io.github.ald3b4r4n.etheria.core.campaign.ItemSlot
 import io.github.ald3b4r4n.etheria.core.campaign.Power
 import io.github.ald3b4r4n.etheria.core.campaign.Powers
 import io.github.ald3b4r4n.etheria.core.campaign.Relations
+import io.github.ald3b4r4n.etheria.core.campaign.Replay
 import io.github.ald3b4r4n.etheria.core.gameName
 import io.github.ald3b4r4n.etheria.core.raceTitle
 import io.github.ald3b4r4n.etheria.core.tr
@@ -61,6 +63,19 @@ fun DeedKind.color(): Color = when (this) {
     DeedKind.MESSAGE, DeedKind.CHOICE -> Brand.Ether
     else -> Brand.Gold
 }
+
+/** A recompensa de uma vitória, em poucas palavras. */
+fun gainsText(d: Deed): String = d.prizes.filter { it.short.isNotEmpty() || it.amount > 0 }.joinToString(" · ") { it.short.ifEmpty { if (it.kind == "xp") "${it.amount} xp" else crowns(it.amount) } }
+
+fun Replay.label(): String = if (this == Replay.ONCE) tr("Só uma vez", "Una sola vez", "One time only") else tr("Rejogável", "Repetible", "Replayable")
+
+fun Replay.help(): String = when (this) {
+    Replay.ALWAYS -> tr("Fica aberta: jogue quantas vezes quiser, e cada vitória paga a recompensa.", "Sigue abierta: juégala cuantas veces quieras, y cada victoria paga la recompensa.", "Stays open: play it as often as you like, and every victory pays the reward.")
+    Replay.SERIES -> tr("Faz parte de uma série: vencida a última rodada, ela recomeça da primeira.", "Forma parte de una serie: al ganar la última ronda, vuelve a empezar desde la primera.", "Part of a series: once the last round is won, it starts again from the first.")
+    Replay.ONCE -> tr("Depois da vitória, não aparece mais.", "Tras la victoria, no vuelve a aparecer.", "After the victory it does not come back.")
+}
+
+fun Replay.color(): Color = if (this == Replay.ONCE) Brand.Gold else Brand.Ether
 
 fun goalText(m: BattleMap): String = when (m.victory.lowercase()) {
     "pitched battle" -> tr("Elimine todas as tropas inimigas", "Elimina todas las tropas enemigas", "Eliminate every enemy troop")
