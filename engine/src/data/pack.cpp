@@ -4,18 +4,64 @@
 #include "hal/embed.h"
 #include "stb/stb_image.h"
 
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#else
 EMBED(etheria_pack, PACK_DIR "/heroes.pack")
 EMBED(etheria_files, PACK_DIR "/files.pack")
+#endif
 
 namespace {
+struct Blob {
+	const u8 *data = nullptr;
+	size_t size = 0;
+	bool is(const char *mark) const { return size >= 8 && !memcmp(data, mark, 4); }
+};
+
+#ifdef _WIN32
+/// No Windows a arte fica ao lado do programa, e não dentro dele: 54 MB comprimidos num .exe de 4 parecem um vírus
+/// empacotado para os antivírus. O arquivo fica mapeado até o fim do processo.
+Blob beside(const wchar_t *name)
+{
+	std::wstring path(32768, 0);
+	path.resize(GetModuleFileNameW(nullptr, path.data(), DWORD(path.size())));
+	path.resize(path.find_last_of(L"\\/") + 1);
+	Blob b;
+	HANDLE file = CreateFileW((path + name).c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+	if (file == INVALID_HANDLE_VALUE) return b;
+	LARGE_INTEGER size {};
+	if (GetFileSizeEx(file, &size) && size.QuadPart > 0)
+		if (HANDLE map = CreateFileMappingW(file, nullptr, PAGE_READONLY, 0, 0, nullptr)) {
+			b.data = static_cast<const u8 *>(MapViewOfFile(map, FILE_MAP_READ, 0, 0, 0));
+			if (b.data) b.size = size_t(size.QuadPart);
+			CloseHandle(map);
+		}
+	CloseHandle(file);
+	return b;
+}
+Blob heroesPack() { return beside(L"heroes.pack"); }
+Blob filesPack()
+{
+	static const Blob b = beside(L"files.pack"); // os arquivos apontam para dentro dele
+	return b;
+}
+#else
+Blob heroesPack() { return { etheria_pack, size_t(etheria_pack_end - etheria_pack) }; }
+Blob filesPack() { return { etheria_files, size_t(etheria_files_end - etheria_files) }; }
+#endif
+
 constexpr u8 kTeamRamp = 224; // 16 tons que recebem a cor do time
 
 std::unordered_map<Code, PackArt> readPack()
 {
 	std::unordered_map<Code, PackArt> all;
-	const u8 *d = etheria_pack;
-	const size_t size = size_t(etheria_pack_end - etheria_pack);
-	if (size < 8 || memcmp(d, "ETPK", 4)) return all;
+	const Blob pack = heroesPack();
+	if (!pack.is("ETPK")) return all;
+	const u8 *d = pack.data;
 	for (u32 i = 0, n = rd32(d + 4); i < n; i++) {
 		const u8 *e = d + 8 + i * 16, *p = d + rd32(e + 8);
 		PackArt &a = all[Code(std::string_view(reinterpret_cast<const char *>(e), 4))];
@@ -37,6 +83,12 @@ std::unordered_map<Code, PackArt> readPack()
 	}
 	return all;
 }
+
+const std::unordered_map<Code, PackArt> &packs()
+{
+	static const std::unordered_map<Code, PackArt> all = readPack();
+	return all;
+}
 } // namespace
 
 const PackAnim *PackArt::find(Anim a) const
@@ -48,9 +100,8 @@ const PackAnim *PackArt::find(Anim a) const
 
 const PackArt *packArt(Code c)
 {
-	static const std::unordered_map<Code, PackArt> all = readPack();
-	auto it = all.find(c);
-	return it == all.end() ? nullptr : &it->second;
+	auto it = packs().find(c);
+	return it == packs().end() ? nullptr : &it->second;
 }
 
 bool packAnims(Code c, AnimSet &out)
@@ -61,15 +112,17 @@ bool packAnims(Code c, AnimSet &out)
 	return true;
 }
 
-void addOwnFiles(Vfs &vfs)
+const char *addOwnFiles(Vfs &vfs)
 {
-	const u8 *d = etheria_files;
-	const size_t size = size_t(etheria_files_end - etheria_files);
-	if (size < 8 || memcmp(d, "ETPF", 4)) return;
+	const Blob pack = filesPack();
+	if (!pack.is("ETPF")) return "files.pack";
+	if (packs().empty()) return "heroes.pack";
+	const u8 *d = pack.data;
 	for (u32 i = 0, n = rd32(d + 4); i < n; i++) {
 		const u8 *e = d + 8 + i * 32;
 		vfs.addBuiltin(std::string(reinterpret_cast<const char *>(e), strnlen(reinterpret_cast<const char *>(e), 24)), d + rd32(e + 24), rd32(e + 28));
 	}
+	return nullptr;
 }
 
 bool decodePack(const PackArt &art, const PackAnim &a, Bytes &out)

@@ -67,6 +67,12 @@ target_compile_definitions(rules_core PRIVATE PACK_DIR="${CMAKE_CURRENT_SOURCE_D
 set_source_files_properties(src/data/heroes.cpp PROPERTIES OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/../shared/heroes.txt")
 set_source_files_properties(src/data/pack.cpp PROPERTIES OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/pack/heroes.pack;${CMAKE_CURRENT_SOURCE_DIR}/assets/pack/files.pack")
 set_target_properties(rules_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
+if(WIN32)
+	# No Windows a arte vai ao lado do .exe (src/data/pack.cpp).
+	add_custom_target(art_packs COMMAND ${CMAKE_COMMAND} -E copy_if_different
+		${CMAKE_CURRENT_SOURCE_DIR}/assets/pack/heroes.pack ${CMAKE_CURRENT_SOURCE_DIR}/assets/pack/files.pack ${CMAKE_CURRENT_BINARY_DIR})
+	add_dependencies(rules_core art_packs)
+endif()
 
 add_library(game_core STATIC
 	src/gfx/renderer.cpp src/hal/text.cpp src/hal/audio.cpp
@@ -96,10 +102,14 @@ else()
 	add_executable(etheria-engine src/main.cpp)
 	target_link_libraries(etheria-engine PRIVATE $<$<BOOL:${WIN32}>:SDL2main> game_core)
 	if(WIN32)
-		target_sources(etheria-engine PRIVATE windows/engine.rc)
+		# Nome, versão e autor nas propriedades do .exe.
+		string(REPLACE "." "," ETHERIA_VERSION_COMMAS "${ETHERIA_VERSION}")
+		configure_file(windows/version.rc.in ${CMAKE_CURRENT_BINARY_DIR}/generated/version.rc @ONLY)
+		target_sources(etheria-engine PRIVATE windows/engine.rc ${CMAKE_CURRENT_BINARY_DIR}/generated/version.rc)
 		target_include_directories(etheria-engine PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../art)
 		set_target_properties(etheria-engine PROPERTIES WIN32_EXECUTABLE ON)
-		target_link_options(etheria-engine PRIVATE -static -s)
+		# Sem -s: sem a tabela de símbolos, o antivírus da Microsoft desconfia do programa.
+		target_link_options(etheria-engine PRIVATE -static)
 	endif()
 endif()
 target_compile_definitions(game_core PUBLIC ETHERIA_VERSION="${ETHERIA_VERSION}")

@@ -62,7 +62,7 @@ sourceSets["main"].resources.srcDir(sharedResources)
 
 // ---------------------------------------------------------------------------
 // O motor para Windows: CMake e Ninja do Android SDK, glslc do NDK e o g++ do
-// MSYS2 (UCRT64), tudo ligado estaticamente num único .exe.
+// MSYS2 (UCRT64), tudo ligado estaticamente num .exe só, com a arte em dois .pack ao lado.
 // ---------------------------------------------------------------------------
 val sdkDir: File = run {
     val props = Properties()
@@ -114,6 +114,7 @@ val runtimeResources = layout.buildDirectory.dir("runtimeResources")
 val stageRuntime = tasks.register<Sync>("stageRuntime") {
     into(runtimeResources.map { it.dir("windows") })
     from(buildEngine)
+    from(rootProject.file("engine/assets/pack")) // a arte, lida pelo motor ao lado dele
     from(rootProject.file("LICENSE"), rootProject.file("THIRD_PARTY_NOTICES.md"))
 }
 

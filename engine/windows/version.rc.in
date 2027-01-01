@@ -1,0 +1,28 @@
+#include <winver.h>
+1 VERSIONINFO
+FILEVERSION @ETHERIA_VERSION_COMMAS@,0
+PRODUCTVERSION @ETHERIA_VERSION_COMMAS@,0
+FILEFLAGSMASK VS_FFI_FILEFLAGSMASK
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+	BLOCK "StringFileInfo"
+	BEGIN
+		BLOCK "040904B0"
+		BEGIN
+			VALUE "CompanyName", "A&R Software Development"
+			VALUE "FileDescription", "Etheria game engine"
+			VALUE "FileVersion", "@ETHERIA_VERSION@"
+			VALUE "InternalName", "etheria-engine"
+			VALUE "LegalCopyright", "Copyright 2026 Antonio Rafael. MIT License."
+			VALUE "OriginalFilename", "etheria-engine.exe"
+			VALUE "ProductName", "Etheria"
+			VALUE "ProductVersion", "@ETHERIA_VERSION@"
+			VALUE "Comments", "Open source: https://github.com/Ald3b4r4n/Etheria"
+		END
+	END
+	BLOCK "VarFileInfo"
+	BEGIN
+		VALUE "Translation", 0x409, 1200
+	END
+END

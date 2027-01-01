@@ -190,6 +190,9 @@ mapa é a do arquivo dele: em rede, só começa quem tem as mesmas.
 
 ## Arquivos próprios do Etheria
 
+No Windows, `heroes.pack` e `files.pack` ficam ao lado de `etheria-engine.exe`, na pasta `app/resources`. No Android,
+vão dentro da biblioteca do motor.
+
 **`heroes.pack`** (`ETPK`): os bonecos em alta resolução. Depois da marca e da quantidade (`u32`), 16 bytes por
 arte: código, reserva, início e tamanho. Cada arte (`ESP1`) tem a escala (`float`, pixels da folha por pixel do
 mapa), uma paleta de 256 cores RGBA e as animações, com 52 bytes de medidas cada, a posição dos quadros, uma folha

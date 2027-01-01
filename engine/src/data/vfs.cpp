@@ -84,7 +84,10 @@ bool Vfs::open(const std::string &root)
 			error = std::string("falta ") + need + " em " + root;
 			return false;
 		}
-	addOwnFiles(*this);
+	if (const char *pack = addOwnFiles(*this)) {
+		error = std::string("falta ") + pack + " ao lado do motor: reinstale o Etheria";
+		return false;
+	}
 	return true;
 }
 

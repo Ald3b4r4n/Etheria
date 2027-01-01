@@ -1,5 +1,17 @@
 # Mudanças
 
+## [0.18.3]
+
+**Alarme falso de antivírus no Windows**
+
+- Os antivírus que usam o motor da BitDefender marcavam o `etheria-engine.exe` com um nome genérico
+  (`Gen:Variant.Lazy`). O programa tinha 4 MB, e a arte comprimida dentro dele, 54: parecia um vírus empacotado.
+- A arte agora fica em dois arquivos ao lado do motor, `heroes.pack` e `files.pack`, e o motor mostra nome, versão e
+  autor nas propriedades do arquivo. O jogo é o mesmo.
+- Se um desses arquivos faltar, o aplicativo avisa e pede para reinstalar.
+
+Em rede é preciso que todos tenham a 0.18.3.
+
 ## [0.18.2]
 
 **Poções do herói**

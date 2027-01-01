@@ -1,4 +1,5 @@
-// Bonecos próprios do Etheria, embutidos no programa: folhas de quadros em JPEG, com a máscara à parte.
+// Bonecos próprios do Etheria: folhas de quadros em JPEG, com a máscara à parte. No Android vêm dentro do motor, e no
+// Windows, em heroes.pack e files.pack, ao lado dele.
 #pragma once
 #include "data/sprite.h"
 
@@ -18,13 +19,14 @@ struct PackArt {
 	std::vector<PackAnim> anims;
 	const PackAnim *find(Anim a) const;
 };
-/// A arte embutida com esse código, ou nada.
+/// A arte do pacote com esse código, ou nada.
 const PackArt *packArt(Code c);
 /// As medidas de todas as animações, para as unidades que só existem no pacote.
 bool packAnims(Code c, AnimSet &out);
 
 /// Põe no sistema de arquivos a raça que já vem com o Etheria: regras, sons e o que mais ela usar.
-void addOwnFiles(Vfs &vfs);
+/// Devolve o nome do pacote que falta ou está estragado, ou nullptr.
+const char *addOwnFiles(Vfs &vfs);
 
 /// Índices prontos para a textura; os retratos (kIcon) saem em RGBA.
 bool decodePack(const PackArt &art, const PackAnim &a, Bytes &out);
